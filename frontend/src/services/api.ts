@@ -340,6 +340,7 @@ export const getCustomTaskLogs = (id: number) => http.get(`/custom-tasks/${id}/l
 export const getResourceOverview = (clusterId: number) => http.get(`/resources/clusters/${clusterId}/overview`)
 export const getClusterDetail = (clusterId: number) => http.get(`/resources/clusters/${clusterId}/detail`)
 export const getClusterNamespaces = (clusterId: number) => http.get<string[]>(`/resources/clusters/${clusterId}/namespace-list`)
+export const createNamespace = (clusterId: number, data: Payload) => http.post(`/resources/clusters/${clusterId}/namespaces`, data)
 export const getNamespacePods = (clusterId: number, ns: string) => http.get(`/resources/clusters/${clusterId}/namespaces/${ns}/pods`)
 export const getPodContainers = (clusterId: number, ns: string, pod: string) => http.get<{ containers: string[] }>(`/resources/clusters/${clusterId}/namespaces/${ns}/pods/${pod}/containers`)
 export const getWorkloadEvents = (clusterId: number, params?: PageParams) => http.get(`/resources/clusters/${clusterId}/workload-events`, { params })
