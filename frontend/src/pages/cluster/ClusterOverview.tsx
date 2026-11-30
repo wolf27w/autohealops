@@ -1,11 +1,9 @@
 // 集群概览（R32-P1）：参照 KubeSphere 集群「概览」——集群信息 + 资源使用率 + 节点状态 + 资源统计。
 // 数据源：getCluster / getNodes / getResourceOverview / getClusterDetail / getMiscResources（均已存在，不新增接口）。
 import { useEffect, useMemo, useState } from 'react'
-import { Card, Col, Row, Statistic, Tag, Typography, Progress, Spin, Button, Input, Modal, message } from 'antd'
-import { PlusOutlined } from '@ant-design/icons'
+import { Card, Col, Row, Statistic, Tag, Typography, Progress, Spin } from 'antd'
 import { useNavigate } from 'react-router-dom'
-import { getCluster, getNodes, getResourceOverview, getClusterDetail, getMiscResources, createNamespace, type K8sNode } from '../../services/api'
-import { useClusterNamespace } from './NamespaceContext'
+import { getCluster, getNodes, getResourceOverview, getClusterDetail, getMiscResources, type K8sNode } from '../../services/api'
 
 interface NSRow {
   namespace: string
@@ -51,27 +49,6 @@ export default function ClusterOverview({ clusterId }: { clusterId: number }) {
   const [namespaces, setNamespaces] = useState<NSRow[]>([])
   const [misc, setMisc] = useState<{ services?: unknown[]; ingresses?: unknown[]; configmaps?: unknown[]; secrets?: unknown[]; pvcs?: unknown[] }>({})
   const [loading, setLoading] = useState(true)
-
-  // 新建命名空间（集群管理入口）：需该集群 manage 权限（admin 或项目管理员）
-  const { reload: reloadNamespaces } = useClusterNamespace()
-  const [nsModalOpen, setNsModalOpen] = useState(false)
-  const [nsName, setNsName] = useState('')
-  const [nsCreating, setNsCreating] = useState(false)
-  const submitNamespace = async () => {
-    const name = nsName.trim()
-    if (!name) { message.warning('请输入命名空间名称'); return }
-    setNsCreating(true)
-    try {
-      await createNamespace(clusterId, { name })
-      message.success(`已创建命名空间 ${name}`)
-      setNsModalOpen(false)
-      setNsName('')
-      reloadNamespaces()
-      getClusterDetail(clusterId).then((d) => setNamespaces((d || []) as NSRow[])).catch(() => { /* 统计稍后刷新 */ })
-    } catch { /* 拦截器已弹错误提示 */ } finally {
-      setNsCreating(false)
-    }
-  }
 
   useEffect(() => {
     let alive = true
@@ -222,8 +199,7 @@ export default function ClusterOverview({ clusterId }: { clusterId: number }) {
       </Card>
 
       {/* 资源统计 */}
-      <Card size="small" title="资源统计" style={{ marginTop: 12 }}
-        extra={<Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setNsModalOpen(true)}>新建命名空间</Button>}>
+      <Card size="small" title="资源统计" style={{ marginTop: 12 }}>
         <Row gutter={[8, 12]}>
           {stats.map((s) => (
             <Col key={s.label} span={4}>
@@ -238,12 +214,6 @@ export default function ClusterOverview({ clusterId }: { clusterId: number }) {
           ))}
         </Row>
       </Card>
-
-      <Modal title="新建命名空间" open={nsModalOpen} confirmLoading={nsCreating}
-        onOk={submitNamespace} onCancel={() => { setNsModalOpen(false); setNsName('') }} okText="创建">
-        <Input placeholder="namespace 名称（小写字母/数字/中划线，≤63 位）" value={nsName}
-          onChange={(e) => setNsName(e.target.value)} onPressEnter={submitNamespace} />
-      </Modal>
 
     </div>
   )
