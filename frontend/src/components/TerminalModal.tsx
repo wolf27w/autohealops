@@ -1,5 +1,5 @@
 // 交互式终端弹窗（xterm.js + WebSocket → api-server → executor → k8s exec TTY）
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Modal, Input, Button, Select, Space, Alert } from 'antd'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -134,23 +134,27 @@ export default function TerminalModal({ pod, onClose }: { pod: TerminalPod | nul
     }
   }, [pod, container])
 
-  // 右下角拖拽手柄：水平改弹窗宽度、垂直改终端高度；松手后由 size effect 重算终端行列
-  const onResizeStart = (e: ReactMouseEvent) => {
+  // 右下角拖拽手柄：水平改弹窗宽度、垂直改终端高度；pointer capture 保证鼠标移出元素仍跟随
+  const onResizeStart = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault(); e.stopPropagation()
+    const el = e.currentTarget
     const startW = modalW
     const startH = containerRef.current?.clientHeight ?? 420
     const startX = e.clientX
     const startY = e.clientY
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       setModalW(Math.max(640, Math.round(startW + (ev.clientX - startX))))
       setTermH(Math.max(240, Math.round(startH + (ev.clientY - startY))))
     }
     const onUp = () => {
-      document.removeEventListener('mousemove', onMove)
-      document.removeEventListener('mouseup', onUp)
+      el.removeEventListener('pointermove', onMove)
+      el.removeEventListener('pointerup', onUp)
+      el.removeEventListener('pointercancel', onUp)
     }
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
+    try { el.setPointerCapture(e.pointerId) } catch { /* ignore */ }
+    el.addEventListener('pointermove', onMove)
+    el.addEventListener('pointerup', onUp)
+    el.addEventListener('pointercancel', onUp)
   }
   // 尺寸变化后（拖拽/窗口缩放）重算 xterm 行列 → 触发 onResize → 后端 resize
   useEffect(() => {
@@ -192,12 +196,13 @@ export default function TerminalModal({ pod, onClose }: { pod: TerminalPod | nul
           style={{ height: termH ?? '56vh', background: '#1e1e1e', borderRadius: 4, padding: 8 }}
         />
         <div
-          onMouseDown={onResizeStart}
+          onPointerDown={onResizeStart}
           title="拖拽调整窗口大小"
           style={{
-            position: 'absolute', right: 2, bottom: 2, width: 16, height: 16, cursor: 'nwse-resize',
-            background: 'linear-gradient(135deg, transparent 55%, #888 55%), linear-gradient(135deg, transparent 75%, #888 75%)',
-            borderRadius: 2,
+            position: 'absolute', right: 0, bottom: 0, width: 18, height: 18, cursor: 'nwse-resize',
+            zIndex: 10, touchAction: 'none', pointerEvents: 'auto',
+            background: 'repeating-linear-gradient(-45deg, #bbb 0, #bbb 1.5px, transparent 1.5px, transparent 4px)',
+            borderBottomRightRadius: 4,
           }}
         />
       </div>
