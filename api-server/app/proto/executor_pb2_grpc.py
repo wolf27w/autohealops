@@ -185,6 +185,11 @@ class ExecutorServiceStub(object):
                 request_serializer=executor__pb2.ListNamespacesRequest.SerializeToString,
                 response_deserializer=executor__pb2.ListNamespacesResponse.FromString,
                 _registered_method=True)
+        self.CreateNamespace = channel.unary_unary(
+                '/executor.ExecutorService/CreateNamespace',
+                request_serializer=executor__pb2.CreateNamespaceRequest.SerializeToString,
+                response_deserializer=executor__pb2.CreateNamespaceResponse.FromString,
+                _registered_method=True)
         self.ListServiceAccounts = channel.unary_unary(
                 '/executor.ExecutorService/ListServiceAccounts',
                 request_serializer=executor__pb2.ListServiceAccountsRequest.SerializeToString,
@@ -495,6 +500,13 @@ class ExecutorServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def CreateNamespace(self, request, context):
+        """创建命名空间（集群管理入口；权限由 api 层校验）
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def ListServiceAccounts(self, request, context):
         """ServiceAccount 列表（含角色反查 + 关联 secret）
         """
@@ -771,6 +783,11 @@ def add_ExecutorServiceServicer_to_server(servicer, server):
                     servicer.ListNamespaces,
                     request_deserializer=executor__pb2.ListNamespacesRequest.FromString,
                     response_serializer=executor__pb2.ListNamespacesResponse.SerializeToString,
+            ),
+            'CreateNamespace': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreateNamespace,
+                    request_deserializer=executor__pb2.CreateNamespaceRequest.FromString,
+                    response_serializer=executor__pb2.CreateNamespaceResponse.SerializeToString,
             ),
             'ListServiceAccounts': grpc.unary_unary_rpc_method_handler(
                     servicer.ListServiceAccounts,
@@ -1679,6 +1696,33 @@ class ExecutorService(object):
             '/executor.ExecutorService/ListNamespaces',
             executor__pb2.ListNamespacesRequest.SerializeToString,
             executor__pb2.ListNamespacesResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CreateNamespace(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/executor.ExecutorService/CreateNamespace',
+            executor__pb2.CreateNamespaceRequest.SerializeToString,
+            executor__pb2.CreateNamespaceResponse.FromString,
             options,
             channel_credentials,
             insecure,

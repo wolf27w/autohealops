@@ -933,6 +933,19 @@ class ExecutorClient:
             logger.error("list_namespaces 失败: %s", e)
             return {"success": False, "namespaces": [], "error": str(e)}
 
+    def create_namespace(self, cluster_id: int, name: str, trace_id: str = "") -> dict:
+        """创建命名空间 → {success, error}。权限由 api 层校验。"""
+        try:
+            resp = _get_stub().CreateNamespace(
+                executor_pb2.CreateNamespaceRequest(cluster_id=cluster_id, name=name),
+                timeout=self.TIMEOUT,
+                metadata=_metadata(trace_id),
+            )
+            return {"success": resp.success, "error": resp.error}
+        except Exception as e:  # noqa: BLE001
+            logger.error("create_namespace 失败: %s", e)
+            return {"success": False, "error": str(e)}
+
     def list_service_accounts(self, cluster_id: int, namespace: str = "", trace_id: str = "") -> dict:
         """ServiceAccount 列表（角色反查 + 关联 secret）→ 返回 {success, items, error}"""
         try:
