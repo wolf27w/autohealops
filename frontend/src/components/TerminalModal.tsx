@@ -1,5 +1,5 @@
 // 交互式终端弹窗（xterm.js + WebSocket → api-server → executor → k8s exec TTY）
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { Modal, Input, Button, Select, Space, Alert } from 'antd'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -47,6 +47,9 @@ export default function TerminalModal({ pod, onClose }: { pod: TerminalPod | nul
   const termRef = useRef<Terminal | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
+  // 弹窗尺寸（鼠标拖拽调整）：modalW=左右宽度，termH=上下高度（null 用默认 56vh）
+  const [modalW, setModalW] = useState(900)
+  const [termH, setTermH] = useState<number | null>(null)
 
   useEffect(() => {
     if (!pod) return
@@ -54,6 +57,8 @@ export default function TerminalModal({ pod, onClose }: { pod: TerminalPod | nul
     setContainerInput('')
     setErrMsg('')
     setContainers([])
+    setModalW(900)
+    setTermH(null)
     getPodContainers(pod.clusterId, pod.namespace, pod.name)
       .then((d) => setContainers((d as unknown as { containers?: string[] }).containers || []))
       .catch(() => {})
@@ -129,6 +134,31 @@ export default function TerminalModal({ pod, onClose }: { pod: TerminalPod | nul
     }
   }, [pod, container])
 
+  // 右下角拖拽手柄：水平改弹窗宽度、垂直改终端高度；松手后由 size effect 重算终端行列
+  const onResizeStart = (e: ReactMouseEvent) => {
+    e.preventDefault(); e.stopPropagation()
+    const startW = modalW
+    const startH = containerRef.current?.clientHeight ?? 420
+    const startX = e.clientX
+    const startY = e.clientY
+    const onMove = (ev: MouseEvent) => {
+      setModalW(Math.max(640, Math.round(startW + (ev.clientX - startX))))
+      setTermH(Math.max(240, Math.round(startH + (ev.clientY - startY))))
+    }
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove)
+      document.removeEventListener('mouseup', onUp)
+    }
+    document.addEventListener('mousemove', onMove)
+    document.addEventListener('mouseup', onUp)
+  }
+  // 尺寸变化后（拖拽/窗口缩放）重算 xterm 行列 → 触发 onResize → 后端 resize
+  useEffect(() => {
+    if (!pod) return
+    const id = requestAnimationFrame(() => { try { fitRef.current?.fit() } catch { /* ignore */ } })
+    return () => cancelAnimationFrame(id)
+  }, [modalW, termH, pod])
+
   if (!pod) return null
   return (
     <Modal
@@ -136,7 +166,7 @@ export default function TerminalModal({ pod, onClose }: { pod: TerminalPod | nul
       open={!!pod}
       onCancel={onClose}
       footer={null}
-      width={900}
+      width={modalW}
       // 2026-11-23 R67：禁止点遮罩/ESC 误关（终端会话销毁后找不回）
       maskClosable={false}
       keyboard={false}
@@ -156,10 +186,21 @@ export default function TerminalModal({ pod, onClose }: { pod: TerminalPod | nul
         {containers.length === 0 && <span style={{ color: '#bbb', fontSize: 12 }}>（未取到容器列表，可留空自动选择）</span>}
       </div>
       {errMsg && <Alert type="warning" showIcon style={{ marginBottom: 8 }} message={errMsg} />}
-      <div
-        ref={containerRef}
-        style={{ height: '56vh', background: '#1e1e1e', borderRadius: 4, padding: 8 }}
-      />
+      <div style={{ position: 'relative' }}>
+        <div
+          ref={containerRef}
+          style={{ height: termH ?? '56vh', background: '#1e1e1e', borderRadius: 4, padding: 8 }}
+        />
+        <div
+          onMouseDown={onResizeStart}
+          title="拖拽调整窗口大小"
+          style={{
+            position: 'absolute', right: 2, bottom: 2, width: 16, height: 16, cursor: 'nwse-resize',
+            background: 'linear-gradient(135deg, transparent 55%, #888 55%), linear-gradient(135deg, transparent 75%, #888 75%)',
+            borderRadius: 2,
+          }}
+        />
+      </div>
       <div style={{ fontSize: 12, color: '#999', marginTop: 6 }}>
         交互式终端（/bin/sh），支持 Tab 补全、方向键；权限由 k8s RBAC 管控，命令审计留痕；静默 5 分钟自动断开。
       </div>
