@@ -127,7 +127,7 @@ install_local() {
     warn "跳过依赖安装（--skip-deps）"
   fi
   migrate
-  [ "$NO_START" = "0" ] && { log "启动服务"; bash "$ROOT/start.sh" start; } || warn "跳过启动（--no-start）"
+  [ "$NO_START" = "0" ] && { log "启动服务"; bash "$ROOT/autohealops" start; } || warn "跳过启动（--no-start）"
 }
 
 # ---------------- Docker 模式 ----------------
@@ -174,7 +174,7 @@ summary() {
     echo "  ai-service  http://localhost:9000/docs"
     echo "  executor    gRPC :9090 / 日志流 HTTP :9099"
   fi
-  [ "$NO_START" = "1" ] && echo "  （未启动：./start.sh start 手动启动）" || true
+  [ "$NO_START" = "1" ] && echo "  （未启动：./autohealops start 手动启动）" || true
 }
 
 # ---------------- 主流程 ----------------
