@@ -49,7 +49,6 @@ export default function ProjectManagement() {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Project | null>(null)
   const [detail, setDetail] = useState<Project | null>(null)
-  const [detailTab, setDetailTab] = useState('cluster')  // 资源与授权弹窗默认 Tab；【成员】按钮直达 users
   const [form] = Form.useForm()
 
   const load = () => {
@@ -99,10 +98,9 @@ export default function ProjectManagement() {
                 const f = approvalFlows.find((x) => x.id === v)
                 return v ? <Tag color="green">{f?.name || `流程#${v}`}</Tag> : <span style={{ color: '#999' }}>默认流程</span>
               } },
-            { title: '操作', width: 340, render: (_, r) => (
+            { title: '操作', width: 250, render: (_, r) => (
               <Space>
-                <Button size="small" icon={<TeamOutlined />} onClick={() => { setDetail(r); setDetailTab('users') }}>成员</Button>
-                <Button size="small" type="primary" icon={<ClusterOutlined />} onClick={() => { setDetail(r); setDetailTab('cluster') }}>资源与授权</Button>
+                <Button size="small" type="primary" icon={<ClusterOutlined />} onClick={() => setDetail(r)}>资源与授权</Button>
                 <Button size="small" onClick={() => { setEditing(r); form.setFieldsValue(r); setOpen(true) }}>编辑</Button>
                 <Popconfirm title="确认删除项目？" onConfirm={() => handleDelete(r.id)}>
                   <Button size="small" danger>删除</Button>
@@ -132,8 +130,6 @@ export default function ProjectManagement() {
       {detail && (
         <Drawer title={`项目：${detail.name}`} open onClose={() => setDetail(null)} width={900}>
           <Tabs
-            activeKey={detailTab}
-            onChange={setDetailTab}
             items={[
               { key: 'cluster', label: '集群/namespace（多环境）', children: <ClusterNSTab projectId={detail.id} /> },
               { key: 'db', label: '数据库实例', children: <DBTab projectId={detail.id} /> },
