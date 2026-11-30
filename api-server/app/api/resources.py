@@ -186,6 +186,26 @@ async def namespaces(cluster_id: int, user=Depends(require_any_user)):
     return {"code": 200, "message": "success", "data": data}
 
 
+@router.post("/clusters/{cluster_id}/namespaces")
+async def create_namespace(cluster_id: int, payload: dict, user=Depends(require_any_user)):
+    """创建命名空间（集群管理入口）。需该集群 manage 权限（admin 或项目管理员）。"""
+    if denied := await _deny_cluster(user, cluster_id, required="manage"):
+        return denied
+    name = (payload.get("name") or "").strip()
+    if not name:
+        return {"code": 400, "message": "namespace 名称不能为空", "data": None}
+    if len(name) > 63 or not re.match(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", name):
+        return {"code": 400, "message": "namespace 名称需为合法 DNS-1123 标签（小写字母/数字/中划线，首尾非中划线，≤63 位）", "data": None}
+    r = await executor_client.acall(executor_client.create_namespace, cluster_id, name)
+    if not r.get("success"):
+        return {"code": 500, "message": r.get("error") or "创建命名空间失败", "data": None}
+    try:  # 失效 namespace 列表缓存，让选择器/列表立即反映
+        await redis_pool.delete(f"cache:ns-list:v2:{cluster_id}")
+    except Exception:  # noqa: BLE001
+        pass
+    return {"code": 200, "message": "success", "data": {"name": name}}
+
+
 @router.get("/clusters/{cluster_id}/namespace-list")
 async def namespace_list(cluster_id: int, user=Depends(require_any_user)):
     """轻量返回集群的 namespace 名称列表（最近窗口快照 distinct + Redis 短缓存）
