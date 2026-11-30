@@ -485,6 +485,18 @@ func (s *Server) ListNamespaces(ctx context.Context, req *pb.ListNamespacesReque
 	return &pb.ListNamespacesResponse{Success: true, Namespaces: ns}, nil
 }
 
+// CreateNamespace 创建命名空间（集群管理入口；权限由 api 层校验）
+func (s *Server) CreateNamespace(ctx context.Context, req *pb.CreateNamespaceRequest) (*pb.CreateNamespaceResponse, error) {
+	ex, err := s.getExecutor(ctx, req.ClusterId)
+	if err != nil {
+		return &pb.CreateNamespaceResponse{Success: false, Error: err.Error()}, nil
+	}
+	if err := ex.CreateNamespace(ctx, req.Name); err != nil {
+		return &pb.CreateNamespaceResponse{Success: false, Error: err.Error()}, nil
+	}
+	return &pb.CreateNamespaceResponse{Success: true}, nil
+}
+
 // ListServiceAccounts 列出 ServiceAccount（角色反查 + 关联 secret）
 func (s *Server) ListServiceAccounts(ctx context.Context, req *pb.ListServiceAccountsRequest) (*pb.ListServiceAccountsResponse, error) {
 	ex, err := s.getExecutor(ctx, req.ClusterId)

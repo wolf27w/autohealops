@@ -51,6 +51,7 @@ const (
 	ExecutorService_DeleteResource_FullMethodName        = "/executor.ExecutorService/DeleteResource"
 	ExecutorService_CleanupEvicted_FullMethodName        = "/executor.ExecutorService/CleanupEvicted"
 	ExecutorService_ListNamespaces_FullMethodName        = "/executor.ExecutorService/ListNamespaces"
+	ExecutorService_CreateNamespace_FullMethodName       = "/executor.ExecutorService/CreateNamespace"
 	ExecutorService_ListServiceAccounts_FullMethodName   = "/executor.ExecutorService/ListServiceAccounts"
 	ExecutorService_SetupRBAC_FullMethodName             = "/executor.ExecutorService/SetupRBAC"
 	ExecutorService_ReconcileRoleBindings_FullMethodName = "/executor.ExecutorService/ReconcileRoleBindings"
@@ -137,6 +138,8 @@ type ExecutorServiceClient interface {
 	CleanupEvicted(ctx context.Context, in *CleanupEvictedRequest, opts ...grpc.CallOption) (*CleanupEvictedResponse, error)
 	// 命名空间列表（name + labels，R19 发布入口标签门控用）
 	ListNamespaces(ctx context.Context, in *ListNamespacesRequest, opts ...grpc.CallOption) (*ListNamespacesResponse, error)
+	// 创建命名空间（集群管理入口；权限由 api 层校验）
+	CreateNamespace(ctx context.Context, in *CreateNamespaceRequest, opts ...grpc.CallOption) (*CreateNamespaceResponse, error)
 	// ServiceAccount 列表（含角色反查 + 关联 secret）
 	ListServiceAccounts(ctx context.Context, in *ListServiceAccountsRequest, opts ...grpc.CallOption) (*ListServiceAccountsResponse, error)
 	// 云原生 RBAC 接入：能力探测 + 下发三档 ClusterRole + 可选自举 automation SA
@@ -494,6 +497,16 @@ func (c *executorServiceClient) ListNamespaces(ctx context.Context, in *ListName
 	return out, nil
 }
 
+func (c *executorServiceClient) CreateNamespace(ctx context.Context, in *CreateNamespaceRequest, opts ...grpc.CallOption) (*CreateNamespaceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateNamespaceResponse)
+	err := c.cc.Invoke(ctx, ExecutorService_CreateNamespace_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *executorServiceClient) ListServiceAccounts(ctx context.Context, in *ListServiceAccountsRequest, opts ...grpc.CallOption) (*ListServiceAccountsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListServiceAccountsResponse)
@@ -752,6 +765,8 @@ type ExecutorServiceServer interface {
 	CleanupEvicted(context.Context, *CleanupEvictedRequest) (*CleanupEvictedResponse, error)
 	// 命名空间列表（name + labels，R19 发布入口标签门控用）
 	ListNamespaces(context.Context, *ListNamespacesRequest) (*ListNamespacesResponse, error)
+	// 创建命名空间（集群管理入口；权限由 api 层校验）
+	CreateNamespace(context.Context, *CreateNamespaceRequest) (*CreateNamespaceResponse, error)
 	// ServiceAccount 列表（含角色反查 + 关联 secret）
 	ListServiceAccounts(context.Context, *ListServiceAccountsRequest) (*ListServiceAccountsResponse, error)
 	// 云原生 RBAC 接入：能力探测 + 下发三档 ClusterRole + 可选自举 automation SA
@@ -880,6 +895,9 @@ func (UnimplementedExecutorServiceServer) CleanupEvicted(context.Context, *Clean
 }
 func (UnimplementedExecutorServiceServer) ListNamespaces(context.Context, *ListNamespacesRequest) (*ListNamespacesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListNamespaces not implemented")
+}
+func (UnimplementedExecutorServiceServer) CreateNamespace(context.Context, *CreateNamespaceRequest) (*CreateNamespaceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateNamespace not implemented")
 }
 func (UnimplementedExecutorServiceServer) ListServiceAccounts(context.Context, *ListServiceAccountsRequest) (*ListServiceAccountsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListServiceAccounts not implemented")
@@ -1485,6 +1503,24 @@ func _ExecutorService_ListNamespaces_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ExecutorService_CreateNamespace_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateNamespaceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ExecutorServiceServer).CreateNamespace(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ExecutorService_CreateNamespace_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ExecutorServiceServer).CreateNamespace(ctx, req.(*CreateNamespaceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ExecutorService_ListServiceAccounts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListServiceAccountsRequest)
 	if err := dec(in); err != nil {
@@ -1934,6 +1970,10 @@ var ExecutorService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListNamespaces",
 			Handler:    _ExecutorService_ListNamespaces_Handler,
+		},
+		{
+			MethodName: "CreateNamespace",
+			Handler:    _ExecutorService_CreateNamespace_Handler,
 		},
 		{
 			MethodName: "ListServiceAccounts",

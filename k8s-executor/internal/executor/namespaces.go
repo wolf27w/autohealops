@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -33,6 +34,22 @@ func (e *Executor) ListNamespaces(ctx context.Context) ([]NamespaceInfo, error) 
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+// CreateNamespace 创建命名空间（集群管理入口；权限由调用方 api 层校验）。
+// 最小实现：仅按名称创建空 Namespace；不附加 labels/quota（后续可按需扩展）。
+func (e *Executor) CreateNamespace(ctx context.Context, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fmt.Errorf("namespace 名称不能为空")
+	}
+	_, err := e.clientset.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+	}, metav1.CreateOptions{})
+	if err != nil {
+		return fmt.Errorf("create namespace %s: %w", name, err)
+	}
+	return nil
 }
 
 // LabelsToCSV 把 labels 编码成 "k=v,k2=v2"（顺序稳定，便于跨隧道传输/展示）。
