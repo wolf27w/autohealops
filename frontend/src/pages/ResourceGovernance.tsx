@@ -7,7 +7,7 @@ import { Button, Card, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, 
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import {
-  getClusters, getClusterNamespaces, getNsLimitStatus, previewNsLimit, applyNsLimit, deleteNsLimit,
+  getClusters, getClusterNamespaces, createNamespace, getNsLimitStatus, previewNsLimit, applyNsLimit, deleteNsLimit,
   getResourceGovernanceEntries, createResourceGovernanceEntry, updateResourceGovernanceEntry, deleteResourceGovernanceEntry,
   batchScaleResourceGovernance, batchRestartResourceGovernance,
 } from '../services/api'
@@ -33,6 +33,23 @@ export function NsLevelGovernance({ clusters, clusterId }: {
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState<{ kind: string; name: string; yaml: string }[]>([])
   const [form] = Form.useForm()
+  // 新建命名空间（集群管理入口；需该集群 manage 权限）
+  const [createOpen, setCreateOpen] = useState(false)
+  const [newNsName, setNewNsName] = useState('')
+  const [creating, setCreating] = useState(false)
+  const submitCreateNs = async () => {
+    const name = newNsName.trim()
+    const cid = clusterId
+    if (!cid) { message.warning('请先选择集群'); return }
+    if (!name) { message.warning('请输入命名空间名称'); return }
+    setCreating(true)
+    try {
+      await createNamespace(cid, { name })
+      message.success(`已创建命名空间 ${name}`)
+      setCreateOpen(false); setNewNsName('')
+      loadNamespaces()
+    } catch { /* 拦截器已弹错误提示 */ } finally { setCreating(false) }
+  }
 
   const loadNamespaces = () => {
     if (!clusterId) { setNamespaces([]); return }
@@ -90,6 +107,9 @@ export function NsLevelGovernance({ clusters, clusterId }: {
       <div style={{ color: '#888', fontSize: 13, marginBottom: 10 }}>
         针对整个「命名空间」设置资源上限（ResourceQuota：CPU/内存总量、Pod 数）与下限（LimitRange：默认 request/limit）。创建即生效、删除即不再限制；不影响已运行的工作负载。
       </div>
+      <Space style={{ marginBottom: 10 }}>
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)} disabled={!clusterId}>新建命名空间</Button>
+      </Space>
       <Table rowKey={(r) => r} size="small" loading={loading} dataSource={namespaces} pagination={{ pageSize: 20 }}
         columns={[
           { title: '命名空间', dataIndex: 'ns', render: (_: unknown, r: string) => r },
@@ -131,6 +151,12 @@ export function NsLevelGovernance({ clusters, clusterId }: {
         {preview.length > 0 && preview.map((p) => (
           <pre key={p.kind + p.name} style={{ background: '#fafafa', padding: 8, fontSize: 12, maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{p.yaml}</pre>
         ))}
+      </Modal>
+
+      <Modal title="新建命名空间" open={createOpen} confirmLoading={creating}
+        onOk={submitCreateNs} onCancel={() => { setCreateOpen(false); setNewNsName('') }} okText="创建">
+        <Input placeholder="namespace 名称（小写字母/数字/中划线，≤63 位）" value={newNsName}
+          onChange={(e) => setNewNsName(e.target.value)} onPressEnter={submitCreateNs} />
       </Modal>
     </div>
   )
