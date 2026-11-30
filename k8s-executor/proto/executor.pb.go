@@ -3341,6 +3341,111 @@ func (x *ListNamespacesResponse) GetError() string {
 	return ""
 }
 
+// ---------- CreateNamespace（创建命名空间，集群管理入口） ----------
+type CreateNamespaceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ClusterId     int64                  `protobuf:"varint,1,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateNamespaceRequest) Reset() {
+	*x = CreateNamespaceRequest{}
+	mi := &file_proto_executor_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateNamespaceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateNamespaceRequest) ProtoMessage() {}
+
+func (x *CreateNamespaceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_executor_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateNamespaceRequest.ProtoReflect.Descriptor instead.
+func (*CreateNamespaceRequest) Descriptor() ([]byte, []int) {
+	return file_proto_executor_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *CreateNamespaceRequest) GetClusterId() int64 {
+	if x != nil {
+		return x.ClusterId
+	}
+	return 0
+}
+
+func (x *CreateNamespaceRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type CreateNamespaceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateNamespaceResponse) Reset() {
+	*x = CreateNamespaceResponse{}
+	mi := &file_proto_executor_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateNamespaceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateNamespaceResponse) ProtoMessage() {}
+
+func (x *CreateNamespaceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_executor_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateNamespaceResponse.ProtoReflect.Descriptor instead.
+func (*CreateNamespaceResponse) Descriptor() ([]byte, []int) {
+	return file_proto_executor_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *CreateNamespaceResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *CreateNamespaceResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 // ---------- ListServiceAccounts（ServiceAccount 列表：角色/关联 secret） ----------
 type ListServiceAccountsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -3352,7 +3457,7 @@ type ListServiceAccountsRequest struct {
 
 func (x *ListServiceAccountsRequest) Reset() {
 	*x = ListServiceAccountsRequest{}
-	mi := &file_proto_executor_proto_msgTypes[50]
+	mi := &file_proto_executor_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3364,7 +3469,7 @@ func (x *ListServiceAccountsRequest) String() string {
 func (*ListServiceAccountsRequest) ProtoMessage() {}
 
 func (x *ListServiceAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[50]
+	mi := &file_proto_executor_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3377,7 +3482,7 @@ func (x *ListServiceAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServiceAccountsRequest.ProtoReflect.Descriptor instead.
 func (*ListServiceAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{50}
+	return file_proto_executor_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ListServiceAccountsRequest) GetClusterId() int64 {
@@ -3407,7 +3512,7 @@ type ServiceAccountInfo struct {
 
 func (x *ServiceAccountInfo) Reset() {
 	*x = ServiceAccountInfo{}
-	mi := &file_proto_executor_proto_msgTypes[51]
+	mi := &file_proto_executor_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3419,7 +3524,7 @@ func (x *ServiceAccountInfo) String() string {
 func (*ServiceAccountInfo) ProtoMessage() {}
 
 func (x *ServiceAccountInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[51]
+	mi := &file_proto_executor_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3432,7 +3537,7 @@ func (x *ServiceAccountInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceAccountInfo.ProtoReflect.Descriptor instead.
 func (*ServiceAccountInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{51}
+	return file_proto_executor_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ServiceAccountInfo) GetName() string {
@@ -3481,7 +3586,7 @@ type ListServiceAccountsResponse struct {
 
 func (x *ListServiceAccountsResponse) Reset() {
 	*x = ListServiceAccountsResponse{}
-	mi := &file_proto_executor_proto_msgTypes[52]
+	mi := &file_proto_executor_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3493,7 +3598,7 @@ func (x *ListServiceAccountsResponse) String() string {
 func (*ListServiceAccountsResponse) ProtoMessage() {}
 
 func (x *ListServiceAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[52]
+	mi := &file_proto_executor_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3506,7 +3611,7 @@ func (x *ListServiceAccountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServiceAccountsResponse.ProtoReflect.Descriptor instead.
 func (*ListServiceAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{52}
+	return file_proto_executor_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListServiceAccountsResponse) GetSuccess() bool {
@@ -3542,7 +3647,7 @@ type GetPodDetailRequest struct {
 
 func (x *GetPodDetailRequest) Reset() {
 	*x = GetPodDetailRequest{}
-	mi := &file_proto_executor_proto_msgTypes[53]
+	mi := &file_proto_executor_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3554,7 +3659,7 @@ func (x *GetPodDetailRequest) String() string {
 func (*GetPodDetailRequest) ProtoMessage() {}
 
 func (x *GetPodDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[53]
+	mi := &file_proto_executor_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3567,7 +3672,7 @@ func (x *GetPodDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPodDetailRequest.ProtoReflect.Descriptor instead.
 func (*GetPodDetailRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{53}
+	return file_proto_executor_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *GetPodDetailRequest) GetClusterId() int64 {
@@ -3609,7 +3714,7 @@ type ContainerDetail struct {
 
 func (x *ContainerDetail) Reset() {
 	*x = ContainerDetail{}
-	mi := &file_proto_executor_proto_msgTypes[54]
+	mi := &file_proto_executor_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3621,7 +3726,7 @@ func (x *ContainerDetail) String() string {
 func (*ContainerDetail) ProtoMessage() {}
 
 func (x *ContainerDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[54]
+	mi := &file_proto_executor_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3634,7 +3739,7 @@ func (x *ContainerDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerDetail.ProtoReflect.Descriptor instead.
 func (*ContainerDetail) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{54}
+	return file_proto_executor_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ContainerDetail) GetName() string {
@@ -3722,7 +3827,7 @@ type VolumeMountInfo struct {
 
 func (x *VolumeMountInfo) Reset() {
 	*x = VolumeMountInfo{}
-	mi := &file_proto_executor_proto_msgTypes[55]
+	mi := &file_proto_executor_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3734,7 +3839,7 @@ func (x *VolumeMountInfo) String() string {
 func (*VolumeMountInfo) ProtoMessage() {}
 
 func (x *VolumeMountInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[55]
+	mi := &file_proto_executor_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3747,7 +3852,7 @@ func (x *VolumeMountInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeMountInfo.ProtoReflect.Descriptor instead.
 func (*VolumeMountInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{55}
+	return file_proto_executor_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *VolumeMountInfo) GetName() string {
@@ -3805,7 +3910,7 @@ type VolumeInfo struct {
 
 func (x *VolumeInfo) Reset() {
 	*x = VolumeInfo{}
-	mi := &file_proto_executor_proto_msgTypes[56]
+	mi := &file_proto_executor_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3817,7 +3922,7 @@ func (x *VolumeInfo) String() string {
 func (*VolumeInfo) ProtoMessage() {}
 
 func (x *VolumeInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[56]
+	mi := &file_proto_executor_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3830,7 +3935,7 @@ func (x *VolumeInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeInfo.ProtoReflect.Descriptor instead.
 func (*VolumeInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{56}
+	return file_proto_executor_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *VolumeInfo) GetName() string {
@@ -3872,7 +3977,7 @@ type ContainerMounts struct {
 
 func (x *ContainerMounts) Reset() {
 	*x = ContainerMounts{}
-	mi := &file_proto_executor_proto_msgTypes[57]
+	mi := &file_proto_executor_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3884,7 +3989,7 @@ func (x *ContainerMounts) String() string {
 func (*ContainerMounts) ProtoMessage() {}
 
 func (x *ContainerMounts) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[57]
+	mi := &file_proto_executor_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3897,7 +4002,7 @@ func (x *ContainerMounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerMounts.ProtoReflect.Descriptor instead.
 func (*ContainerMounts) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{57}
+	return file_proto_executor_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ContainerMounts) GetName() string {
@@ -3939,7 +4044,7 @@ type GetPodDetailResponse struct {
 
 func (x *GetPodDetailResponse) Reset() {
 	*x = GetPodDetailResponse{}
-	mi := &file_proto_executor_proto_msgTypes[58]
+	mi := &file_proto_executor_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3951,7 +4056,7 @@ func (x *GetPodDetailResponse) String() string {
 func (*GetPodDetailResponse) ProtoMessage() {}
 
 func (x *GetPodDetailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[58]
+	mi := &file_proto_executor_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3964,7 +4069,7 @@ func (x *GetPodDetailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPodDetailResponse.ProtoReflect.Descriptor instead.
 func (*GetPodDetailResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{58}
+	return file_proto_executor_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *GetPodDetailResponse) GetSuccess() bool {
@@ -4099,7 +4204,7 @@ type GetWorkloadMountsRequest struct {
 
 func (x *GetWorkloadMountsRequest) Reset() {
 	*x = GetWorkloadMountsRequest{}
-	mi := &file_proto_executor_proto_msgTypes[59]
+	mi := &file_proto_executor_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4111,7 +4216,7 @@ func (x *GetWorkloadMountsRequest) String() string {
 func (*GetWorkloadMountsRequest) ProtoMessage() {}
 
 func (x *GetWorkloadMountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[59]
+	mi := &file_proto_executor_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4124,7 +4229,7 @@ func (x *GetWorkloadMountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkloadMountsRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkloadMountsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{59}
+	return file_proto_executor_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *GetWorkloadMountsRequest) GetClusterId() int64 {
@@ -4168,7 +4273,7 @@ type GetWorkloadMountsResponse struct {
 
 func (x *GetWorkloadMountsResponse) Reset() {
 	*x = GetWorkloadMountsResponse{}
-	mi := &file_proto_executor_proto_msgTypes[60]
+	mi := &file_proto_executor_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4180,7 +4285,7 @@ func (x *GetWorkloadMountsResponse) String() string {
 func (*GetWorkloadMountsResponse) ProtoMessage() {}
 
 func (x *GetWorkloadMountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[60]
+	mi := &file_proto_executor_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4193,7 +4298,7 @@ func (x *GetWorkloadMountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkloadMountsResponse.ProtoReflect.Descriptor instead.
 func (*GetWorkloadMountsResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{60}
+	return file_proto_executor_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *GetWorkloadMountsResponse) GetSuccess() bool {
@@ -4242,7 +4347,7 @@ type ListMiscResourcesRequest struct {
 
 func (x *ListMiscResourcesRequest) Reset() {
 	*x = ListMiscResourcesRequest{}
-	mi := &file_proto_executor_proto_msgTypes[61]
+	mi := &file_proto_executor_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4254,7 +4359,7 @@ func (x *ListMiscResourcesRequest) String() string {
 func (*ListMiscResourcesRequest) ProtoMessage() {}
 
 func (x *ListMiscResourcesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[61]
+	mi := &file_proto_executor_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4267,7 +4372,7 @@ func (x *ListMiscResourcesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMiscResourcesRequest.ProtoReflect.Descriptor instead.
 func (*ListMiscResourcesRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{61}
+	return file_proto_executor_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ListMiscResourcesRequest) GetClusterId() int64 {
@@ -4299,7 +4404,7 @@ type ServiceInfo struct {
 
 func (x *ServiceInfo) Reset() {
 	*x = ServiceInfo{}
-	mi := &file_proto_executor_proto_msgTypes[62]
+	mi := &file_proto_executor_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4311,7 +4416,7 @@ func (x *ServiceInfo) String() string {
 func (*ServiceInfo) ProtoMessage() {}
 
 func (x *ServiceInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[62]
+	mi := &file_proto_executor_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4324,7 +4429,7 @@ func (x *ServiceInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceInfo.ProtoReflect.Descriptor instead.
 func (*ServiceInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{62}
+	return file_proto_executor_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ServiceInfo) GetNamespace() string {
@@ -4390,7 +4495,7 @@ type IngressInfo struct {
 
 func (x *IngressInfo) Reset() {
 	*x = IngressInfo{}
-	mi := &file_proto_executor_proto_msgTypes[63]
+	mi := &file_proto_executor_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4402,7 +4507,7 @@ func (x *IngressInfo) String() string {
 func (*IngressInfo) ProtoMessage() {}
 
 func (x *IngressInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[63]
+	mi := &file_proto_executor_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4415,7 +4520,7 @@ func (x *IngressInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IngressInfo.ProtoReflect.Descriptor instead.
 func (*IngressInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{63}
+	return file_proto_executor_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *IngressInfo) GetNamespace() string {
@@ -4472,7 +4577,7 @@ type ConfigMapInfo struct {
 
 func (x *ConfigMapInfo) Reset() {
 	*x = ConfigMapInfo{}
-	mi := &file_proto_executor_proto_msgTypes[64]
+	mi := &file_proto_executor_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4484,7 +4589,7 @@ func (x *ConfigMapInfo) String() string {
 func (*ConfigMapInfo) ProtoMessage() {}
 
 func (x *ConfigMapInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[64]
+	mi := &file_proto_executor_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4497,7 +4602,7 @@ func (x *ConfigMapInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigMapInfo.ProtoReflect.Descriptor instead.
 func (*ConfigMapInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{64}
+	return file_proto_executor_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ConfigMapInfo) GetNamespace() string {
@@ -4541,7 +4646,7 @@ type SecretInfo struct {
 
 func (x *SecretInfo) Reset() {
 	*x = SecretInfo{}
-	mi := &file_proto_executor_proto_msgTypes[65]
+	mi := &file_proto_executor_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4553,7 +4658,7 @@ func (x *SecretInfo) String() string {
 func (*SecretInfo) ProtoMessage() {}
 
 func (x *SecretInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[65]
+	mi := &file_proto_executor_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4566,7 +4671,7 @@ func (x *SecretInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretInfo.ProtoReflect.Descriptor instead.
 func (*SecretInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{65}
+	return file_proto_executor_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *SecretInfo) GetNamespace() string {
@@ -4622,7 +4727,7 @@ type PvcInfo struct {
 
 func (x *PvcInfo) Reset() {
 	*x = PvcInfo{}
-	mi := &file_proto_executor_proto_msgTypes[66]
+	mi := &file_proto_executor_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4634,7 +4739,7 @@ func (x *PvcInfo) String() string {
 func (*PvcInfo) ProtoMessage() {}
 
 func (x *PvcInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[66]
+	mi := &file_proto_executor_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4647,7 +4752,7 @@ func (x *PvcInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PvcInfo.ProtoReflect.Descriptor instead.
 func (*PvcInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{66}
+	return file_proto_executor_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *PvcInfo) GetNamespace() string {
@@ -4736,7 +4841,7 @@ type ListMiscResourcesResponse struct {
 
 func (x *ListMiscResourcesResponse) Reset() {
 	*x = ListMiscResourcesResponse{}
-	mi := &file_proto_executor_proto_msgTypes[67]
+	mi := &file_proto_executor_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4748,7 +4853,7 @@ func (x *ListMiscResourcesResponse) String() string {
 func (*ListMiscResourcesResponse) ProtoMessage() {}
 
 func (x *ListMiscResourcesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[67]
+	mi := &file_proto_executor_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4761,7 +4866,7 @@ func (x *ListMiscResourcesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMiscResourcesResponse.ProtoReflect.Descriptor instead.
 func (*ListMiscResourcesResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{67}
+	return file_proto_executor_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ListMiscResourcesResponse) GetSuccess() bool {
@@ -4836,7 +4941,7 @@ type StorageClassInfo struct {
 
 func (x *StorageClassInfo) Reset() {
 	*x = StorageClassInfo{}
-	mi := &file_proto_executor_proto_msgTypes[68]
+	mi := &file_proto_executor_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4848,7 +4953,7 @@ func (x *StorageClassInfo) String() string {
 func (*StorageClassInfo) ProtoMessage() {}
 
 func (x *StorageClassInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[68]
+	mi := &file_proto_executor_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4861,7 +4966,7 @@ func (x *StorageClassInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StorageClassInfo.ProtoReflect.Descriptor instead.
 func (*StorageClassInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{68}
+	return file_proto_executor_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *StorageClassInfo) GetName() string {
@@ -4932,7 +5037,7 @@ type GetPodEventsRequest struct {
 
 func (x *GetPodEventsRequest) Reset() {
 	*x = GetPodEventsRequest{}
-	mi := &file_proto_executor_proto_msgTypes[69]
+	mi := &file_proto_executor_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4944,7 +5049,7 @@ func (x *GetPodEventsRequest) String() string {
 func (*GetPodEventsRequest) ProtoMessage() {}
 
 func (x *GetPodEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[69]
+	mi := &file_proto_executor_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4957,7 +5062,7 @@ func (x *GetPodEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPodEventsRequest.ProtoReflect.Descriptor instead.
 func (*GetPodEventsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{69}
+	return file_proto_executor_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *GetPodEventsRequest) GetClusterId() int64 {
@@ -4996,7 +5101,7 @@ type PodEventInfo struct {
 
 func (x *PodEventInfo) Reset() {
 	*x = PodEventInfo{}
-	mi := &file_proto_executor_proto_msgTypes[70]
+	mi := &file_proto_executor_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5008,7 +5113,7 @@ func (x *PodEventInfo) String() string {
 func (*PodEventInfo) ProtoMessage() {}
 
 func (x *PodEventInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[70]
+	mi := &file_proto_executor_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5021,7 +5126,7 @@ func (x *PodEventInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PodEventInfo.ProtoReflect.Descriptor instead.
 func (*PodEventInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{70}
+	return file_proto_executor_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *PodEventInfo) GetType() string {
@@ -5084,7 +5189,7 @@ type GetPodEventsResponse struct {
 
 func (x *GetPodEventsResponse) Reset() {
 	*x = GetPodEventsResponse{}
-	mi := &file_proto_executor_proto_msgTypes[71]
+	mi := &file_proto_executor_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5096,7 +5201,7 @@ func (x *GetPodEventsResponse) String() string {
 func (*GetPodEventsResponse) ProtoMessage() {}
 
 func (x *GetPodEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[71]
+	mi := &file_proto_executor_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5109,7 +5214,7 @@ func (x *GetPodEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPodEventsResponse.ProtoReflect.Descriptor instead.
 func (*GetPodEventsResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{71}
+	return file_proto_executor_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *GetPodEventsResponse) GetSuccess() bool {
@@ -5146,7 +5251,7 @@ type GetWorkloadYamlRequest struct {
 
 func (x *GetWorkloadYamlRequest) Reset() {
 	*x = GetWorkloadYamlRequest{}
-	mi := &file_proto_executor_proto_msgTypes[72]
+	mi := &file_proto_executor_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5158,7 +5263,7 @@ func (x *GetWorkloadYamlRequest) String() string {
 func (*GetWorkloadYamlRequest) ProtoMessage() {}
 
 func (x *GetWorkloadYamlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[72]
+	mi := &file_proto_executor_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5171,7 +5276,7 @@ func (x *GetWorkloadYamlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkloadYamlRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkloadYamlRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{72}
+	return file_proto_executor_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *GetWorkloadYamlRequest) GetClusterId() int64 {
@@ -5213,7 +5318,7 @@ type GetWorkloadYamlResponse struct {
 
 func (x *GetWorkloadYamlResponse) Reset() {
 	*x = GetWorkloadYamlResponse{}
-	mi := &file_proto_executor_proto_msgTypes[73]
+	mi := &file_proto_executor_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5225,7 +5330,7 @@ func (x *GetWorkloadYamlResponse) String() string {
 func (*GetWorkloadYamlResponse) ProtoMessage() {}
 
 func (x *GetWorkloadYamlResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[73]
+	mi := &file_proto_executor_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5238,7 +5343,7 @@ func (x *GetWorkloadYamlResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkloadYamlResponse.ProtoReflect.Descriptor instead.
 func (*GetWorkloadYamlResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{73}
+	return file_proto_executor_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *GetWorkloadYamlResponse) GetSuccess() bool {
@@ -5276,7 +5381,7 @@ type ApplyWorkloadYamlRequest struct {
 
 func (x *ApplyWorkloadYamlRequest) Reset() {
 	*x = ApplyWorkloadYamlRequest{}
-	mi := &file_proto_executor_proto_msgTypes[74]
+	mi := &file_proto_executor_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5288,7 +5393,7 @@ func (x *ApplyWorkloadYamlRequest) String() string {
 func (*ApplyWorkloadYamlRequest) ProtoMessage() {}
 
 func (x *ApplyWorkloadYamlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[74]
+	mi := &file_proto_executor_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5301,7 +5406,7 @@ func (x *ApplyWorkloadYamlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyWorkloadYamlRequest.ProtoReflect.Descriptor instead.
 func (*ApplyWorkloadYamlRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{74}
+	return file_proto_executor_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *ApplyWorkloadYamlRequest) GetClusterId() int64 {
@@ -5357,7 +5462,7 @@ type ApplyWorkloadYamlResponse struct {
 
 func (x *ApplyWorkloadYamlResponse) Reset() {
 	*x = ApplyWorkloadYamlResponse{}
-	mi := &file_proto_executor_proto_msgTypes[75]
+	mi := &file_proto_executor_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5369,7 +5474,7 @@ func (x *ApplyWorkloadYamlResponse) String() string {
 func (*ApplyWorkloadYamlResponse) ProtoMessage() {}
 
 func (x *ApplyWorkloadYamlResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[75]
+	mi := &file_proto_executor_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5382,7 +5487,7 @@ func (x *ApplyWorkloadYamlResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyWorkloadYamlResponse.ProtoReflect.Descriptor instead.
 func (*ApplyWorkloadYamlResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{75}
+	return file_proto_executor_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *ApplyWorkloadYamlResponse) GetSuccess() bool {
@@ -5420,7 +5525,7 @@ type DeleteResourceRequest struct {
 
 func (x *DeleteResourceRequest) Reset() {
 	*x = DeleteResourceRequest{}
-	mi := &file_proto_executor_proto_msgTypes[76]
+	mi := &file_proto_executor_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5432,7 +5537,7 @@ func (x *DeleteResourceRequest) String() string {
 func (*DeleteResourceRequest) ProtoMessage() {}
 
 func (x *DeleteResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[76]
+	mi := &file_proto_executor_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5445,7 +5550,7 @@ func (x *DeleteResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteResourceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteResourceRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{76}
+	return file_proto_executor_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *DeleteResourceRequest) GetClusterId() int64 {
@@ -5494,7 +5599,7 @@ type DeleteResourceResponse struct {
 
 func (x *DeleteResourceResponse) Reset() {
 	*x = DeleteResourceResponse{}
-	mi := &file_proto_executor_proto_msgTypes[77]
+	mi := &file_proto_executor_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5506,7 +5611,7 @@ func (x *DeleteResourceResponse) String() string {
 func (*DeleteResourceResponse) ProtoMessage() {}
 
 func (x *DeleteResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[77]
+	mi := &file_proto_executor_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5519,7 +5624,7 @@ func (x *DeleteResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteResourceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteResourceResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{77}
+	return file_proto_executor_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *DeleteResourceResponse) GetSuccess() bool {
@@ -5554,7 +5659,7 @@ type SetupRBACRequest struct {
 
 func (x *SetupRBACRequest) Reset() {
 	*x = SetupRBACRequest{}
-	mi := &file_proto_executor_proto_msgTypes[78]
+	mi := &file_proto_executor_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5566,7 +5671,7 @@ func (x *SetupRBACRequest) String() string {
 func (*SetupRBACRequest) ProtoMessage() {}
 
 func (x *SetupRBACRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[78]
+	mi := &file_proto_executor_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5579,7 +5684,7 @@ func (x *SetupRBACRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetupRBACRequest.ProtoReflect.Descriptor instead.
 func (*SetupRBACRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{78}
+	return file_proto_executor_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *SetupRBACRequest) GetClusterId() int64 {
@@ -5610,7 +5715,7 @@ type SetupRBACResponse struct {
 
 func (x *SetupRBACResponse) Reset() {
 	*x = SetupRBACResponse{}
-	mi := &file_proto_executor_proto_msgTypes[79]
+	mi := &file_proto_executor_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5622,7 +5727,7 @@ func (x *SetupRBACResponse) String() string {
 func (*SetupRBACResponse) ProtoMessage() {}
 
 func (x *SetupRBACResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[79]
+	mi := &file_proto_executor_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5635,7 +5740,7 @@ func (x *SetupRBACResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetupRBACResponse.ProtoReflect.Descriptor instead.
 func (*SetupRBACResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{79}
+	return file_proto_executor_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *SetupRBACResponse) GetSuccess() bool {
@@ -5692,7 +5797,7 @@ type RoleBindingSpec struct {
 
 func (x *RoleBindingSpec) Reset() {
 	*x = RoleBindingSpec{}
-	mi := &file_proto_executor_proto_msgTypes[80]
+	mi := &file_proto_executor_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5704,7 +5809,7 @@ func (x *RoleBindingSpec) String() string {
 func (*RoleBindingSpec) ProtoMessage() {}
 
 func (x *RoleBindingSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[80]
+	mi := &file_proto_executor_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5717,7 +5822,7 @@ func (x *RoleBindingSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleBindingSpec.ProtoReflect.Descriptor instead.
 func (*RoleBindingSpec) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{80}
+	return file_proto_executor_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *RoleBindingSpec) GetNamespace() string {
@@ -5752,7 +5857,7 @@ type ReconcileRoleBindingsRequest struct {
 
 func (x *ReconcileRoleBindingsRequest) Reset() {
 	*x = ReconcileRoleBindingsRequest{}
-	mi := &file_proto_executor_proto_msgTypes[81]
+	mi := &file_proto_executor_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5764,7 +5869,7 @@ func (x *ReconcileRoleBindingsRequest) String() string {
 func (*ReconcileRoleBindingsRequest) ProtoMessage() {}
 
 func (x *ReconcileRoleBindingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[81]
+	mi := &file_proto_executor_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5777,7 +5882,7 @@ func (x *ReconcileRoleBindingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileRoleBindingsRequest.ProtoReflect.Descriptor instead.
 func (*ReconcileRoleBindingsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{81}
+	return file_proto_executor_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *ReconcileRoleBindingsRequest) GetClusterId() int64 {
@@ -5814,7 +5919,7 @@ type ReconcileRoleBindingsResponse struct {
 
 func (x *ReconcileRoleBindingsResponse) Reset() {
 	*x = ReconcileRoleBindingsResponse{}
-	mi := &file_proto_executor_proto_msgTypes[82]
+	mi := &file_proto_executor_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5826,7 +5931,7 @@ func (x *ReconcileRoleBindingsResponse) String() string {
 func (*ReconcileRoleBindingsResponse) ProtoMessage() {}
 
 func (x *ReconcileRoleBindingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[82]
+	mi := &file_proto_executor_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5839,7 +5944,7 @@ func (x *ReconcileRoleBindingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileRoleBindingsResponse.ProtoReflect.Descriptor instead.
 func (*ReconcileRoleBindingsResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{82}
+	return file_proto_executor_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *ReconcileRoleBindingsResponse) GetSuccess() bool {
@@ -5891,7 +5996,7 @@ type WorkloadInfo struct {
 
 func (x *WorkloadInfo) Reset() {
 	*x = WorkloadInfo{}
-	mi := &file_proto_executor_proto_msgTypes[83]
+	mi := &file_proto_executor_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5903,7 +6008,7 @@ func (x *WorkloadInfo) String() string {
 func (*WorkloadInfo) ProtoMessage() {}
 
 func (x *WorkloadInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[83]
+	mi := &file_proto_executor_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5916,7 +6021,7 @@ func (x *WorkloadInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadInfo.ProtoReflect.Descriptor instead.
 func (*WorkloadInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{83}
+	return file_proto_executor_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *WorkloadInfo) GetKind() string {
@@ -5964,7 +6069,7 @@ type ListWorkloadsRequest struct {
 
 func (x *ListWorkloadsRequest) Reset() {
 	*x = ListWorkloadsRequest{}
-	mi := &file_proto_executor_proto_msgTypes[84]
+	mi := &file_proto_executor_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5976,7 +6081,7 @@ func (x *ListWorkloadsRequest) String() string {
 func (*ListWorkloadsRequest) ProtoMessage() {}
 
 func (x *ListWorkloadsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[84]
+	mi := &file_proto_executor_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5989,7 +6094,7 @@ func (x *ListWorkloadsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkloadsRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkloadsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{84}
+	return file_proto_executor_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *ListWorkloadsRequest) GetClusterId() int64 {
@@ -6017,7 +6122,7 @@ type ListWorkloadsResponse struct {
 
 func (x *ListWorkloadsResponse) Reset() {
 	*x = ListWorkloadsResponse{}
-	mi := &file_proto_executor_proto_msgTypes[85]
+	mi := &file_proto_executor_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6029,7 +6134,7 @@ func (x *ListWorkloadsResponse) String() string {
 func (*ListWorkloadsResponse) ProtoMessage() {}
 
 func (x *ListWorkloadsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[85]
+	mi := &file_proto_executor_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6042,7 +6147,7 @@ func (x *ListWorkloadsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkloadsResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkloadsResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{85}
+	return file_proto_executor_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *ListWorkloadsResponse) GetSuccess() bool {
@@ -6080,7 +6185,7 @@ type ScaleWorkloadRequest struct {
 
 func (x *ScaleWorkloadRequest) Reset() {
 	*x = ScaleWorkloadRequest{}
-	mi := &file_proto_executor_proto_msgTypes[86]
+	mi := &file_proto_executor_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6092,7 +6197,7 @@ func (x *ScaleWorkloadRequest) String() string {
 func (*ScaleWorkloadRequest) ProtoMessage() {}
 
 func (x *ScaleWorkloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[86]
+	mi := &file_proto_executor_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6105,7 +6210,7 @@ func (x *ScaleWorkloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScaleWorkloadRequest.ProtoReflect.Descriptor instead.
 func (*ScaleWorkloadRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{86}
+	return file_proto_executor_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *ScaleWorkloadRequest) GetClusterId() int64 {
@@ -6161,7 +6266,7 @@ type ScaleWorkloadResponse struct {
 
 func (x *ScaleWorkloadResponse) Reset() {
 	*x = ScaleWorkloadResponse{}
-	mi := &file_proto_executor_proto_msgTypes[87]
+	mi := &file_proto_executor_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6173,7 +6278,7 @@ func (x *ScaleWorkloadResponse) String() string {
 func (*ScaleWorkloadResponse) ProtoMessage() {}
 
 func (x *ScaleWorkloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[87]
+	mi := &file_proto_executor_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6186,7 +6291,7 @@ func (x *ScaleWorkloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScaleWorkloadResponse.ProtoReflect.Descriptor instead.
 func (*ScaleWorkloadResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{87}
+	return file_proto_executor_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *ScaleWorkloadResponse) GetSuccess() bool {
@@ -6225,7 +6330,7 @@ type RolloutWorkloadRequest struct {
 
 func (x *RolloutWorkloadRequest) Reset() {
 	*x = RolloutWorkloadRequest{}
-	mi := &file_proto_executor_proto_msgTypes[88]
+	mi := &file_proto_executor_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6237,7 +6342,7 @@ func (x *RolloutWorkloadRequest) String() string {
 func (*RolloutWorkloadRequest) ProtoMessage() {}
 
 func (x *RolloutWorkloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[88]
+	mi := &file_proto_executor_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6250,7 +6355,7 @@ func (x *RolloutWorkloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RolloutWorkloadRequest.ProtoReflect.Descriptor instead.
 func (*RolloutWorkloadRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{88}
+	return file_proto_executor_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *RolloutWorkloadRequest) GetClusterId() int64 {
@@ -6313,7 +6418,7 @@ type RolloutWorkloadResponse struct {
 
 func (x *RolloutWorkloadResponse) Reset() {
 	*x = RolloutWorkloadResponse{}
-	mi := &file_proto_executor_proto_msgTypes[89]
+	mi := &file_proto_executor_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6325,7 +6430,7 @@ func (x *RolloutWorkloadResponse) String() string {
 func (*RolloutWorkloadResponse) ProtoMessage() {}
 
 func (x *RolloutWorkloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[89]
+	mi := &file_proto_executor_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6338,7 +6443,7 @@ func (x *RolloutWorkloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RolloutWorkloadResponse.ProtoReflect.Descriptor instead.
 func (*RolloutWorkloadResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{89}
+	return file_proto_executor_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *RolloutWorkloadResponse) GetSuccess() bool {
@@ -6373,7 +6478,7 @@ type RolloutHistoryRequest struct {
 
 func (x *RolloutHistoryRequest) Reset() {
 	*x = RolloutHistoryRequest{}
-	mi := &file_proto_executor_proto_msgTypes[90]
+	mi := &file_proto_executor_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6385,7 +6490,7 @@ func (x *RolloutHistoryRequest) String() string {
 func (*RolloutHistoryRequest) ProtoMessage() {}
 
 func (x *RolloutHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[90]
+	mi := &file_proto_executor_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6398,7 +6503,7 @@ func (x *RolloutHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RolloutHistoryRequest.ProtoReflect.Descriptor instead.
 func (*RolloutHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{90}
+	return file_proto_executor_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *RolloutHistoryRequest) GetClusterId() int64 {
@@ -6433,7 +6538,7 @@ type RolloutHistoryResponse struct {
 
 func (x *RolloutHistoryResponse) Reset() {
 	*x = RolloutHistoryResponse{}
-	mi := &file_proto_executor_proto_msgTypes[91]
+	mi := &file_proto_executor_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6445,7 +6550,7 @@ func (x *RolloutHistoryResponse) String() string {
 func (*RolloutHistoryResponse) ProtoMessage() {}
 
 func (x *RolloutHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[91]
+	mi := &file_proto_executor_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6458,7 +6563,7 @@ func (x *RolloutHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RolloutHistoryResponse.ProtoReflect.Descriptor instead.
 func (*RolloutHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{91}
+	return file_proto_executor_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *RolloutHistoryResponse) GetSuccess() bool {
@@ -6496,7 +6601,7 @@ type RollbackWorkloadRequest struct {
 
 func (x *RollbackWorkloadRequest) Reset() {
 	*x = RollbackWorkloadRequest{}
-	mi := &file_proto_executor_proto_msgTypes[92]
+	mi := &file_proto_executor_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6508,7 +6613,7 @@ func (x *RollbackWorkloadRequest) String() string {
 func (*RollbackWorkloadRequest) ProtoMessage() {}
 
 func (x *RollbackWorkloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[92]
+	mi := &file_proto_executor_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6521,7 +6626,7 @@ func (x *RollbackWorkloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollbackWorkloadRequest.ProtoReflect.Descriptor instead.
 func (*RollbackWorkloadRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{92}
+	return file_proto_executor_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *RollbackWorkloadRequest) GetClusterId() int64 {
@@ -6573,7 +6678,7 @@ type RollbackWorkloadResponse struct {
 
 func (x *RollbackWorkloadResponse) Reset() {
 	*x = RollbackWorkloadResponse{}
-	mi := &file_proto_executor_proto_msgTypes[93]
+	mi := &file_proto_executor_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6585,7 +6690,7 @@ func (x *RollbackWorkloadResponse) String() string {
 func (*RollbackWorkloadResponse) ProtoMessage() {}
 
 func (x *RollbackWorkloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[93]
+	mi := &file_proto_executor_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6598,7 +6703,7 @@ func (x *RollbackWorkloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollbackWorkloadResponse.ProtoReflect.Descriptor instead.
 func (*RollbackWorkloadResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{93}
+	return file_proto_executor_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *RollbackWorkloadResponse) GetSuccess() bool {
@@ -6660,7 +6765,7 @@ type HPAMetricSpec struct {
 
 func (x *HPAMetricSpec) Reset() {
 	*x = HPAMetricSpec{}
-	mi := &file_proto_executor_proto_msgTypes[94]
+	mi := &file_proto_executor_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6672,7 +6777,7 @@ func (x *HPAMetricSpec) String() string {
 func (*HPAMetricSpec) ProtoMessage() {}
 
 func (x *HPAMetricSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[94]
+	mi := &file_proto_executor_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6685,7 +6790,7 @@ func (x *HPAMetricSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HPAMetricSpec.ProtoReflect.Descriptor instead.
 func (*HPAMetricSpec) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{94}
+	return file_proto_executor_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *HPAMetricSpec) GetType() string {
@@ -6767,7 +6872,7 @@ type HPAInfo struct {
 
 func (x *HPAInfo) Reset() {
 	*x = HPAInfo{}
-	mi := &file_proto_executor_proto_msgTypes[95]
+	mi := &file_proto_executor_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6779,7 +6884,7 @@ func (x *HPAInfo) String() string {
 func (*HPAInfo) ProtoMessage() {}
 
 func (x *HPAInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[95]
+	mi := &file_proto_executor_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6792,7 +6897,7 @@ func (x *HPAInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HPAInfo.ProtoReflect.Descriptor instead.
 func (*HPAInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{95}
+	return file_proto_executor_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *HPAInfo) GetNamespace() string {
@@ -6905,7 +7010,7 @@ type ListHPARequest struct {
 
 func (x *ListHPARequest) Reset() {
 	*x = ListHPARequest{}
-	mi := &file_proto_executor_proto_msgTypes[96]
+	mi := &file_proto_executor_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6917,7 +7022,7 @@ func (x *ListHPARequest) String() string {
 func (*ListHPARequest) ProtoMessage() {}
 
 func (x *ListHPARequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[96]
+	mi := &file_proto_executor_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6930,7 +7035,7 @@ func (x *ListHPARequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHPARequest.ProtoReflect.Descriptor instead.
 func (*ListHPARequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{96}
+	return file_proto_executor_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ListHPARequest) GetClusterId() int64 {
@@ -6972,7 +7077,7 @@ type ListHPAResponse struct {
 
 func (x *ListHPAResponse) Reset() {
 	*x = ListHPAResponse{}
-	mi := &file_proto_executor_proto_msgTypes[97]
+	mi := &file_proto_executor_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6984,7 +7089,7 @@ func (x *ListHPAResponse) String() string {
 func (*ListHPAResponse) ProtoMessage() {}
 
 func (x *ListHPAResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[97]
+	mi := &file_proto_executor_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6997,7 +7102,7 @@ func (x *ListHPAResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHPAResponse.ProtoReflect.Descriptor instead.
 func (*ListHPAResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{97}
+	return file_proto_executor_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *ListHPAResponse) GetSuccess() bool {
@@ -7032,7 +7137,7 @@ type GetHPARequest struct {
 
 func (x *GetHPARequest) Reset() {
 	*x = GetHPARequest{}
-	mi := &file_proto_executor_proto_msgTypes[98]
+	mi := &file_proto_executor_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7044,7 +7149,7 @@ func (x *GetHPARequest) String() string {
 func (*GetHPARequest) ProtoMessage() {}
 
 func (x *GetHPARequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[98]
+	mi := &file_proto_executor_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7057,7 +7162,7 @@ func (x *GetHPARequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetHPARequest.ProtoReflect.Descriptor instead.
 func (*GetHPARequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{98}
+	return file_proto_executor_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *GetHPARequest) GetClusterId() int64 {
@@ -7093,7 +7198,7 @@ type GetHPAResponse struct {
 
 func (x *GetHPAResponse) Reset() {
 	*x = GetHPAResponse{}
-	mi := &file_proto_executor_proto_msgTypes[99]
+	mi := &file_proto_executor_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7105,7 +7210,7 @@ func (x *GetHPAResponse) String() string {
 func (*GetHPAResponse) ProtoMessage() {}
 
 func (x *GetHPAResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[99]
+	mi := &file_proto_executor_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7118,7 +7223,7 @@ func (x *GetHPAResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetHPAResponse.ProtoReflect.Descriptor instead.
 func (*GetHPAResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{99}
+	return file_proto_executor_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *GetHPAResponse) GetSuccess() bool {
@@ -7168,7 +7273,7 @@ type ApplyHPARequest struct {
 
 func (x *ApplyHPARequest) Reset() {
 	*x = ApplyHPARequest{}
-	mi := &file_proto_executor_proto_msgTypes[100]
+	mi := &file_proto_executor_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7180,7 +7285,7 @@ func (x *ApplyHPARequest) String() string {
 func (*ApplyHPARequest) ProtoMessage() {}
 
 func (x *ApplyHPARequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[100]
+	mi := &file_proto_executor_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7193,7 +7298,7 @@ func (x *ApplyHPARequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyHPARequest.ProtoReflect.Descriptor instead.
 func (*ApplyHPARequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{100}
+	return file_proto_executor_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *ApplyHPARequest) GetClusterId() int64 {
@@ -7285,7 +7390,7 @@ type ApplyHPAResponse struct {
 
 func (x *ApplyHPAResponse) Reset() {
 	*x = ApplyHPAResponse{}
-	mi := &file_proto_executor_proto_msgTypes[101]
+	mi := &file_proto_executor_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7297,7 +7402,7 @@ func (x *ApplyHPAResponse) String() string {
 func (*ApplyHPAResponse) ProtoMessage() {}
 
 func (x *ApplyHPAResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[101]
+	mi := &file_proto_executor_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7310,7 +7415,7 @@ func (x *ApplyHPAResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyHPAResponse.ProtoReflect.Descriptor instead.
 func (*ApplyHPAResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{101}
+	return file_proto_executor_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *ApplyHPAResponse) GetSuccess() bool {
@@ -7359,7 +7464,7 @@ type RevisionInfo struct {
 
 func (x *RevisionInfo) Reset() {
 	*x = RevisionInfo{}
-	mi := &file_proto_executor_proto_msgTypes[102]
+	mi := &file_proto_executor_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7371,7 +7476,7 @@ func (x *RevisionInfo) String() string {
 func (*RevisionInfo) ProtoMessage() {}
 
 func (x *RevisionInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[102]
+	mi := &file_proto_executor_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7384,7 +7489,7 @@ func (x *RevisionInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevisionInfo.ProtoReflect.Descriptor instead.
 func (*RevisionInfo) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{102}
+	return file_proto_executor_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *RevisionInfo) GetRevision() int64 {
@@ -7468,7 +7573,7 @@ type ListRevisionsRequest struct {
 
 func (x *ListRevisionsRequest) Reset() {
 	*x = ListRevisionsRequest{}
-	mi := &file_proto_executor_proto_msgTypes[103]
+	mi := &file_proto_executor_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7480,7 +7585,7 @@ func (x *ListRevisionsRequest) String() string {
 func (*ListRevisionsRequest) ProtoMessage() {}
 
 func (x *ListRevisionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[103]
+	mi := &file_proto_executor_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7493,7 +7598,7 @@ func (x *ListRevisionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRevisionsRequest.ProtoReflect.Descriptor instead.
 func (*ListRevisionsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{103}
+	return file_proto_executor_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *ListRevisionsRequest) GetClusterId() int64 {
@@ -7529,7 +7634,7 @@ type ListRevisionsResponse struct {
 
 func (x *ListRevisionsResponse) Reset() {
 	*x = ListRevisionsResponse{}
-	mi := &file_proto_executor_proto_msgTypes[104]
+	mi := &file_proto_executor_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7541,7 +7646,7 @@ func (x *ListRevisionsResponse) String() string {
 func (*ListRevisionsResponse) ProtoMessage() {}
 
 func (x *ListRevisionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[104]
+	mi := &file_proto_executor_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7554,7 +7659,7 @@ func (x *ListRevisionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRevisionsResponse.ProtoReflect.Descriptor instead.
 func (*ListRevisionsResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{104}
+	return file_proto_executor_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *ListRevisionsResponse) GetSuccess() bool {
@@ -7597,7 +7702,7 @@ type GetRevisionTemplateRequest struct {
 
 func (x *GetRevisionTemplateRequest) Reset() {
 	*x = GetRevisionTemplateRequest{}
-	mi := &file_proto_executor_proto_msgTypes[105]
+	mi := &file_proto_executor_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7609,7 +7714,7 @@ func (x *GetRevisionTemplateRequest) String() string {
 func (*GetRevisionTemplateRequest) ProtoMessage() {}
 
 func (x *GetRevisionTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[105]
+	mi := &file_proto_executor_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7622,7 +7727,7 @@ func (x *GetRevisionTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRevisionTemplateRequest.ProtoReflect.Descriptor instead.
 func (*GetRevisionTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{105}
+	return file_proto_executor_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *GetRevisionTemplateRequest) GetClusterId() int64 {
@@ -7665,7 +7770,7 @@ type GetRevisionTemplateResponse struct {
 
 func (x *GetRevisionTemplateResponse) Reset() {
 	*x = GetRevisionTemplateResponse{}
-	mi := &file_proto_executor_proto_msgTypes[106]
+	mi := &file_proto_executor_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7677,7 +7782,7 @@ func (x *GetRevisionTemplateResponse) String() string {
 func (*GetRevisionTemplateResponse) ProtoMessage() {}
 
 func (x *GetRevisionTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[106]
+	mi := &file_proto_executor_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7690,7 +7795,7 @@ func (x *GetRevisionTemplateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRevisionTemplateResponse.ProtoReflect.Descriptor instead.
 func (*GetRevisionTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{106}
+	return file_proto_executor_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *GetRevisionTemplateResponse) GetSuccess() bool {
@@ -7732,7 +7837,7 @@ type DeleteHPARequest struct {
 
 func (x *DeleteHPARequest) Reset() {
 	*x = DeleteHPARequest{}
-	mi := &file_proto_executor_proto_msgTypes[107]
+	mi := &file_proto_executor_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7744,7 +7849,7 @@ func (x *DeleteHPARequest) String() string {
 func (*DeleteHPARequest) ProtoMessage() {}
 
 func (x *DeleteHPARequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[107]
+	mi := &file_proto_executor_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7757,7 +7862,7 @@ func (x *DeleteHPARequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteHPARequest.ProtoReflect.Descriptor instead.
 func (*DeleteHPARequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{107}
+	return file_proto_executor_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *DeleteHPARequest) GetClusterId() int64 {
@@ -7792,7 +7897,7 @@ type DeleteHPAResponse struct {
 
 func (x *DeleteHPAResponse) Reset() {
 	*x = DeleteHPAResponse{}
-	mi := &file_proto_executor_proto_msgTypes[108]
+	mi := &file_proto_executor_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7804,7 +7909,7 @@ func (x *DeleteHPAResponse) String() string {
 func (*DeleteHPAResponse) ProtoMessage() {}
 
 func (x *DeleteHPAResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[108]
+	mi := &file_proto_executor_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7817,7 +7922,7 @@ func (x *DeleteHPAResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteHPAResponse.ProtoReflect.Descriptor instead.
 func (*DeleteHPAResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{108}
+	return file_proto_executor_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *DeleteHPAResponse) GetSuccess() bool {
@@ -7864,7 +7969,7 @@ type UpdateProbeRequest struct {
 
 func (x *UpdateProbeRequest) Reset() {
 	*x = UpdateProbeRequest{}
-	mi := &file_proto_executor_proto_msgTypes[109]
+	mi := &file_proto_executor_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7876,7 +7981,7 @@ func (x *UpdateProbeRequest) String() string {
 func (*UpdateProbeRequest) ProtoMessage() {}
 
 func (x *UpdateProbeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[109]
+	mi := &file_proto_executor_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7889,7 +7994,7 @@ func (x *UpdateProbeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProbeRequest.ProtoReflect.Descriptor instead.
 func (*UpdateProbeRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{109}
+	return file_proto_executor_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *UpdateProbeRequest) GetClusterId() int64 {
@@ -8008,7 +8113,7 @@ type UpdateProbeResponse struct {
 
 func (x *UpdateProbeResponse) Reset() {
 	*x = UpdateProbeResponse{}
-	mi := &file_proto_executor_proto_msgTypes[110]
+	mi := &file_proto_executor_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8020,7 +8125,7 @@ func (x *UpdateProbeResponse) String() string {
 func (*UpdateProbeResponse) ProtoMessage() {}
 
 func (x *UpdateProbeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[110]
+	mi := &file_proto_executor_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8033,7 +8138,7 @@ func (x *UpdateProbeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProbeResponse.ProtoReflect.Descriptor instead.
 func (*UpdateProbeResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{110}
+	return file_proto_executor_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *UpdateProbeResponse) GetSuccess() bool {
@@ -8070,7 +8175,7 @@ type RecreateWorkloadRequest struct {
 
 func (x *RecreateWorkloadRequest) Reset() {
 	*x = RecreateWorkloadRequest{}
-	mi := &file_proto_executor_proto_msgTypes[111]
+	mi := &file_proto_executor_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8082,7 +8187,7 @@ func (x *RecreateWorkloadRequest) String() string {
 func (*RecreateWorkloadRequest) ProtoMessage() {}
 
 func (x *RecreateWorkloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[111]
+	mi := &file_proto_executor_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8095,7 +8200,7 @@ func (x *RecreateWorkloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecreateWorkloadRequest.ProtoReflect.Descriptor instead.
 func (*RecreateWorkloadRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{111}
+	return file_proto_executor_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *RecreateWorkloadRequest) GetClusterId() int64 {
@@ -8144,7 +8249,7 @@ type RecreateWorkloadResponse struct {
 
 func (x *RecreateWorkloadResponse) Reset() {
 	*x = RecreateWorkloadResponse{}
-	mi := &file_proto_executor_proto_msgTypes[112]
+	mi := &file_proto_executor_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8156,7 +8261,7 @@ func (x *RecreateWorkloadResponse) String() string {
 func (*RecreateWorkloadResponse) ProtoMessage() {}
 
 func (x *RecreateWorkloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[112]
+	mi := &file_proto_executor_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8169,7 +8274,7 @@ func (x *RecreateWorkloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecreateWorkloadResponse.ProtoReflect.Descriptor instead.
 func (*RecreateWorkloadResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{112}
+	return file_proto_executor_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *RecreateWorkloadResponse) GetSuccess() bool {
@@ -8220,7 +8325,7 @@ type ExecPodStreamFrame struct {
 
 func (x *ExecPodStreamFrame) Reset() {
 	*x = ExecPodStreamFrame{}
-	mi := &file_proto_executor_proto_msgTypes[113]
+	mi := &file_proto_executor_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8232,7 +8337,7 @@ func (x *ExecPodStreamFrame) String() string {
 func (*ExecPodStreamFrame) ProtoMessage() {}
 
 func (x *ExecPodStreamFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[113]
+	mi := &file_proto_executor_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8245,7 +8350,7 @@ func (x *ExecPodStreamFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecPodStreamFrame.ProtoReflect.Descriptor instead.
 func (*ExecPodStreamFrame) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{113}
+	return file_proto_executor_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *ExecPodStreamFrame) GetClusterId() int64 {
@@ -8349,7 +8454,7 @@ type CleanupEvictedRequest struct {
 
 func (x *CleanupEvictedRequest) Reset() {
 	*x = CleanupEvictedRequest{}
-	mi := &file_proto_executor_proto_msgTypes[114]
+	mi := &file_proto_executor_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8361,7 +8466,7 @@ func (x *CleanupEvictedRequest) String() string {
 func (*CleanupEvictedRequest) ProtoMessage() {}
 
 func (x *CleanupEvictedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[114]
+	mi := &file_proto_executor_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8374,7 +8479,7 @@ func (x *CleanupEvictedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CleanupEvictedRequest.ProtoReflect.Descriptor instead.
 func (*CleanupEvictedRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{114}
+	return file_proto_executor_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *CleanupEvictedRequest) GetClusterId() int64 {
@@ -8403,7 +8508,7 @@ type CleanupEvictedResponse struct {
 
 func (x *CleanupEvictedResponse) Reset() {
 	*x = CleanupEvictedResponse{}
-	mi := &file_proto_executor_proto_msgTypes[115]
+	mi := &file_proto_executor_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8415,7 +8520,7 @@ func (x *CleanupEvictedResponse) String() string {
 func (*CleanupEvictedResponse) ProtoMessage() {}
 
 func (x *CleanupEvictedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[115]
+	mi := &file_proto_executor_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8428,7 +8533,7 @@ func (x *CleanupEvictedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CleanupEvictedResponse.ProtoReflect.Descriptor instead.
 func (*CleanupEvictedResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{115}
+	return file_proto_executor_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *CleanupEvictedResponse) GetSuccess() bool {
@@ -8474,7 +8579,7 @@ type JvmDiagnoseRequest struct {
 
 func (x *JvmDiagnoseRequest) Reset() {
 	*x = JvmDiagnoseRequest{}
-	mi := &file_proto_executor_proto_msgTypes[116]
+	mi := &file_proto_executor_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8486,7 +8591,7 @@ func (x *JvmDiagnoseRequest) String() string {
 func (*JvmDiagnoseRequest) ProtoMessage() {}
 
 func (x *JvmDiagnoseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[116]
+	mi := &file_proto_executor_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8499,7 +8604,7 @@ func (x *JvmDiagnoseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JvmDiagnoseRequest.ProtoReflect.Descriptor instead.
 func (*JvmDiagnoseRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{116}
+	return file_proto_executor_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *JvmDiagnoseRequest) GetClusterId() int64 {
@@ -8556,7 +8661,7 @@ type JvmDiagnoseResponse struct {
 
 func (x *JvmDiagnoseResponse) Reset() {
 	*x = JvmDiagnoseResponse{}
-	mi := &file_proto_executor_proto_msgTypes[117]
+	mi := &file_proto_executor_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8568,7 +8673,7 @@ func (x *JvmDiagnoseResponse) String() string {
 func (*JvmDiagnoseResponse) ProtoMessage() {}
 
 func (x *JvmDiagnoseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[117]
+	mi := &file_proto_executor_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8581,7 +8686,7 @@ func (x *JvmDiagnoseResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JvmDiagnoseResponse.ProtoReflect.Descriptor instead.
 func (*JvmDiagnoseResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{117}
+	return file_proto_executor_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *JvmDiagnoseResponse) GetSuccess() bool {
@@ -8626,7 +8731,7 @@ type JvmParamsRequest struct {
 
 func (x *JvmParamsRequest) Reset() {
 	*x = JvmParamsRequest{}
-	mi := &file_proto_executor_proto_msgTypes[118]
+	mi := &file_proto_executor_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8638,7 +8743,7 @@ func (x *JvmParamsRequest) String() string {
 func (*JvmParamsRequest) ProtoMessage() {}
 
 func (x *JvmParamsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[118]
+	mi := &file_proto_executor_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8651,7 +8756,7 @@ func (x *JvmParamsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JvmParamsRequest.ProtoReflect.Descriptor instead.
 func (*JvmParamsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{118}
+	return file_proto_executor_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *JvmParamsRequest) GetClusterId() int64 {
@@ -8700,7 +8805,7 @@ type JvmParamsResponse struct {
 
 func (x *JvmParamsResponse) Reset() {
 	*x = JvmParamsResponse{}
-	mi := &file_proto_executor_proto_msgTypes[119]
+	mi := &file_proto_executor_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8712,7 +8817,7 @@ func (x *JvmParamsResponse) String() string {
 func (*JvmParamsResponse) ProtoMessage() {}
 
 func (x *JvmParamsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_executor_proto_msgTypes[119]
+	mi := &file_proto_executor_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8725,7 +8830,7 @@ func (x *JvmParamsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JvmParamsResponse.ProtoReflect.Descriptor instead.
 func (*JvmParamsResponse) Descriptor() ([]byte, []int) {
-	return file_proto_executor_proto_rawDescGZIP(), []int{119}
+	return file_proto_executor_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *JvmParamsResponse) GetSuccess() bool {
@@ -9027,7 +9132,14 @@ const file_proto_executor_proto_rawDesc = "" +
 	"\n" +
 	"namespaces\x18\x02 \x03(\v2\x17.executor.NamespaceInfoR\n" +
 	"namespaces\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error\"Y\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"K\n" +
+	"\x16CreateNamespaceRequest\x12\x1d\n" +
+	"\n" +
+	"cluster_id\x18\x01 \x01(\x03R\tclusterId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"I\n" +
+	"\x17CreateNamespaceResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"Y\n" +
 	"\x1aListServiceAccountsRequest\x12\x1d\n" +
 	"\n" +
 	"cluster_id\x18\x01 \x01(\x03R\tclusterId\x12\x1c\n" +
@@ -9538,7 +9650,7 @@ const file_proto_executor_proto_rawDesc = "" +
 	"\x11JvmParamsResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x16\n" +
 	"\x06params\x18\x02 \x01(\tR\x06params\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error2\xb7\x1f\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error2\x8f \n" +
 	"\x0fExecutorService\x12G\n" +
 	"\n" +
 	"StartWatch\x12\x1b.executor.StartWatchRequest\x1a\x1c.executor.StartWatchResponse\x12D\n" +
@@ -9572,7 +9684,8 @@ const file_proto_executor_proto_rawDesc = "" +
 	"\x11ApplyWorkloadYaml\x12\".executor.ApplyWorkloadYamlRequest\x1a#.executor.ApplyWorkloadYamlResponse\x12S\n" +
 	"\x0eDeleteResource\x12\x1f.executor.DeleteResourceRequest\x1a .executor.DeleteResourceResponse\x12S\n" +
 	"\x0eCleanupEvicted\x12\x1f.executor.CleanupEvictedRequest\x1a .executor.CleanupEvictedResponse\x12S\n" +
-	"\x0eListNamespaces\x12\x1f.executor.ListNamespacesRequest\x1a .executor.ListNamespacesResponse\x12b\n" +
+	"\x0eListNamespaces\x12\x1f.executor.ListNamespacesRequest\x1a .executor.ListNamespacesResponse\x12V\n" +
+	"\x0fCreateNamespace\x12 .executor.CreateNamespaceRequest\x1a!.executor.CreateNamespaceResponse\x12b\n" +
 	"\x13ListServiceAccounts\x12$.executor.ListServiceAccountsRequest\x1a%.executor.ListServiceAccountsResponse\x12D\n" +
 	"\tSetupRBAC\x12\x1a.executor.SetupRBACRequest\x1a\x1b.executor.SetupRBACResponse\x12h\n" +
 	"\x15ReconcileRoleBindings\x12&.executor.ReconcileRoleBindingsRequest\x1a'.executor.ReconcileRoleBindingsResponse\x12P\n" +
@@ -9605,7 +9718,7 @@ func file_proto_executor_proto_rawDescGZIP() []byte {
 	return file_proto_executor_proto_rawDescData
 }
 
-var file_proto_executor_proto_msgTypes = make([]protoimpl.MessageInfo, 120)
+var file_proto_executor_proto_msgTypes = make([]protoimpl.MessageInfo, 122)
 var file_proto_executor_proto_goTypes = []any{
 	(*StartWatchRequest)(nil),             // 0: executor.StartWatchRequest
 	(*StartWatchResponse)(nil),            // 1: executor.StartWatchResponse
@@ -9657,76 +9770,78 @@ var file_proto_executor_proto_goTypes = []any{
 	(*ListNamespacesRequest)(nil),         // 47: executor.ListNamespacesRequest
 	(*NamespaceInfo)(nil),                 // 48: executor.NamespaceInfo
 	(*ListNamespacesResponse)(nil),        // 49: executor.ListNamespacesResponse
-	(*ListServiceAccountsRequest)(nil),    // 50: executor.ListServiceAccountsRequest
-	(*ServiceAccountInfo)(nil),            // 51: executor.ServiceAccountInfo
-	(*ListServiceAccountsResponse)(nil),   // 52: executor.ListServiceAccountsResponse
-	(*GetPodDetailRequest)(nil),           // 53: executor.GetPodDetailRequest
-	(*ContainerDetail)(nil),               // 54: executor.ContainerDetail
-	(*VolumeMountInfo)(nil),               // 55: executor.VolumeMountInfo
-	(*VolumeInfo)(nil),                    // 56: executor.VolumeInfo
-	(*ContainerMounts)(nil),               // 57: executor.ContainerMounts
-	(*GetPodDetailResponse)(nil),          // 58: executor.GetPodDetailResponse
-	(*GetWorkloadMountsRequest)(nil),      // 59: executor.GetWorkloadMountsRequest
-	(*GetWorkloadMountsResponse)(nil),     // 60: executor.GetWorkloadMountsResponse
-	(*ListMiscResourcesRequest)(nil),      // 61: executor.ListMiscResourcesRequest
-	(*ServiceInfo)(nil),                   // 62: executor.ServiceInfo
-	(*IngressInfo)(nil),                   // 63: executor.IngressInfo
-	(*ConfigMapInfo)(nil),                 // 64: executor.ConfigMapInfo
-	(*SecretInfo)(nil),                    // 65: executor.SecretInfo
-	(*PvcInfo)(nil),                       // 66: executor.PvcInfo
-	(*ListMiscResourcesResponse)(nil),     // 67: executor.ListMiscResourcesResponse
-	(*StorageClassInfo)(nil),              // 68: executor.StorageClassInfo
-	(*GetPodEventsRequest)(nil),           // 69: executor.GetPodEventsRequest
-	(*PodEventInfo)(nil),                  // 70: executor.PodEventInfo
-	(*GetPodEventsResponse)(nil),          // 71: executor.GetPodEventsResponse
-	(*GetWorkloadYamlRequest)(nil),        // 72: executor.GetWorkloadYamlRequest
-	(*GetWorkloadYamlResponse)(nil),       // 73: executor.GetWorkloadYamlResponse
-	(*ApplyWorkloadYamlRequest)(nil),      // 74: executor.ApplyWorkloadYamlRequest
-	(*ApplyWorkloadYamlResponse)(nil),     // 75: executor.ApplyWorkloadYamlResponse
-	(*DeleteResourceRequest)(nil),         // 76: executor.DeleteResourceRequest
-	(*DeleteResourceResponse)(nil),        // 77: executor.DeleteResourceResponse
-	(*SetupRBACRequest)(nil),              // 78: executor.SetupRBACRequest
-	(*SetupRBACResponse)(nil),             // 79: executor.SetupRBACResponse
-	(*RoleBindingSpec)(nil),               // 80: executor.RoleBindingSpec
-	(*ReconcileRoleBindingsRequest)(nil),  // 81: executor.ReconcileRoleBindingsRequest
-	(*ReconcileRoleBindingsResponse)(nil), // 82: executor.ReconcileRoleBindingsResponse
-	(*WorkloadInfo)(nil),                  // 83: executor.WorkloadInfo
-	(*ListWorkloadsRequest)(nil),          // 84: executor.ListWorkloadsRequest
-	(*ListWorkloadsResponse)(nil),         // 85: executor.ListWorkloadsResponse
-	(*ScaleWorkloadRequest)(nil),          // 86: executor.ScaleWorkloadRequest
-	(*ScaleWorkloadResponse)(nil),         // 87: executor.ScaleWorkloadResponse
-	(*RolloutWorkloadRequest)(nil),        // 88: executor.RolloutWorkloadRequest
-	(*RolloutWorkloadResponse)(nil),       // 89: executor.RolloutWorkloadResponse
-	(*RolloutHistoryRequest)(nil),         // 90: executor.RolloutHistoryRequest
-	(*RolloutHistoryResponse)(nil),        // 91: executor.RolloutHistoryResponse
-	(*RollbackWorkloadRequest)(nil),       // 92: executor.RollbackWorkloadRequest
-	(*RollbackWorkloadResponse)(nil),      // 93: executor.RollbackWorkloadResponse
-	(*HPAMetricSpec)(nil),                 // 94: executor.HPAMetricSpec
-	(*HPAInfo)(nil),                       // 95: executor.HPAInfo
-	(*ListHPARequest)(nil),                // 96: executor.ListHPARequest
-	(*ListHPAResponse)(nil),               // 97: executor.ListHPAResponse
-	(*GetHPARequest)(nil),                 // 98: executor.GetHPARequest
-	(*GetHPAResponse)(nil),                // 99: executor.GetHPAResponse
-	(*ApplyHPARequest)(nil),               // 100: executor.ApplyHPARequest
-	(*ApplyHPAResponse)(nil),              // 101: executor.ApplyHPAResponse
-	(*RevisionInfo)(nil),                  // 102: executor.RevisionInfo
-	(*ListRevisionsRequest)(nil),          // 103: executor.ListRevisionsRequest
-	(*ListRevisionsResponse)(nil),         // 104: executor.ListRevisionsResponse
-	(*GetRevisionTemplateRequest)(nil),    // 105: executor.GetRevisionTemplateRequest
-	(*GetRevisionTemplateResponse)(nil),   // 106: executor.GetRevisionTemplateResponse
-	(*DeleteHPARequest)(nil),              // 107: executor.DeleteHPARequest
-	(*DeleteHPAResponse)(nil),             // 108: executor.DeleteHPAResponse
-	(*UpdateProbeRequest)(nil),            // 109: executor.UpdateProbeRequest
-	(*UpdateProbeResponse)(nil),           // 110: executor.UpdateProbeResponse
-	(*RecreateWorkloadRequest)(nil),       // 111: executor.RecreateWorkloadRequest
-	(*RecreateWorkloadResponse)(nil),      // 112: executor.RecreateWorkloadResponse
-	(*ExecPodStreamFrame)(nil),            // 113: executor.ExecPodStreamFrame
-	(*CleanupEvictedRequest)(nil),         // 114: executor.CleanupEvictedRequest
-	(*CleanupEvictedResponse)(nil),        // 115: executor.CleanupEvictedResponse
-	(*JvmDiagnoseRequest)(nil),            // 116: executor.JvmDiagnoseRequest
-	(*JvmDiagnoseResponse)(nil),           // 117: executor.JvmDiagnoseResponse
-	(*JvmParamsRequest)(nil),              // 118: executor.JvmParamsRequest
-	(*JvmParamsResponse)(nil),             // 119: executor.JvmParamsResponse
+	(*CreateNamespaceRequest)(nil),        // 50: executor.CreateNamespaceRequest
+	(*CreateNamespaceResponse)(nil),       // 51: executor.CreateNamespaceResponse
+	(*ListServiceAccountsRequest)(nil),    // 52: executor.ListServiceAccountsRequest
+	(*ServiceAccountInfo)(nil),            // 53: executor.ServiceAccountInfo
+	(*ListServiceAccountsResponse)(nil),   // 54: executor.ListServiceAccountsResponse
+	(*GetPodDetailRequest)(nil),           // 55: executor.GetPodDetailRequest
+	(*ContainerDetail)(nil),               // 56: executor.ContainerDetail
+	(*VolumeMountInfo)(nil),               // 57: executor.VolumeMountInfo
+	(*VolumeInfo)(nil),                    // 58: executor.VolumeInfo
+	(*ContainerMounts)(nil),               // 59: executor.ContainerMounts
+	(*GetPodDetailResponse)(nil),          // 60: executor.GetPodDetailResponse
+	(*GetWorkloadMountsRequest)(nil),      // 61: executor.GetWorkloadMountsRequest
+	(*GetWorkloadMountsResponse)(nil),     // 62: executor.GetWorkloadMountsResponse
+	(*ListMiscResourcesRequest)(nil),      // 63: executor.ListMiscResourcesRequest
+	(*ServiceInfo)(nil),                   // 64: executor.ServiceInfo
+	(*IngressInfo)(nil),                   // 65: executor.IngressInfo
+	(*ConfigMapInfo)(nil),                 // 66: executor.ConfigMapInfo
+	(*SecretInfo)(nil),                    // 67: executor.SecretInfo
+	(*PvcInfo)(nil),                       // 68: executor.PvcInfo
+	(*ListMiscResourcesResponse)(nil),     // 69: executor.ListMiscResourcesResponse
+	(*StorageClassInfo)(nil),              // 70: executor.StorageClassInfo
+	(*GetPodEventsRequest)(nil),           // 71: executor.GetPodEventsRequest
+	(*PodEventInfo)(nil),                  // 72: executor.PodEventInfo
+	(*GetPodEventsResponse)(nil),          // 73: executor.GetPodEventsResponse
+	(*GetWorkloadYamlRequest)(nil),        // 74: executor.GetWorkloadYamlRequest
+	(*GetWorkloadYamlResponse)(nil),       // 75: executor.GetWorkloadYamlResponse
+	(*ApplyWorkloadYamlRequest)(nil),      // 76: executor.ApplyWorkloadYamlRequest
+	(*ApplyWorkloadYamlResponse)(nil),     // 77: executor.ApplyWorkloadYamlResponse
+	(*DeleteResourceRequest)(nil),         // 78: executor.DeleteResourceRequest
+	(*DeleteResourceResponse)(nil),        // 79: executor.DeleteResourceResponse
+	(*SetupRBACRequest)(nil),              // 80: executor.SetupRBACRequest
+	(*SetupRBACResponse)(nil),             // 81: executor.SetupRBACResponse
+	(*RoleBindingSpec)(nil),               // 82: executor.RoleBindingSpec
+	(*ReconcileRoleBindingsRequest)(nil),  // 83: executor.ReconcileRoleBindingsRequest
+	(*ReconcileRoleBindingsResponse)(nil), // 84: executor.ReconcileRoleBindingsResponse
+	(*WorkloadInfo)(nil),                  // 85: executor.WorkloadInfo
+	(*ListWorkloadsRequest)(nil),          // 86: executor.ListWorkloadsRequest
+	(*ListWorkloadsResponse)(nil),         // 87: executor.ListWorkloadsResponse
+	(*ScaleWorkloadRequest)(nil),          // 88: executor.ScaleWorkloadRequest
+	(*ScaleWorkloadResponse)(nil),         // 89: executor.ScaleWorkloadResponse
+	(*RolloutWorkloadRequest)(nil),        // 90: executor.RolloutWorkloadRequest
+	(*RolloutWorkloadResponse)(nil),       // 91: executor.RolloutWorkloadResponse
+	(*RolloutHistoryRequest)(nil),         // 92: executor.RolloutHistoryRequest
+	(*RolloutHistoryResponse)(nil),        // 93: executor.RolloutHistoryResponse
+	(*RollbackWorkloadRequest)(nil),       // 94: executor.RollbackWorkloadRequest
+	(*RollbackWorkloadResponse)(nil),      // 95: executor.RollbackWorkloadResponse
+	(*HPAMetricSpec)(nil),                 // 96: executor.HPAMetricSpec
+	(*HPAInfo)(nil),                       // 97: executor.HPAInfo
+	(*ListHPARequest)(nil),                // 98: executor.ListHPARequest
+	(*ListHPAResponse)(nil),               // 99: executor.ListHPAResponse
+	(*GetHPARequest)(nil),                 // 100: executor.GetHPARequest
+	(*GetHPAResponse)(nil),                // 101: executor.GetHPAResponse
+	(*ApplyHPARequest)(nil),               // 102: executor.ApplyHPARequest
+	(*ApplyHPAResponse)(nil),              // 103: executor.ApplyHPAResponse
+	(*RevisionInfo)(nil),                  // 104: executor.RevisionInfo
+	(*ListRevisionsRequest)(nil),          // 105: executor.ListRevisionsRequest
+	(*ListRevisionsResponse)(nil),         // 106: executor.ListRevisionsResponse
+	(*GetRevisionTemplateRequest)(nil),    // 107: executor.GetRevisionTemplateRequest
+	(*GetRevisionTemplateResponse)(nil),   // 108: executor.GetRevisionTemplateResponse
+	(*DeleteHPARequest)(nil),              // 109: executor.DeleteHPARequest
+	(*DeleteHPAResponse)(nil),             // 110: executor.DeleteHPAResponse
+	(*UpdateProbeRequest)(nil),            // 111: executor.UpdateProbeRequest
+	(*UpdateProbeResponse)(nil),           // 112: executor.UpdateProbeResponse
+	(*RecreateWorkloadRequest)(nil),       // 113: executor.RecreateWorkloadRequest
+	(*RecreateWorkloadResponse)(nil),      // 114: executor.RecreateWorkloadResponse
+	(*ExecPodStreamFrame)(nil),            // 115: executor.ExecPodStreamFrame
+	(*CleanupEvictedRequest)(nil),         // 116: executor.CleanupEvictedRequest
+	(*CleanupEvictedResponse)(nil),        // 117: executor.CleanupEvictedResponse
+	(*JvmDiagnoseRequest)(nil),            // 118: executor.JvmDiagnoseRequest
+	(*JvmDiagnoseResponse)(nil),           // 119: executor.JvmDiagnoseResponse
+	(*JvmParamsRequest)(nil),              // 120: executor.JvmParamsRequest
+	(*JvmParamsResponse)(nil),             // 121: executor.JvmParamsResponse
 }
 var file_proto_executor_proto_depIdxs = []int32{
 	19,  // 0: executor.GetPodStatusResponse.container_statuses:type_name -> executor.ContainerStatusInfo
@@ -9735,29 +9850,29 @@ var file_proto_executor_proto_depIdxs = []int32{
 	32,  // 3: executor.ListPodRestartInfoResponse.pods:type_name -> executor.PodRestartInfo
 	45,  // 4: executor.ListPodsResponse.pods:type_name -> executor.PodBriefInfo
 	48,  // 5: executor.ListNamespacesResponse.namespaces:type_name -> executor.NamespaceInfo
-	51,  // 6: executor.ListServiceAccountsResponse.items:type_name -> executor.ServiceAccountInfo
-	55,  // 7: executor.ContainerDetail.mounts:type_name -> executor.VolumeMountInfo
-	55,  // 8: executor.ContainerMounts.mounts:type_name -> executor.VolumeMountInfo
-	54,  // 9: executor.GetPodDetailResponse.containers:type_name -> executor.ContainerDetail
-	54,  // 10: executor.GetPodDetailResponse.init_containers:type_name -> executor.ContainerDetail
-	56,  // 11: executor.GetPodDetailResponse.volumes:type_name -> executor.VolumeInfo
-	56,  // 12: executor.GetWorkloadMountsResponse.volumes:type_name -> executor.VolumeInfo
-	57,  // 13: executor.GetWorkloadMountsResponse.containers:type_name -> executor.ContainerMounts
-	57,  // 14: executor.GetWorkloadMountsResponse.init_containers:type_name -> executor.ContainerMounts
-	62,  // 15: executor.ListMiscResourcesResponse.services:type_name -> executor.ServiceInfo
-	63,  // 16: executor.ListMiscResourcesResponse.ingresses:type_name -> executor.IngressInfo
-	64,  // 17: executor.ListMiscResourcesResponse.configmaps:type_name -> executor.ConfigMapInfo
-	65,  // 18: executor.ListMiscResourcesResponse.secrets:type_name -> executor.SecretInfo
-	66,  // 19: executor.ListMiscResourcesResponse.pvcs:type_name -> executor.PvcInfo
-	68,  // 20: executor.ListMiscResourcesResponse.storage_classes:type_name -> executor.StorageClassInfo
-	70,  // 21: executor.GetPodEventsResponse.events:type_name -> executor.PodEventInfo
-	80,  // 22: executor.ReconcileRoleBindingsRequest.bindings:type_name -> executor.RoleBindingSpec
-	83,  // 23: executor.ListWorkloadsResponse.workloads:type_name -> executor.WorkloadInfo
-	94,  // 24: executor.HPAInfo.metrics:type_name -> executor.HPAMetricSpec
-	95,  // 25: executor.ListHPAResponse.items:type_name -> executor.HPAInfo
-	95,  // 26: executor.GetHPAResponse.item:type_name -> executor.HPAInfo
-	94,  // 27: executor.ApplyHPARequest.metrics:type_name -> executor.HPAMetricSpec
-	102, // 28: executor.ListRevisionsResponse.items:type_name -> executor.RevisionInfo
+	53,  // 6: executor.ListServiceAccountsResponse.items:type_name -> executor.ServiceAccountInfo
+	57,  // 7: executor.ContainerDetail.mounts:type_name -> executor.VolumeMountInfo
+	57,  // 8: executor.ContainerMounts.mounts:type_name -> executor.VolumeMountInfo
+	56,  // 9: executor.GetPodDetailResponse.containers:type_name -> executor.ContainerDetail
+	56,  // 10: executor.GetPodDetailResponse.init_containers:type_name -> executor.ContainerDetail
+	58,  // 11: executor.GetPodDetailResponse.volumes:type_name -> executor.VolumeInfo
+	58,  // 12: executor.GetWorkloadMountsResponse.volumes:type_name -> executor.VolumeInfo
+	59,  // 13: executor.GetWorkloadMountsResponse.containers:type_name -> executor.ContainerMounts
+	59,  // 14: executor.GetWorkloadMountsResponse.init_containers:type_name -> executor.ContainerMounts
+	64,  // 15: executor.ListMiscResourcesResponse.services:type_name -> executor.ServiceInfo
+	65,  // 16: executor.ListMiscResourcesResponse.ingresses:type_name -> executor.IngressInfo
+	66,  // 17: executor.ListMiscResourcesResponse.configmaps:type_name -> executor.ConfigMapInfo
+	67,  // 18: executor.ListMiscResourcesResponse.secrets:type_name -> executor.SecretInfo
+	68,  // 19: executor.ListMiscResourcesResponse.pvcs:type_name -> executor.PvcInfo
+	70,  // 20: executor.ListMiscResourcesResponse.storage_classes:type_name -> executor.StorageClassInfo
+	72,  // 21: executor.GetPodEventsResponse.events:type_name -> executor.PodEventInfo
+	82,  // 22: executor.ReconcileRoleBindingsRequest.bindings:type_name -> executor.RoleBindingSpec
+	85,  // 23: executor.ListWorkloadsResponse.workloads:type_name -> executor.WorkloadInfo
+	96,  // 24: executor.HPAInfo.metrics:type_name -> executor.HPAMetricSpec
+	97,  // 25: executor.ListHPAResponse.items:type_name -> executor.HPAInfo
+	97,  // 26: executor.GetHPAResponse.item:type_name -> executor.HPAInfo
+	96,  // 27: executor.ApplyHPARequest.metrics:type_name -> executor.HPAMetricSpec
+	104, // 28: executor.ListRevisionsResponse.items:type_name -> executor.RevisionInfo
 	0,   // 29: executor.ExecutorService.StartWatch:input_type -> executor.StartWatchRequest
 	2,   // 30: executor.ExecutorService.StopWatch:input_type -> executor.StopWatchRequest
 	4,   // 31: executor.ExecutorService.ExecuteCommand:input_type -> executor.ExecuteCommandRequest
@@ -9779,85 +9894,87 @@ var file_proto_executor_proto_depIdxs = []int32{
 	40,  // 47: executor.ExecutorService.GetPodYaml:input_type -> executor.GetPodYamlRequest
 	42,  // 48: executor.ExecutorService.ApplyPodYaml:input_type -> executor.ApplyPodYamlRequest
 	44,  // 49: executor.ExecutorService.ListPods:input_type -> executor.ListPodsRequest
-	53,  // 50: executor.ExecutorService.GetPodDetail:input_type -> executor.GetPodDetailRequest
-	59,  // 51: executor.ExecutorService.GetWorkloadMounts:input_type -> executor.GetWorkloadMountsRequest
-	61,  // 52: executor.ExecutorService.ListMiscResources:input_type -> executor.ListMiscResourcesRequest
-	69,  // 53: executor.ExecutorService.GetPodEvents:input_type -> executor.GetPodEventsRequest
-	72,  // 54: executor.ExecutorService.GetWorkloadYaml:input_type -> executor.GetWorkloadYamlRequest
-	74,  // 55: executor.ExecutorService.ApplyWorkloadYaml:input_type -> executor.ApplyWorkloadYamlRequest
-	76,  // 56: executor.ExecutorService.DeleteResource:input_type -> executor.DeleteResourceRequest
-	114, // 57: executor.ExecutorService.CleanupEvicted:input_type -> executor.CleanupEvictedRequest
+	55,  // 50: executor.ExecutorService.GetPodDetail:input_type -> executor.GetPodDetailRequest
+	61,  // 51: executor.ExecutorService.GetWorkloadMounts:input_type -> executor.GetWorkloadMountsRequest
+	63,  // 52: executor.ExecutorService.ListMiscResources:input_type -> executor.ListMiscResourcesRequest
+	71,  // 53: executor.ExecutorService.GetPodEvents:input_type -> executor.GetPodEventsRequest
+	74,  // 54: executor.ExecutorService.GetWorkloadYaml:input_type -> executor.GetWorkloadYamlRequest
+	76,  // 55: executor.ExecutorService.ApplyWorkloadYaml:input_type -> executor.ApplyWorkloadYamlRequest
+	78,  // 56: executor.ExecutorService.DeleteResource:input_type -> executor.DeleteResourceRequest
+	116, // 57: executor.ExecutorService.CleanupEvicted:input_type -> executor.CleanupEvictedRequest
 	47,  // 58: executor.ExecutorService.ListNamespaces:input_type -> executor.ListNamespacesRequest
-	50,  // 59: executor.ExecutorService.ListServiceAccounts:input_type -> executor.ListServiceAccountsRequest
-	78,  // 60: executor.ExecutorService.SetupRBAC:input_type -> executor.SetupRBACRequest
-	81,  // 61: executor.ExecutorService.ReconcileRoleBindings:input_type -> executor.ReconcileRoleBindingsRequest
-	84,  // 62: executor.ExecutorService.ListWorkloads:input_type -> executor.ListWorkloadsRequest
-	86,  // 63: executor.ExecutorService.ScaleWorkload:input_type -> executor.ScaleWorkloadRequest
-	88,  // 64: executor.ExecutorService.RolloutWorkload:input_type -> executor.RolloutWorkloadRequest
-	90,  // 65: executor.ExecutorService.RolloutHistory:input_type -> executor.RolloutHistoryRequest
-	96,  // 66: executor.ExecutorService.ListHPA:input_type -> executor.ListHPARequest
-	98,  // 67: executor.ExecutorService.GetHPA:input_type -> executor.GetHPARequest
-	100, // 68: executor.ExecutorService.ApplyHPA:input_type -> executor.ApplyHPARequest
-	107, // 69: executor.ExecutorService.DeleteHPA:input_type -> executor.DeleteHPARequest
-	103, // 70: executor.ExecutorService.ListRevisions:input_type -> executor.ListRevisionsRequest
-	105, // 71: executor.ExecutorService.GetRevisionTemplate:input_type -> executor.GetRevisionTemplateRequest
-	109, // 72: executor.ExecutorService.UpdateProbe:input_type -> executor.UpdateProbeRequest
-	111, // 73: executor.ExecutorService.RecreateWorkload:input_type -> executor.RecreateWorkloadRequest
-	92,  // 74: executor.ExecutorService.RollbackWorkload:input_type -> executor.RollbackWorkloadRequest
-	113, // 75: executor.ExecutorService.ExecPodStream:input_type -> executor.ExecPodStreamFrame
-	116, // 76: executor.ExecutorService.JvmDiagnose:input_type -> executor.JvmDiagnoseRequest
-	118, // 77: executor.ExecutorService.JvmParams:input_type -> executor.JvmParamsRequest
-	1,   // 78: executor.ExecutorService.StartWatch:output_type -> executor.StartWatchResponse
-	3,   // 79: executor.ExecutorService.StopWatch:output_type -> executor.StopWatchResponse
-	5,   // 80: executor.ExecutorService.ExecuteCommand:output_type -> executor.ExecuteCommandResponse
-	7,   // 81: executor.ExecutorService.ExecutePlan:output_type -> executor.ExecutePlanResponse
-	9,   // 82: executor.ExecutorService.RollbackPlan:output_type -> executor.RollbackPlanResponse
-	11,  // 83: executor.ExecutorService.HealthCheck:output_type -> executor.HealthCheckResponse
-	13,  // 84: executor.ExecutorService.CollectQuota:output_type -> executor.CollectQuotaResponse
-	15,  // 85: executor.ExecutorService.RunScript:output_type -> executor.RunScriptResponse
-	17,  // 86: executor.ExecutorService.BatchExecute:output_type -> executor.BatchExecuteResponse
-	20,  // 87: executor.ExecutorService.GetPodStatus:output_type -> executor.GetPodStatusResponse
-	22,  // 88: executor.ExecutorService.RepairImagePull:output_type -> executor.RepairImagePullResponse
-	24,  // 89: executor.ExecutorService.GetDeploymentStatus:output_type -> executor.GetDeploymentStatusResponse
-	26,  // 90: executor.ExecutorService.ExecInPod:output_type -> executor.ExecInPodResponse
-	29,  // 91: executor.ExecutorService.ListDeploymentPods:output_type -> executor.ListDeploymentPodsResponse
-	33,  // 92: executor.ExecutorService.ListPodRestartInfo:output_type -> executor.ListPodRestartInfoResponse
-	35,  // 93: executor.ExecutorService.QueryPrometheus:output_type -> executor.QueryPrometheusResponse
-	37,  // 94: executor.ExecutorService.GetPeakUsage:output_type -> executor.GetPeakUsageResponse
-	39,  // 95: executor.ExecutorService.GetPodLogs:output_type -> executor.GetPodLogsResponse
-	41,  // 96: executor.ExecutorService.GetPodYaml:output_type -> executor.GetPodYamlResponse
-	43,  // 97: executor.ExecutorService.ApplyPodYaml:output_type -> executor.ApplyPodYamlResponse
-	46,  // 98: executor.ExecutorService.ListPods:output_type -> executor.ListPodsResponse
-	58,  // 99: executor.ExecutorService.GetPodDetail:output_type -> executor.GetPodDetailResponse
-	60,  // 100: executor.ExecutorService.GetWorkloadMounts:output_type -> executor.GetWorkloadMountsResponse
-	67,  // 101: executor.ExecutorService.ListMiscResources:output_type -> executor.ListMiscResourcesResponse
-	71,  // 102: executor.ExecutorService.GetPodEvents:output_type -> executor.GetPodEventsResponse
-	73,  // 103: executor.ExecutorService.GetWorkloadYaml:output_type -> executor.GetWorkloadYamlResponse
-	75,  // 104: executor.ExecutorService.ApplyWorkloadYaml:output_type -> executor.ApplyWorkloadYamlResponse
-	77,  // 105: executor.ExecutorService.DeleteResource:output_type -> executor.DeleteResourceResponse
-	115, // 106: executor.ExecutorService.CleanupEvicted:output_type -> executor.CleanupEvictedResponse
-	49,  // 107: executor.ExecutorService.ListNamespaces:output_type -> executor.ListNamespacesResponse
-	52,  // 108: executor.ExecutorService.ListServiceAccounts:output_type -> executor.ListServiceAccountsResponse
-	79,  // 109: executor.ExecutorService.SetupRBAC:output_type -> executor.SetupRBACResponse
-	82,  // 110: executor.ExecutorService.ReconcileRoleBindings:output_type -> executor.ReconcileRoleBindingsResponse
-	85,  // 111: executor.ExecutorService.ListWorkloads:output_type -> executor.ListWorkloadsResponse
-	87,  // 112: executor.ExecutorService.ScaleWorkload:output_type -> executor.ScaleWorkloadResponse
-	89,  // 113: executor.ExecutorService.RolloutWorkload:output_type -> executor.RolloutWorkloadResponse
-	91,  // 114: executor.ExecutorService.RolloutHistory:output_type -> executor.RolloutHistoryResponse
-	97,  // 115: executor.ExecutorService.ListHPA:output_type -> executor.ListHPAResponse
-	99,  // 116: executor.ExecutorService.GetHPA:output_type -> executor.GetHPAResponse
-	101, // 117: executor.ExecutorService.ApplyHPA:output_type -> executor.ApplyHPAResponse
-	108, // 118: executor.ExecutorService.DeleteHPA:output_type -> executor.DeleteHPAResponse
-	104, // 119: executor.ExecutorService.ListRevisions:output_type -> executor.ListRevisionsResponse
-	106, // 120: executor.ExecutorService.GetRevisionTemplate:output_type -> executor.GetRevisionTemplateResponse
-	110, // 121: executor.ExecutorService.UpdateProbe:output_type -> executor.UpdateProbeResponse
-	112, // 122: executor.ExecutorService.RecreateWorkload:output_type -> executor.RecreateWorkloadResponse
-	93,  // 123: executor.ExecutorService.RollbackWorkload:output_type -> executor.RollbackWorkloadResponse
-	113, // 124: executor.ExecutorService.ExecPodStream:output_type -> executor.ExecPodStreamFrame
-	117, // 125: executor.ExecutorService.JvmDiagnose:output_type -> executor.JvmDiagnoseResponse
-	119, // 126: executor.ExecutorService.JvmParams:output_type -> executor.JvmParamsResponse
-	78,  // [78:127] is the sub-list for method output_type
-	29,  // [29:78] is the sub-list for method input_type
+	50,  // 59: executor.ExecutorService.CreateNamespace:input_type -> executor.CreateNamespaceRequest
+	52,  // 60: executor.ExecutorService.ListServiceAccounts:input_type -> executor.ListServiceAccountsRequest
+	80,  // 61: executor.ExecutorService.SetupRBAC:input_type -> executor.SetupRBACRequest
+	83,  // 62: executor.ExecutorService.ReconcileRoleBindings:input_type -> executor.ReconcileRoleBindingsRequest
+	86,  // 63: executor.ExecutorService.ListWorkloads:input_type -> executor.ListWorkloadsRequest
+	88,  // 64: executor.ExecutorService.ScaleWorkload:input_type -> executor.ScaleWorkloadRequest
+	90,  // 65: executor.ExecutorService.RolloutWorkload:input_type -> executor.RolloutWorkloadRequest
+	92,  // 66: executor.ExecutorService.RolloutHistory:input_type -> executor.RolloutHistoryRequest
+	98,  // 67: executor.ExecutorService.ListHPA:input_type -> executor.ListHPARequest
+	100, // 68: executor.ExecutorService.GetHPA:input_type -> executor.GetHPARequest
+	102, // 69: executor.ExecutorService.ApplyHPA:input_type -> executor.ApplyHPARequest
+	109, // 70: executor.ExecutorService.DeleteHPA:input_type -> executor.DeleteHPARequest
+	105, // 71: executor.ExecutorService.ListRevisions:input_type -> executor.ListRevisionsRequest
+	107, // 72: executor.ExecutorService.GetRevisionTemplate:input_type -> executor.GetRevisionTemplateRequest
+	111, // 73: executor.ExecutorService.UpdateProbe:input_type -> executor.UpdateProbeRequest
+	113, // 74: executor.ExecutorService.RecreateWorkload:input_type -> executor.RecreateWorkloadRequest
+	94,  // 75: executor.ExecutorService.RollbackWorkload:input_type -> executor.RollbackWorkloadRequest
+	115, // 76: executor.ExecutorService.ExecPodStream:input_type -> executor.ExecPodStreamFrame
+	118, // 77: executor.ExecutorService.JvmDiagnose:input_type -> executor.JvmDiagnoseRequest
+	120, // 78: executor.ExecutorService.JvmParams:input_type -> executor.JvmParamsRequest
+	1,   // 79: executor.ExecutorService.StartWatch:output_type -> executor.StartWatchResponse
+	3,   // 80: executor.ExecutorService.StopWatch:output_type -> executor.StopWatchResponse
+	5,   // 81: executor.ExecutorService.ExecuteCommand:output_type -> executor.ExecuteCommandResponse
+	7,   // 82: executor.ExecutorService.ExecutePlan:output_type -> executor.ExecutePlanResponse
+	9,   // 83: executor.ExecutorService.RollbackPlan:output_type -> executor.RollbackPlanResponse
+	11,  // 84: executor.ExecutorService.HealthCheck:output_type -> executor.HealthCheckResponse
+	13,  // 85: executor.ExecutorService.CollectQuota:output_type -> executor.CollectQuotaResponse
+	15,  // 86: executor.ExecutorService.RunScript:output_type -> executor.RunScriptResponse
+	17,  // 87: executor.ExecutorService.BatchExecute:output_type -> executor.BatchExecuteResponse
+	20,  // 88: executor.ExecutorService.GetPodStatus:output_type -> executor.GetPodStatusResponse
+	22,  // 89: executor.ExecutorService.RepairImagePull:output_type -> executor.RepairImagePullResponse
+	24,  // 90: executor.ExecutorService.GetDeploymentStatus:output_type -> executor.GetDeploymentStatusResponse
+	26,  // 91: executor.ExecutorService.ExecInPod:output_type -> executor.ExecInPodResponse
+	29,  // 92: executor.ExecutorService.ListDeploymentPods:output_type -> executor.ListDeploymentPodsResponse
+	33,  // 93: executor.ExecutorService.ListPodRestartInfo:output_type -> executor.ListPodRestartInfoResponse
+	35,  // 94: executor.ExecutorService.QueryPrometheus:output_type -> executor.QueryPrometheusResponse
+	37,  // 95: executor.ExecutorService.GetPeakUsage:output_type -> executor.GetPeakUsageResponse
+	39,  // 96: executor.ExecutorService.GetPodLogs:output_type -> executor.GetPodLogsResponse
+	41,  // 97: executor.ExecutorService.GetPodYaml:output_type -> executor.GetPodYamlResponse
+	43,  // 98: executor.ExecutorService.ApplyPodYaml:output_type -> executor.ApplyPodYamlResponse
+	46,  // 99: executor.ExecutorService.ListPods:output_type -> executor.ListPodsResponse
+	60,  // 100: executor.ExecutorService.GetPodDetail:output_type -> executor.GetPodDetailResponse
+	62,  // 101: executor.ExecutorService.GetWorkloadMounts:output_type -> executor.GetWorkloadMountsResponse
+	69,  // 102: executor.ExecutorService.ListMiscResources:output_type -> executor.ListMiscResourcesResponse
+	73,  // 103: executor.ExecutorService.GetPodEvents:output_type -> executor.GetPodEventsResponse
+	75,  // 104: executor.ExecutorService.GetWorkloadYaml:output_type -> executor.GetWorkloadYamlResponse
+	77,  // 105: executor.ExecutorService.ApplyWorkloadYaml:output_type -> executor.ApplyWorkloadYamlResponse
+	79,  // 106: executor.ExecutorService.DeleteResource:output_type -> executor.DeleteResourceResponse
+	117, // 107: executor.ExecutorService.CleanupEvicted:output_type -> executor.CleanupEvictedResponse
+	49,  // 108: executor.ExecutorService.ListNamespaces:output_type -> executor.ListNamespacesResponse
+	51,  // 109: executor.ExecutorService.CreateNamespace:output_type -> executor.CreateNamespaceResponse
+	54,  // 110: executor.ExecutorService.ListServiceAccounts:output_type -> executor.ListServiceAccountsResponse
+	81,  // 111: executor.ExecutorService.SetupRBAC:output_type -> executor.SetupRBACResponse
+	84,  // 112: executor.ExecutorService.ReconcileRoleBindings:output_type -> executor.ReconcileRoleBindingsResponse
+	87,  // 113: executor.ExecutorService.ListWorkloads:output_type -> executor.ListWorkloadsResponse
+	89,  // 114: executor.ExecutorService.ScaleWorkload:output_type -> executor.ScaleWorkloadResponse
+	91,  // 115: executor.ExecutorService.RolloutWorkload:output_type -> executor.RolloutWorkloadResponse
+	93,  // 116: executor.ExecutorService.RolloutHistory:output_type -> executor.RolloutHistoryResponse
+	99,  // 117: executor.ExecutorService.ListHPA:output_type -> executor.ListHPAResponse
+	101, // 118: executor.ExecutorService.GetHPA:output_type -> executor.GetHPAResponse
+	103, // 119: executor.ExecutorService.ApplyHPA:output_type -> executor.ApplyHPAResponse
+	110, // 120: executor.ExecutorService.DeleteHPA:output_type -> executor.DeleteHPAResponse
+	106, // 121: executor.ExecutorService.ListRevisions:output_type -> executor.ListRevisionsResponse
+	108, // 122: executor.ExecutorService.GetRevisionTemplate:output_type -> executor.GetRevisionTemplateResponse
+	112, // 123: executor.ExecutorService.UpdateProbe:output_type -> executor.UpdateProbeResponse
+	114, // 124: executor.ExecutorService.RecreateWorkload:output_type -> executor.RecreateWorkloadResponse
+	95,  // 125: executor.ExecutorService.RollbackWorkload:output_type -> executor.RollbackWorkloadResponse
+	115, // 126: executor.ExecutorService.ExecPodStream:output_type -> executor.ExecPodStreamFrame
+	119, // 127: executor.ExecutorService.JvmDiagnose:output_type -> executor.JvmDiagnoseResponse
+	121, // 128: executor.ExecutorService.JvmParams:output_type -> executor.JvmParamsResponse
+	79,  // [79:129] is the sub-list for method output_type
+	29,  // [29:79] is the sub-list for method input_type
 	29,  // [29:29] is the sub-list for extension type_name
 	29,  // [29:29] is the sub-list for extension extendee
 	0,   // [0:29] is the sub-list for field type_name
@@ -9874,7 +9991,7 @@ func file_proto_executor_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_executor_proto_rawDesc), len(file_proto_executor_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   120,
+			NumMessages:   122,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

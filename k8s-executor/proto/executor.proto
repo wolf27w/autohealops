@@ -69,6 +69,8 @@ service ExecutorService {
   rpc CleanupEvicted(CleanupEvictedRequest) returns (CleanupEvictedResponse);
   // 命名空间列表（name + labels，R19 发布入口标签门控用）
   rpc ListNamespaces(ListNamespacesRequest) returns (ListNamespacesResponse);
+  // 创建命名空间（集群管理入口；权限由 api 层校验）
+  rpc CreateNamespace(CreateNamespaceRequest) returns (CreateNamespaceResponse);
   // ServiceAccount 列表（含角色反查 + 关联 secret）
   rpc ListServiceAccounts(ListServiceAccountsRequest) returns (ListServiceAccountsResponse);
 
@@ -433,6 +435,16 @@ message ListNamespacesResponse {
   bool success = 1;
   repeated NamespaceInfo namespaces = 2;
   string error = 3;
+}
+
+// ---------- CreateNamespace（创建命名空间，集群管理入口） ----------
+message CreateNamespaceRequest {
+  int64 cluster_id = 1;
+  string name = 2;
+}
+message CreateNamespaceResponse {
+  bool success = 1;
+  string error = 2;
 }
 
 // ---------- ListServiceAccounts（ServiceAccount 列表：角色/关联 secret） ----------
