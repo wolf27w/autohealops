@@ -9,6 +9,7 @@ import {
   cellToString, compareCells, inferColumnType, distinctValues, applyFilters, sortRows, toTsv,
   type ColumnFilter, type ColumnType, type SortDirection,
 } from './resultGridLogic'
+import { copyText } from '../../utils/clipboard'
 
 // 低基数阈值：去重值不超过该值时用下拉精确筛选，否则用输入框包含匹配。
 const LOW_CARDINALITY_MAX = 20
@@ -20,33 +21,6 @@ interface ResultGridProps {
 
 interface RecordShape { __i: number; row: unknown[] }
 interface SelectedCell { row: unknown[]; col: number }
-
-/** 复制文本：优先 navigator.clipboard，失败降级 textarea + execCommand，再失败提示。 */
-async function copyText(text: string, okMsg: string): Promise<void> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      message.success(okMsg)
-      return
-    }
-    throw new Error('clipboard unavailable')
-  } catch {
-    try {
-      const ta = document.createElement('textarea')
-      ta.value = text
-      ta.style.position = 'fixed'
-      ta.style.opacity = '0'
-      document.body.appendChild(ta)
-      ta.select()
-      const ok = document.execCommand('copy')
-      document.body.removeChild(ta)
-      if (ok) message.success(okMsg)
-      else message.error('复制失败，请手动复制')
-    } catch {
-      message.error('复制失败，请手动复制')
-    }
-  }
-}
 
 export default function ResultGrid({ columns, rows }: ResultGridProps) {
   const [sort, setSort] = useState<{ col: number; dir: SortDirection } | null>(null)
