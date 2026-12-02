@@ -25,8 +25,7 @@ const (
 	restartGrowThreshold = int32(1)         // 观察期内重启增长阈值：增长 >=1（即重启 >=2 次）直接报
 	observeTickInterval  = 10 * time.Second // 观察状态扫描间隔
 	pendingTimeout       = 5 * time.Minute  // Pending 超时阈值：启动慢的窗口内不报（老板 8-27 定：超过 5 分钟还持续才报）
-	terminatingTimeout   = 60 * time.Second // TerminatingStuck 阈值：卡 Terminating 满 60s → 告警
-	terminatingForceDel  = 60 * time.Second // 告警后 60s 仍未删除 → 自动强删（force + grace 0）
+	terminatingTimeout   = 60 * time.Second // TerminatingStuck 阈值：卡 Terminating 满 60s → 静默强删（不告警）
 	terminatingScanTick  = 20 * time.Second // Terminating 扫描间隔
 
 	evictedAlertMaxAge = 24 * time.Hour // Evicted 只报最近 24h 内创建的（历史遗留对象不刷屏）
@@ -538,7 +537,7 @@ func rateLimited(clusterID uint) bool {
 	return rateLimitState.counters[clusterID] > maxAlertsPerMinute
 }
 
-// ============ TerminatingStuck 检测（批三：卡 Terminating 满 60s → 告警；告警后 60s → 自动强删，免审批） ============
+// ============ TerminatingStuck 检测（批三：卡 Terminating 满 60s → 静默强删，不告警） ============
 
 // terminatingLoop 周期扫描卡在 Terminating 的 Pod（DeletionTimestamp 已设置但迟迟未删除）
 func (w *PodWatcher) terminatingLoop() {
@@ -619,7 +618,7 @@ func terminatingBackoff(attempt int) time.Duration {
 	}
 }
 
-// processTerminatingPage 就地处理一页 Pod：DeletionTimestamp 已设置且超阈值的报/强删，逻辑保持原样。
+// processTerminatingPage 就地处理一页 Pod：DeletionTimestamp 已设置且满 60s → 静默强删（不告警）。
 func (w *PodWatcher) processTerminatingPage(pods *corev1.PodList) {
 	for i := range pods.Items {
 		pod := &pods.Items[i]
@@ -630,33 +629,9 @@ func (w *PodWatcher) processTerminatingPage(pods *corev1.PodList) {
 		if stuckFor < terminatingTimeout {
 			continue // 未满 60s，正常删除窗口内
 		}
-		// 满 60s → 报 TerminatingStuck（告警去重聚合）
-		w.emitTerminatingStuck(pod, stuckFor)
-		// 满 120s（告警后 60s）→ 自动强删（force + grace 0，免审批）
-		if stuckFor >= terminatingTimeout+terminatingForceDel {
-			w.forceDeletePod(pod)
-		}
+		// 满 60s → 直接静默强删（卡 Terminating 是确定性删除操作，不告警、不通知）
+		w.forceDeletePod(pod)
 	}
-}
-
-// emitTerminatingStuck 报 TerminatingStuck 告警（去重：同 Pod 已存在活跃告警则不重复报）
-func (w *PodWatcher) emitTerminatingStuck(pod *corev1.Pod, stuckFor time.Duration) {
-	t := pod.DeletionTimestamp.Time
-	CurrentSink().Report(AlertEvent{
-		ClusterID:      w.clusterID,
-		ResourceType:   "pod",
-		ResourceName:   pod.Name,
-		DeploymentName: inferDeploymentName(pod.Name),
-		Namespace:      pod.Namespace,
-		FaultType:      "TerminatingStuck",
-		Severity:       "high",
-		Status:         "pending",
-		Message:        fmt.Sprintf("Pod %s in namespace %s 卡 Terminating 已 %.0f 秒（预计 60s 后自动强删）", pod.Name, pod.Namespace, stuckFor.Seconds()),
-		OccurredAt:     &t,
-		DetectedAt:     time.Now(),
-		DedupBy:        "resource",
-	})
-	w.logger.Info("检测到 TerminatingStuck", zap.Uint("cluster", w.clusterID), zap.String("pod", pod.Name), zap.Duration("stuck", stuckFor))
 }
 
 // forceDeletePod 自动强删卡死的 Pod（force + grace 0，免审批；批三 TerminatingStuck 兜底）
