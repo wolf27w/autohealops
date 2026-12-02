@@ -9,7 +9,7 @@
 """
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.database import async_session
 from app.core.security import decrypt_aes256_gcm
@@ -44,8 +44,8 @@ async def backfill_missing_credentials() -> int:
             await session.commit()
     return updated
 
-async def cleanup_stale_pending_clusters(max_age_hours: int = 5) -> int:
-    """接入凭证超时清理（老板 2026-11-06 定：5 小时未连接自动清理）
+async def cleanup_stale_pending_clusters(max_age_hours: int | None = None) -> int:
+    """接入凭证超时清理（2026-12-02 起可配，默认读 AGENT_PENDING_EXPIRE_HOURS=24；0=不清理）
 
     - 只处理 `agent_status='pending'`（已连上 / 已断开的不动）
     - 创建超过 N 小时仍未连上 → 视为放弃接入，删除集群记录（令牌随即失效）
@@ -53,10 +53,23 @@ async def cleanup_stale_pending_clusters(max_age_hours: int = 5) -> int:
     """
     from datetime import datetime, timedelta
 
+    from app.core.config import settings
+
+    if max_age_hours is None:
+        try:
+            max_age_hours = int(getattr(settings, "AGENT_PENDING_EXPIRE_HOURS", 24) or 0)
+        except (TypeError, ValueError):
+            max_age_hours = 24
+    if max_age_hours <= 0:
+        return 0
+
     cutoff = datetime.now() - timedelta(hours=max(1, int(max_age_hours)))
     async with async_session() as session:
         rows = list((await session.execute(
-            select(Cluster).where(Cluster.agent_status == "pending", Cluster.created_at < cutoff)
+            select(Cluster).where(
+                Cluster.agent_status == "pending",
+                func.coalesce(Cluster.agent_onboard_at, Cluster.created_at) < cutoff,
+            )
         )).scalars())
         if not rows:
             return 0

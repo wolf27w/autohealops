@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Table, Button, Modal, Form, Input, Upload, Space, message, Select, Tag, Switch, Tooltip, Dropdown, Checkbox, Alert, Typography } from 'antd'
 import { PlusOutlined, ReloadOutlined, MoreOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
-import { getClusters, createCluster, updateCluster, deleteCluster, healthCheckCluster, replaceClusterKubeconfig, parseClusterKubeconfig, importMultiClusters, agentOnboardCluster, getAgentImage, agentUpgrade, agentsBatchUpgrade, setClusterAutoHeal } from '../services/api'
+import { getClusters, createCluster, updateCluster, deleteCluster, healthCheckCluster, replaceClusterKubeconfig, parseClusterKubeconfig, importMultiClusters, agentOnboardCluster, getAgentImage, agentUpgrade, agentsBatchUpgrade, setClusterAutoHeal, regenerateClusterAgentToken } from '../services/api'
 import StatusTag from '../components/StatusTag'
 import type { Cluster } from '../types'
 
@@ -17,6 +17,7 @@ type ClusterWithExtra = Cluster & {
   cred_type?: string
   cred_expires_at?: string
   agent_status?: string
+  agent_token_expires_at?: string
   agent_last_seen_at?: string
   agent_version?: string
   agent_capabilities?: string
@@ -64,7 +65,7 @@ export default function ClusterList() {
   const [editPullToken, setEditPullToken] = useState('')
   const [agentName, setAgentName] = useState('')
   const [agentEnv, setAgentEnv] = useState('prod')
-  const [agentResult, setAgentResult] = useState<{ id: number; token: string; install_command: string } | null>(null)
+  const [agentResult, setAgentResult] = useState<{ id: number; token: string; install_command: string; token_expires_at?: string } | null>(null)
   // Agent 升级 / 回退（2026-11-04）
   const [agentUpOpen, setAgentUpOpen] = useState(false)
   const [agentUpTarget, setAgentUpTarget] = useState<ClusterWithExtra | null>(null)
@@ -147,9 +148,19 @@ export default function ClusterList() {
         agent_mode: agentMode,
         agent_pull_url: agentMode === 'pull' ? agentPullUrl.trim() : '',
         agent_pull_token: agentMode === 'pull' ? agentPullToken.trim() : '',
-      }) as { id: number; token: string; install_command: string }
+      }) as { id: number; token: string; install_command: string; token_expires_at?: string }
       setAgentResult(d)
       load()
+    } catch { /* 拦截器已提示 */ } finally { setAgentBusy(false) }
+  }
+
+  const handleRegenerateToken = async () => {
+    if (!agentResult?.id) return
+    setAgentBusy(true)
+    try {
+      const d = await regenerateClusterAgentToken(agentResult.id) as { id: number; token: string; install_command: string; token_expires_at?: string }
+      setAgentResult(d)
+      message.success('已重新生成接入令牌')
     } catch { /* 拦截器已提示 */ } finally { setAgentBusy(false) }
   }
 
@@ -480,10 +491,15 @@ export default function ClusterList() {
         ) : (
           <div>
             <Alert type="success" showIcon style={{ marginBottom: 12 }} message="接入令牌已生成（令牌只显示这一次，请复制保存）" />
+            {agentResult.token_expires_at && (
+              <Alert type="warning" showIcon style={{ marginBottom: 12 }}
+                message={`接入令牌有效期至 ${agentResult.token_expires_at}，过期后需重新生成`} />
+            )}
             <Typography.Paragraph copyable code style={{ wordBreak: 'break-all', fontSize: 12 }}>{agentResult.install_command}</Typography.Paragraph>
             <Alert type="info" showIcon style={{ marginTop: 8 }}
               message="在目标集群执行上面命令（kubectl apply）→ agent 主动连回平台 → 列表状态变「已连接」。" />
-            <Button style={{ marginTop: 8 }} onClick={() => { setAgentOpen(false); setAgentResult(null) }}>完成</Button>
+            <Button style={{ marginTop: 8 }} loading={agentBusy} onClick={handleRegenerateToken}>重新生成令牌</Button>{' '}
+            <Button type="primary" style={{ marginTop: 8 }} onClick={() => { setAgentOpen(false); setAgentResult(null) }}>完成</Button>
           </div>
         )}
       </Modal>

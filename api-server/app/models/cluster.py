@@ -31,7 +31,10 @@ class Cluster(Base):
     cred_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Agent 接入（M3）：令牌哈希（sha256，不存明文）+ 状态/心跳/版本
     agent_token_hash: Mapped[str] = mapped_column(String(128), default="", server_default="")
-    agent_status: Mapped[str] = mapped_column(String(20), default="", server_default="")  # '' / pending / connected / disconnected / revoked
+    agent_status: Mapped[str] = mapped_column(String(20), default="", server_default="")  # '' / pending / connected / disconnected / revoked / expired
+    # 接入令牌有效期（2026-12-02）：只约束「接入窗口」（install.yaml 拉取），不影响已连接 agent 重连
+    agent_token_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    agent_onboard_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     agent_last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     agent_version: Mapped[str] = mapped_column(String(50), default="", server_default="")
     # R59：agent 能力列表（JSON 数组字符串，如 ["ListHPA","GetPodLogs","log_time_range"]）

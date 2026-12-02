@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     AGENT_TLS_ENABLED: bool = True
     #   agent 部署所在的命名空间（若该命名空间已有镜像拉取 Secret，可避免再复制一份）
     AGENT_NAMESPACE: str = "autohealops"
+    #   接入令牌生效期（2026-12-02）：令牌/安装链接多久后失效；0=永不过期
+    AGENT_TOKEN_TTL_MINUTES: int = 1440
+    #   pending 集群多久未连上自动清理（小时；0=不清理）
+    AGENT_PENDING_EXPIRE_HOURS: int = 24
     #   平台自建 CA 目录（相对路径按仓库根解析；私钥 0600，不进 git）
     AGENT_CA_DIR: str = "data/agent-ca"
     #   诊断会话历史目录（JSONL，一行一条消息；相对路径按仓库根解析）
