@@ -110,6 +110,8 @@ export const agentsBatchUpgrade = (data: { cluster_ids: number[]; image?: string
   http.post<{ image: string; ok: number; total: number; results: AgentUpgradeResult[] }>('/clusters/agents/upgrade', data)
 // 吊销 Agent 令牌
 export const revokeClusterAgent = (id: number) => http.post(`/clusters/${id}/agent/revoke`)
+export const regenerateClusterAgentToken = (id: number) =>
+  http.post<{ id: number; token: string; install_command: string; token_expires_at?: string }>(`/clusters/${id}/agent/regenerate`)
 // R26：集群级自愈开关
 export const setClusterAutoHeal = (id: number, enabled: boolean) => http.put(`/clusters/${id}/auto-heal`, { enabled })
 export const setupClusterRBAC = (id: number) => http.post(`/clusters/${id}/setup-rbac`)

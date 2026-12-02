@@ -2,6 +2,7 @@
 """集群管理 API"""
 import logging
 import time
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy import delete, select
@@ -219,6 +220,10 @@ async def agent_onboard(payload: dict, user=Depends(require_admin)):
     if env_tag not in ("qa", "uat", "release", "prod"):
         env_tag = "prod"
     token = _new_agent_token()
+    # 接入令牌生效期：ttl<=0 表示永不过期
+    now = datetime.now()
+    ttl_min = int(getattr(settings, "AGENT_TOKEN_TTL_MINUTES", 1440) or 0)
+    token_expires_at = (now + timedelta(minutes=ttl_min)) if ttl_min > 0 else None
     # R14 双接入：push（默认，反向隧道）/ pull（平台直连 agent）
     agent_mode = (payload.get("agent_mode") or "push").strip().lower()
     if agent_mode not in ("push", "pull"):
@@ -235,7 +240,8 @@ async def agent_onboard(payload: dict, user=Depends(require_admin)):
                      env_tag=env_tag, source="agent", api_server_url="", cred_type="unknown",
                      agent_mode=agent_mode, agent_pull_url=pull_url,
                      agent_pull_token_encrypted=(encrypt_aes256_gcm(pull_token) if pull_token else ""),
-                     agent_token_hash=_hash_token(token), agent_status="pending", status="unknown")
+                     agent_token_hash=_hash_token(token), agent_status="pending", status="unknown",
+                     agent_onboard_at=now, agent_token_expires_at=token_expires_at)
         session.add(cl)
         await session.commit()
         await session.refresh(cl)
@@ -253,7 +259,8 @@ async def agent_onboard(payload: dict, user=Depends(require_admin)):
         _qs += f"&mode=pull&pull_token={quote(pull_token, safe='')}"
     install_command = f"kubectl apply -f {base}/api/v1/clusters/{cl.id}/agent/install.yaml{_qs}"
     return {"code": 200, "message": "success", "data": {
-        "id": cl.id, "name": cl.name, "token": token, "install_command": install_command}}
+        "id": cl.id, "name": cl.name, "token": token, "install_command": install_command,
+        "token_expires_at": str(token_expires_at) if token_expires_at else ""}}
 
 
 @router.get("/{cluster_id}/agent/install.yaml")
@@ -276,6 +283,8 @@ async def agent_install_yaml(cluster_id: int, token: str = "", image: str = "", 
             return Response("集群不存在", status_code=404, media_type="text/plain")
         if not c.agent_token_hash or _hash_token(token) != c.agent_token_hash:
             return Response("token 无效或已吊销", status_code=403, media_type="text/plain")
+        if c.agent_token_expires_at and c.agent_token_expires_at < datetime.now():
+            return Response("token 已过期，请重新生成接入令牌", status_code=403, media_type="text/plain")
     logger.info("agent 安装清单被拉取 cluster=%s", cluster_id)
     from app.core.config import settings
     # 网关地址：优先用显式配置的对外地址；否则按平台域名推导（同一主机 + 9095），
@@ -653,8 +662,41 @@ async def agent_revoke(cluster_id: int, user=Depends(require_admin)):
             return {"code": 404, "message": "集群不存在", "data": None}
         c.agent_token_hash = ""
         c.agent_status = "revoked"
+        c.agent_token_expires_at = None
         await session.commit()
     return {"code": 200, "message": "success", "data": {"status": "revoked"}}
+
+
+@router.post("/{cluster_id}/agent/regenerate")
+async def agent_regenerate(cluster_id: int, user=Depends(require_admin)):
+    """重新生成接入令牌（仅未接入成功的集群；已连接/断开过的 agent 用旧 token 重连，不能直接作废）"""
+    async with async_session() as session:
+        c = await session.get(Cluster, cluster_id)
+        if not c:
+            return {"code": 404, "message": "集群不存在", "data": None}
+        if (c.source or "") != "agent":
+            return {"code": 400, "message": "仅 agent 接入的集群可重新生成令牌", "data": None}
+        if c.agent_status in ("connected", "disconnected"):
+            return {"code": 400, "message": "agent 已接入过：吊销后重新接入，或删除集群重建", "data": None}
+        token = _new_agent_token()
+        now = datetime.now()
+        ttl_min = int(getattr(settings, "AGENT_TOKEN_TTL_MINUTES", 1440) or 0)
+        token_expires_at = (now + timedelta(minutes=ttl_min)) if ttl_min > 0 else None
+        c.agent_token_hash = _hash_token(token)
+        c.agent_status = "pending"
+        c.agent_onboard_at = now
+        c.agent_token_expires_at = token_expires_at
+        await session.commit()
+        cluster_id = c.id
+    base = _public_base_url().rstrip("/")
+    from urllib.parse import quote
+    _img = (getattr(settings, "AGENT_IMAGE", "") or "").strip()
+    _pull = (getattr(settings, "AGENT_IMAGE_PULL_SECRET", "") or "").strip()
+    _qs = f"?token={token}&image={quote(_img, safe='')}&pull_secret={quote(_pull, safe='')}"
+    install_command = f"kubectl apply -f {base}/api/v1/clusters/{cluster_id}/agent/install.yaml{_qs}"
+    return {"code": 200, "message": "success", "data": {
+        "id": cluster_id, "token": token, "install_command": install_command,
+        "token_expires_at": str(token_expires_at) if token_expires_at else ""}}
 
 
 @router.post("")
@@ -768,6 +810,7 @@ async def list_clusters(user=Depends(require_any_user)):
          "cred_type": c.cred_type or "unknown",
          "cred_expires_at": str(c.cred_expires_at) if c.cred_expires_at else "",
          "agent_status": c.agent_status or "",
+         "agent_token_expires_at": str(c.agent_token_expires_at) if c.agent_token_expires_at else "",
          "agent_last_seen_at": str(c.agent_last_seen_at) if c.agent_last_seen_at else "",
          "agent_version": c.agent_version or "",
          "agent_capabilities": (c.agent_capabilities or ""),
@@ -800,6 +843,7 @@ async def get_cluster(cluster_id: int, user=Depends(require_any_user)):
         "cred_type": c.cred_type or "unknown",
         "cred_expires_at": str(c.cred_expires_at) if c.cred_expires_at else "",
         "agent_status": c.agent_status or "",
+        "agent_token_expires_at": str(c.agent_token_expires_at) if c.agent_token_expires_at else "",
         "agent_last_seen_at": str(c.agent_last_seen_at) if c.agent_last_seen_at else "",
         "agent_version": c.agent_version or "",
         "agent_capabilities": (c.agent_capabilities or ""),
