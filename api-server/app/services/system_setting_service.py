@@ -184,3 +184,28 @@ async def get_setting(key: str, default: str = "") -> str:
             pass
     _cache[key] = (now, value)
     return value
+
+
+async def get_int(key: str, default: int) -> int:
+    """读取整型设置（失败/缺省回退默认值）。"""
+    try:
+        return int((await get_setting(key, str(default))).strip())
+    except Exception:  # noqa: BLE001
+        return default
+
+
+async def get_float(key: str, default: float) -> float:
+    """读取浮点设置（失败/缺省回退默认值）。"""
+    try:
+        return float((await get_setting(key, str(default))).strip())
+    except Exception:  # noqa: BLE001
+        return default
+
+
+async def get_bool(key: str, default: bool) -> bool:
+    """读取布尔设置（1/true/yes/on 视为真；失败/缺省回退默认值）。"""
+    try:
+        v = (await get_setting(key, "true" if default else "false")).strip().lower()
+    except Exception:  # noqa: BLE001
+        return default
+    return v in ("1", "true", "yes", "on")
