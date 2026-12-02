@@ -11,6 +11,7 @@ import {
   type SlowSqlDiagnoseData,
   type SlowSqlEventItem,
 } from '../../services/api'
+import { copyText } from '../../utils/clipboard'
 
 const { Paragraph, Text } = Typography
 
@@ -26,17 +27,6 @@ const RISK_META: Record<string, { color: string; label: string }> = {
 }
 const SEVERITY_COLOR: Record<string, string> = {
   high: 'red', medium: 'orange', low: 'gold', warning: 'orange', error: 'red', info: 'blue',
-}
-
-function copyText(text: string) {
-  if (!text) return
-  if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(text)
-      .then(() => message.success('已复制'))
-      .catch(() => message.error('复制失败'))
-  } else {
-    message.error('当前环境不支持复制')
-  }
 }
 
 function CopyButton({ text, label = '复制' }: { text: string; label?: string }) {
