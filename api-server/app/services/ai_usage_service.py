@@ -22,43 +22,21 @@ from app.core.database import async_session
 from app.core.logging import get_logger
 from app.core.redis_client import redis_pool
 from app.models import AICallLog
-from app.services.system_setting_service import get_setting
+from app.services.system_setting_service import get_bool, get_float, get_int
 
 logger = get_logger("api-server.ai-usage")
 
 SCAN_INTERVAL_SEC = 3600  # 每小时巡检一次（按天告警，去重防刷）
 
 
-async def _s_int(key: str, default: int) -> int:
-    try:
-        return int((await get_setting(key, str(default))).strip())
-    except Exception:  # noqa: BLE001
-        return default
-
-
-async def _s_float(key: str, default: float) -> float:
-    try:
-        return float((await get_setting(key, str(default))).strip())
-    except Exception:  # noqa: BLE001
-        return default
-
-
-async def _s_bool(key: str, default: bool) -> bool:
-    try:
-        v = (await get_setting(key, "true" if default else "false")).strip().lower()
-    except Exception:  # noqa: BLE001
-        return default
-    return v in ("1", "true", "yes", "on")
-
-
 async def _config() -> dict:
     return {
-        "enabled": await _s_bool("ai_usage_alert_enabled", True),
-        "baseline_days": max(1, min(await _s_int("ai_usage_baseline_days", 7), 30)),
-        "cost_ratio": await _s_float("ai_cost_spike_ratio", 3.0),
-        "calls_ratio": await _s_float("ai_calls_spike_ratio", 3.0),
-        "cost_abs": await _s_float("ai_cost_daily_abs", 0.0),
-        "calls_abs": await _s_float("ai_calls_daily_abs", 0.0),
+        "enabled": await get_bool("ai_usage_alert_enabled", True),
+        "baseline_days": max(1, min(await get_int("ai_usage_baseline_days", 7), 30)),
+        "cost_ratio": await get_float("ai_cost_spike_ratio", 3.0),
+        "calls_ratio": await get_float("ai_calls_spike_ratio", 3.0),
+        "cost_abs": await get_float("ai_cost_daily_abs", 0.0),
+        "calls_abs": await get_float("ai_calls_daily_abs", 0.0),
     }
 
 

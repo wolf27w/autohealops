@@ -31,7 +31,7 @@ from app.core.logging import get_logger
 from app.core.redis_client import redis_pool
 from app.models import Alert, Cluster, DiagnosisSession
 from app.services import agent_service, prometheus_service
-from app.services.system_setting_service import get_setting
+from app.services.system_setting_service import get_bool, get_float, get_int
 
 logger = get_logger("api-server.proactive")
 
@@ -65,37 +65,15 @@ _RESTART_INC_PROMQL = 'increase(kube_pod_container_status_restarts_total{namespa
 
 # ---------------- 配置读取（失败一律回退默认，不影响主流程） ----------------
 
-async def _s_int(key: str, default: int) -> int:
-    try:
-        return int((await get_setting(key, str(default))).strip())
-    except Exception:  # noqa: BLE001
-        return default
-
-
-async def _s_float(key: str, default: float) -> float:
-    try:
-        return float((await get_setting(key, str(default))).strip())
-    except Exception:  # noqa: BLE001
-        return default
-
-
-async def _s_bool(key: str, default: bool) -> bool:
-    try:
-        v = (await get_setting(key, "true" if default else "false")).strip().lower()
-    except Exception:  # noqa: BLE001
-        return default
-    return v in ("1", "true", "yes", "on")
-
-
 async def _config() -> dict:
-    interval = await _s_int("proactive_scan_interval_min", DEFAULT_INTERVAL_MIN)
+    interval = await get_int("proactive_scan_interval_min", DEFAULT_INTERVAL_MIN)
     return {
-        "enabled": await _s_bool("proactive_diagnosis_enabled", True),
+        "enabled": await get_bool("proactive_diagnosis_enabled", True),
         "interval_min": max(5, min(interval, 24 * 60)),
-        "cooldown_hours": max(1, await _s_int("proactive_cooldown_hours", DEFAULT_COOLDOWN_HOURS)),
-        "cpu_pct": await _s_float("proactive_cpu_threshold", DEFAULT_CPU_PCT),
-        "mem_pct": await _s_float("proactive_mem_threshold", DEFAULT_MEM_PCT),
-        "restart_inc": max(1, await _s_int("proactive_restart_inc", DEFAULT_RESTART_INC)),
+        "cooldown_hours": max(1, await get_int("proactive_cooldown_hours", DEFAULT_COOLDOWN_HOURS)),
+        "cpu_pct": await get_float("proactive_cpu_threshold", DEFAULT_CPU_PCT),
+        "mem_pct": await get_float("proactive_mem_threshold", DEFAULT_MEM_PCT),
+        "restart_inc": max(1, await get_int("proactive_restart_inc", DEFAULT_RESTART_INC)),
     }
 
 
