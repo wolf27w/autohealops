@@ -770,19 +770,26 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
     return [...map.entries()]
   }, [visibleHosts])
 
-  // 左侧分组折叠树：默认全折叠、只显示分组标题；搜索时自动展开命中分组
-  const [expandedGroups, setExpandedGroups] = useState<string[]>([])
+  // 左侧「我的资产」树：我的资产 → 分组 → 资源(主机)，分组默认折叠
+  const [expandedGroups, setExpandedGroups] = useState<string[]>(['assets'])
   const hostTreeData = useMemo<(TreeDataNode & { host?: HostItem })[]>(
-    () => groupedHosts.map(([gname, list]) => ({
-      key: `g:${gname}`,
-      title: `${gname}（${list.length}）`,
-      selectable: false,
-      children: list.map((h) => ({ key: `h:${h.id}`, isLeaf: true, title: h.name, host: h })),
-    })),
+    () => ([
+      {
+        key: 'assets',
+        title: '我的资产',
+        selectable: false,
+        children: groupedHosts.map(([gname, list]) => ({
+          key: `g:${gname}`,
+          title: `${gname}（${list.length}）`,
+          selectable: false,
+          children: list.map((h) => ({ key: `h:${h.id}`, isLeaf: true, title: h.name, host: h })),
+        })),
+      },
+    ]),
     [groupedHosts],
   )
   useEffect(() => {
-    if (keyword.trim()) setExpandedGroups(groupedHosts.map(([g]) => `g:${g}`))
+    setExpandedGroups(keyword.trim() ? ['assets', ...groupedHosts.map(([g]) => `g:${g}`)] : ['assets'])
   }, [keyword, groupedHosts])
 
   const openHistory = async () => {
@@ -838,16 +845,15 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
               }}
               titleRender={(node) => {
                 const hn = node as TreeDataNode & { host?: HostItem }
-                if (!hn.host) return <span style={{ fontSize: 12, color: '#8c8c8c' }}>{String(node.title)}</span>
+                if (!hn.host) return <span style={{ color: '#595959' }}>{String(node.title)}</span>
                 const h = hn.host
                 return (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <span>{h.name}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <span>{h.name} - {h.address}</span>
                     <Tag color={h.status === 'online' ? 'green' : h.status === 'offline' ? 'red' : 'default'} style={{ marginInlineEnd: 0 }}>
                       {h.status === 'online' ? '在线' : h.status === 'offline' ? '离线' : '未知'}
                     </Tag>
                     {h.source === 'agent' && <Tag color="purple">agent</Tag>}
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>{h.address} · {h.ssh_user}</Typography.Text>
                   </span>
                 )
               }}
@@ -866,7 +872,7 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
           {activeHost && (
             <>
               <Tag>{activeHost.name}</Tag>
-              <Typography.Text type="secondary">{activeHost.address} · {activeHost.ssh_user}</Typography.Text>
+              <Typography.Text type="secondary">{activeHost.address}</Typography.Text>
             </>
           )}
           <span style={{ flex: 1 }} />
