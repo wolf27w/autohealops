@@ -1,8 +1,8 @@
 // 实时日志跟随弹窗（P1-R5）：浏览器 ↔ api-server(WS) ↔ executor 日志流 HTTP（apiserver follow）
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Modal, Space, Input, Button, Select, Switch, message } from 'antd'
+import { Modal, Space, Input, Button, Select, Switch, message, Divider } from 'antd'
 import { ClearOutlined, VerticalAlignBottomOutlined, DownloadOutlined } from '@ant-design/icons'
-import { getPodContainers, downloadPodLogs } from '../services/api'
+import { getPodContainers, downloadPodLogs, listPodFiles, readPodFile } from '../services/api'
 
 interface LogPod { clusterId: number; namespace: string; name: string }
 interface Props { pod: LogPod | null; onClose: () => void }
@@ -75,6 +75,13 @@ export default function PodLogStreamModal({ pod, onClose }: Props) {
   const seenRef = useRef<Set<string>>(new Set())
   const livePrevRef = useRef(false)
   const openCountRef = useRef(0)
+
+  // 容器内日志文件（只读下载）——2026-12-03 从被 R54 删除的 ServiceDetail 抽屉恢复
+  const [dirPath, setDirPath] = useState('/var/log')
+  const [filePath, setFilePath] = useState('')
+  const [dirEntries, setDirEntries] = useState<Array<{ name: string; size: string | number; is_dir: boolean; raw: string }>>([])
+  const [listing, setListing] = useState(false)
+  const [downloading, setDownloading] = useState(false)
 
   // 留空 = 全部容器
   const effectiveContainers = useMemo(
@@ -239,6 +246,40 @@ export default function PodLogStreamModal({ pod, onClose }: Props) {
       }
     } catch (e) { message.error(String((e as Error)?.message || e)) }
   }
+
+  // 文件下载目标容器：多选时取第一个；未选时取默认非 sidecar 容器
+  const fileContainer = selected.length ? selected[0] : pickDefaultContainer(containers)
+  const fmtSize = (b: number) => b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(2)} MB` : b >= 1024 ? `${(b / 1024).toFixed(1)} KB` : `${b} B`
+  const saveText = (name: string, text: string) => {
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url)
+  }
+  const doListDir = async () => {
+    if (!pod) return
+    if (!fileContainer) { message.warning('请先选择容器'); return }
+    setListing(true)
+    try {
+      const d = await listPodFiles(pod.clusterId, pod.namespace, pod.name, dirPath, fileContainer) as unknown as {
+        dir?: string; entries?: Array<{ name: string; size: string | number; is_dir: boolean; raw: string }>
+      }
+      setDirEntries(d?.entries || [])
+      if (!(d?.entries || []).length) message.info('该目录下没有可列出的文件（或容器内无 ls 命令）')
+    } catch { /* 拦截器已提示 */ } finally { setListing(false) }
+  }
+  const doDownloadFile = async () => {
+    if (!pod) return
+    if (!fileContainer) { message.warning('请先选择容器'); return }
+    if (!filePath.trim()) { message.warning('请填写容器内文件路径'); return }
+    setDownloading(true)
+    try {
+      const d = await readPodFile(pod.clusterId, pod.namespace, pod.name, filePath.trim(), fileContainer) as unknown as {
+        content?: string; filename?: string; size?: number; truncated?: boolean
+      }
+      saveText(d?.filename || 'download.log', d?.content || '')
+      message.success(`已下载 ${d?.filename || ''}${d?.truncated ? `（文件 ${fmtSize(Number(d?.size) || 0)}，仅取末尾 5MB）` : ''}`)
+    } catch { /* 拦截器已提示 */ } finally { setDownloading(false) }
+  }
   return (
     <Modal open maskClosable={false} title={<Space>实时日志：{pod.name}
       <span style={{ color: connected ? '#52c41a' : '#bfbfbf', fontSize: 12 }}>
@@ -258,7 +299,7 @@ export default function PodLogStreamModal({ pod, onClose }: Props) {
         <Button icon={<VerticalAlignBottomOutlined />} onClick={() => setAutoScroll((v) => !v)}>{autoScroll ? '取消贴底' : '自动贴底'}</Button>
         <Button icon={<DownloadOutlined />} onClick={download}>下载</Button>
       </Space>
-      <pre ref={boxRef} style={{ maxHeight: '66vh', overflow: 'auto', background: '#1e1e1e', color: '#d4d4d4', padding: 12, fontSize: 12, whiteSpace: 'pre-wrap', margin: 0, fontFamily: 'monospace' }}>
+      <pre ref={boxRef} style={{ maxHeight: '46vh', overflow: 'auto', background: '#1e1e1e', color: '#d4d4d4', padding: 12, fontSize: 12, whiteSpace: 'pre-wrap', margin: 0, fontFamily: 'monospace' }}>
         {shown.length === 0
           ? <span style={{ color: '#888' }}>
             {live
@@ -272,6 +313,34 @@ export default function PodLogStreamModal({ pod, onClose }: Props) {
             </div>
           ))}
       </pre>
+
+      {/* ===== 容器内日志文件（只读下载）===== */}
+      <Divider orientation="left" style={{ marginTop: 12, marginBottom: 8 }}>
+        容器内日志文件（只读下载）{fileContainer ? ` · 目标容器 ${fileContainer}` : ''}
+      </Divider>
+      <Space wrap style={{ marginBottom: 8 }}>
+        <Input value={dirPath} onChange={(e) => setDirPath(e.target.value)} placeholder="/var/log"
+          style={{ width: 220 }} />
+        <Button onClick={doListDir} loading={listing}>列目录</Button>
+        {dirEntries.length > 0 && (
+          <Select
+            style={{ minWidth: 280 }} placeholder="选择目录下的文件"
+            value={filePath || undefined}
+            onChange={(v: string) => setFilePath(v)}
+            options={dirEntries.filter((x) => !x.is_dir).map((x) => ({
+              value: `${dirPath.replace(/\/$/, '')}/${x.name}`, label: `${x.name}（${fmtSize(Number(x.size) || 0)}）`,
+            }))}
+          />
+        )}
+      </Space>
+      <Space wrap>
+        <Input value={filePath} onChange={(e) => setFilePath(e.target.value)}
+          placeholder="/var/log/app.log（容器内绝对路径）" style={{ width: 320 }} />
+        <Button type="primary" icon={<DownloadOutlined />} onClick={doDownloadFile} loading={downloading}>下载文件</Button>
+      </Space>
+      <div style={{ marginTop: 6, fontSize: 12, color: '#8c8c8c' }}>
+        只读下载（执行器白名单命令 ls/tail/wc，不会修改容器）；单次最多 5MB，超出时取文件<strong>末尾</strong> 5MB。容器内无 shell 工具（如 distroless 镜像）时无法读取。
+      </div>
     </Modal>
   )
 }
