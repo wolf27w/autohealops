@@ -814,6 +814,7 @@ export default function SqlTerminal() {
           <DbInstanceTree
             conns={conns}
             activeId={selectedId}
+            connStates={connState}
             onOpen={(id) => setSelectedId(id)}
             onSelectNode={handleSelectNode}
           />
