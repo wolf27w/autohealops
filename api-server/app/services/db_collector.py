@@ -212,6 +212,12 @@ async def collect_connection_slow_sql(conn_id: int) -> int:
         "username": c.username,
         "password": decrypt_aes256_gcm(c.password_encrypted) if c.password_encrypted else "",
         "database": c.database,
+        # Oracle 连接方式：缺这些会导致 _oracle_dsn 拼出空 service_name → ORA-12504
+        "connect_mode": getattr(c, "connect_mode", "") or "",
+        "service_name": getattr(c, "service_name", "") or "",
+        "sid": getattr(c, "sid", "") or "",
+        "tns_descriptor": getattr(c, "tns_descriptor", "") or "",
+        "oracle_role": getattr(c, "oracle_role", "") or "",
     }
     records = []
     if c.db_type == "mysql":
