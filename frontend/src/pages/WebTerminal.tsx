@@ -13,8 +13,8 @@ import {
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { getHosts, getHostGroups, getTerminalSecurity } from '../services/api'
-import type { HostItem, HostGroup, TerminalSecurity } from '../services/api'
+import { getHosts, getTerminalSecurity } from '../services/api'
+import type { HostItem, TerminalSecurity } from '../services/api'
 import {
   buildHostTerminalWsUrl, getHostSessions, kickHostSession, sftpDelete, sftpDownload, sftpList, sftpMkdir, sftpRead, sftpUpload, sftpWrite,
 } from '../services/hostConsoleApi'
@@ -626,10 +626,8 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
   const { hostId } = useParams()
   const navigate = useNavigate()
   const [sp] = useSearchParams()
-  const [groups, setGroups] = useState<HostGroup[]>([])
   const [hosts, setHosts] = useState<HostItem[]>([])
   const [keyword, setKeyword] = useState('')
-  const [groupFilter, setGroupFilter] = useState<number | 'all'>('all')
   const [loading, setLoading] = useState(false)
   const [tabs, setTabs] = useState<OpenTab[]>([])
   const [activeKey, setActiveKey] = useState('')
@@ -649,9 +647,8 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [hs, gs] = await Promise.all([getHosts(), getHostGroups()])
+      const hs = await getHosts()
       setHosts(hs || [])
-      setGroups(gs?.groups || [])
     } catch {
       /* 拦截器已提示 */
     } finally {
@@ -749,16 +746,13 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
 
   const visibleHosts = useMemo(() => {
     return hosts.filter((h) => {
-      if (groupFilter !== 'all') {
-        if (groupFilter === 0 ? h.group_id != null : h.group_id !== groupFilter) return false
-      }
       if (keyword) {
         const k = keyword.toLowerCase()
         if (!h.name.toLowerCase().includes(k) && !h.address.toLowerCase().includes(k)) return false
       }
       return true
     })
-  }, [hosts, keyword, groupFilter])
+  }, [hosts, keyword])
 
   const groupedHosts = useMemo(() => {
     const map = new Map<string, HostItem[]>()
@@ -819,17 +813,6 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
           />
-        </div>
-        <div style={{ padding: '0 8px 8px' }}>
-          <Space wrap size={4}>
-            <Tag color={groupFilter === 'all' ? 'blue' : undefined} style={{ cursor: 'pointer' }} onClick={() => setGroupFilter('all')}>全部</Tag>
-            <Tag color={groupFilter === 0 ? 'blue' : undefined} style={{ cursor: 'pointer' }} onClick={() => setGroupFilter(0)}>未分组</Tag>
-            {groups.map((g) => (
-              <Tag key={g.id} color={groupFilter === g.id ? 'blue' : undefined} style={{ cursor: 'pointer' }} onClick={() => setGroupFilter(g.id)}>
-                {g.name}
-              </Tag>
-            ))}
-          </Space>
         </div>
         <div style={{ flex: 1, overflow: 'auto', padding: '0 8px 8px' }}>
           {loading ? <Spin style={{ margin: 20 }} /> : !groupedHosts.length ? <Empty description="无主机" style={{ marginTop: 40 }} /> : (
