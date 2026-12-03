@@ -26,6 +26,8 @@ export interface DbInstanceTreeProps {
   onOpen: (id: number) => void  // 双击/点击实例 → 打开页签
   keyword?: string              // 过滤实例名/库名
   onRefresh?: (id: number) => void // 右键/行操作「刷新 schema」
+  /** 当前 SQL 终端对各实例的连接状态：圆点默认黑、连上才绿；不传则一律黑 */
+  connStates?: Record<number, 'off' | 'connecting' | 'on' | 'failed'>
   /** 点击库/表/视图/函数/事件节点回调（可选，不传则不影响现有行为） */
   onSelectNode?: (node: DbTreeSelectNode) => void
 }
@@ -62,12 +64,16 @@ interface DbTreeNode extends TreeDataNode {
   children?: DbTreeNode[]
 }
 
-// 实例状态点颜色：connected 绿 / failed 红 / 其它（unknown/removed）灰
-const STATUS_COLOR: Record<string, string> = {
-  connected: '#52c41a',
-  failed: '#ff4d4f',
+// 实例状态点颜色：以「SQL 终端当前是否连着该实例」为准（默认黑，连上才绿）
+// on=绿 / connecting=蓝 / failed=红 / 其余(off/未知)=黑
+function connDotColor(s?: string): string {
+  switch (s) {
+    case 'on': return '#52c41a'
+    case 'connecting': return '#1677ff'
+    case 'failed': return '#ff4d4f'
+    default: return '#000000'
+  }
 }
-const statusColor = (s?: string) => STATUS_COLOR[s || ''] || '#d9d9d9'
 
 const OBJ_ICONS: Record<ObjKind, ReactNode> = {
   table: <TableOutlined style={{ color: '#8c8c8c' }} />,
@@ -128,7 +134,7 @@ function buildDbChildren(id: number, s: SchemaData): DbTreeNode[] {
 }
 
 export default function DbInstanceTree(props: DbInstanceTreeProps): JSX.Element {
-  const { conns, activeId, onOpen, keyword, onRefresh, onSelectNode } = props
+  const { conns, activeId, onOpen, keyword, onRefresh, onSelectNode, connStates } = props
 
   // 内部搜索 state；外部传了 keyword 则以外部为准
   const [internalKw, setInternalKw] = useState('')
@@ -278,21 +284,20 @@ export default function DbInstanceTree(props: DbInstanceTreeProps): JSX.Element 
     children: (g.children || []).map((n) => {
       if (n.kind !== 'instance') return n
       const id = n.connId!
-      const c = connById.get(id)
       return {
         ...n,
         icon: loadingIds.has(id)
           ? <LoadingOutlined spin style={{ color: '#1677ff' }} />
-          : <DatabaseOutlined style={{ color: statusColor(c?.status) }} />,
+          : <DatabaseOutlined style={{ color: connDotColor(connStates?.[id]) }} />,
       }
     }),
-  })), [treeData, loadingIds, connById])
+  })), [treeData, loadingIds, connStates])
 
   const renderTitle = (node: DbTreeNode): ReactNode => {
     switch (node.kind) {
       case 'instance': {
         const c = connById.get(node.connId!)
-        const color = statusColor(c?.status)
+        const color = connDotColor(connStates?.[node.connId!])
         return (
           <Dropdown
             trigger={['contextMenu']}
