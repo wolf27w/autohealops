@@ -3,12 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Key } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  Alert, Breadcrumb, Button, Drawer, Empty, Input, List, Modal, Popconfirm, Progress, Space, Spin, Table, Tabs, Tag, Tooltip, Tree, Typography, Upload, message,
+  Alert, Breadcrumb, Button, Drawer, Empty, Input, Modal, Popconfirm, Progress, Space, Spin, Table, Tabs, Tag, Tooltip, Tree, Typography, Upload, message,
 } from 'antd'
 import type { TreeDataNode, UploadProps } from 'antd'
 import {
   AuditOutlined, CloseOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, FileOutlined, FolderOpenOutlined, FolderOutlined, FolderViewOutlined,
-  FullscreenOutlined, HistoryOutlined, LoginOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, UploadOutlined,
+  FullscreenOutlined, HistoryOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, UploadOutlined,
 } from '@ant-design/icons'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -101,7 +101,7 @@ function TerminalPane({ host, fontSize, onStatus, onSessionId }: {
     }
     setError('')
     term.reset()
-    term.writeln(`\x1b[90m正在连接 ${host.name}（${host.address}:${host.ssh_port}）...\x1b[0m`)
+    term.writeln(`\x1b[90m正在连接 ${host.name}（${host.address}）...\x1b[0m`)
     const fit = fitRef.current
     if (fit) fit.fit()
     const cols = term.cols || 120
@@ -770,6 +770,21 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
     return [...map.entries()]
   }, [visibleHosts])
 
+  // 左侧分组折叠树：默认全折叠、只显示分组标题；搜索时自动展开命中分组
+  const [expandedGroups, setExpandedGroups] = useState<string[]>([])
+  const hostTreeData = useMemo<(TreeDataNode & { host?: HostItem })[]>(
+    () => groupedHosts.map(([gname, list]) => ({
+      key: `g:${gname}`,
+      title: `${gname}（${list.length}）`,
+      selectable: false,
+      children: list.map((h) => ({ key: `h:${h.id}`, isLeaf: true, title: h.name, host: h })),
+    })),
+    [groupedHosts],
+  )
+  useEffect(() => {
+    if (keyword.trim()) setExpandedGroups(groupedHosts.map(([g]) => `g:${g}`))
+  }, [keyword, groupedHosts])
+
   const openHistory = async () => {
     if (!activeHost) return
     setHistoryOpen(true)
@@ -810,43 +825,34 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
           </Space>
         </div>
         <div style={{ flex: 1, overflow: 'auto', padding: '0 8px 8px' }}>
-          {loading ? <Spin style={{ margin: 20 }} /> : !groupedHosts.length ? <Empty description="无主机" style={{ marginTop: 40 }} /> : groupedHosts.map(([gname, list]) => (
-            <div key={gname} style={{ marginBottom: 8 }}>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>{gname}（{list.length}）</Typography.Text>
-              <List
-                size="small"
-                dataSource={list}
-                renderItem={(h) => (
-                  <List.Item
-                    style={{ padding: '6px 4px', cursor: 'pointer' }}
-                    onClick={() => openHost(h)}
-                    actions={[
-                      <Tooltip key="login" title={h.source === 'agent' ? 'agent 主机不支持直连终端' : '登录'}>
-                        <Button
-                          size="small"
-                          type="text"
-                          disabled={h.source === 'agent'}
-                          icon={<LoginOutlined />}
-                          onClick={(e) => { e.stopPropagation(); openHost(h) }}
-                        />
-                      </Tooltip>,
-                    ]}
-                  >
-                    <Space direction="vertical" size={0} style={{ lineHeight: 1.4 }}>
-                      <Space size={4}>
-                        <span>{h.name}</span>
-                        <Tag color={h.status === 'online' ? 'green' : h.status === 'offline' ? 'red' : 'default'} style={{ marginInlineEnd: 0 }}>
-                          {h.status === 'online' ? '在线' : h.status === 'offline' ? '离线' : '未知'}
-                        </Tag>
-                        {h.source === 'agent' && <Tag color="purple">agent</Tag>}
-                      </Space>
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>{h.address}:{h.ssh_port} · {h.ssh_user}</Typography.Text>
-                    </Space>
-                  </List.Item>
-                )}
-              />
-            </div>
-          ))}
+          {loading ? <Spin style={{ margin: 20 }} /> : !groupedHosts.length ? <Empty description="无主机" style={{ marginTop: 40 }} /> : (
+            <Tree
+              blockNode
+              treeData={hostTreeData}
+              expandedKeys={expandedGroups}
+              onExpand={(keys) => setExpandedGroups(keys as string[])}
+              selectedKeys={activeHost ? [`h:${activeHost.id}`] : []}
+              onSelect={(_k, info) => {
+                const node = info.node as TreeDataNode & { host?: HostItem }
+                if (node.host) openHost(node.host)
+              }}
+              titleRender={(node) => {
+                const hn = node as TreeDataNode & { host?: HostItem }
+                if (!hn.host) return <span style={{ fontSize: 12, color: '#8c8c8c' }}>{String(node.title)}</span>
+                const h = hn.host
+                return (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span>{h.name}</span>
+                    <Tag color={h.status === 'online' ? 'green' : h.status === 'offline' ? 'red' : 'default'} style={{ marginInlineEnd: 0 }}>
+                      {h.status === 'online' ? '在线' : h.status === 'offline' ? '离线' : '未知'}
+                    </Tag>
+                    {h.source === 'agent' && <Tag color="purple">agent</Tag>}
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>{h.address} · {h.ssh_user}</Typography.Text>
+                  </span>
+                )
+              }}
+            />
+          )}
         </div>
         <div style={{ padding: 8, borderTop: '1px solid #f0f0f0' }}>
           <Button block icon={<ReloadOutlined />} onClick={load}>刷新主机</Button>
@@ -860,7 +866,7 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
           {activeHost && (
             <>
               <Tag>{activeHost.name}</Tag>
-              <Typography.Text type="secondary">{activeHost.address}:{activeHost.ssh_port} · {activeHost.ssh_user}</Typography.Text>
+              <Typography.Text type="secondary">{activeHost.address} · {activeHost.ssh_user}</Typography.Text>
             </>
           )}
           <span style={{ flex: 1 }} />
