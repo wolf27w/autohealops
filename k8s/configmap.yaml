@@ -95,7 +95,7 @@ data:
   AGENT_PENDING_EXPIRE_HOURS: "24"
   # ---------- R2 拆网关：api-server 不再进程内跑隧道网关（由独立 agent-gateway 承载）----------
   AGENT_GATEWAY_MODE: "remote"
-  AGENT_GATEWAY_INTERNAL_ADDR: "agent-gateway-internal:9096"
+  AGENT_GATEWAY_INTERNAL_ADDR: "agent-gateway:9096"
 ---
 apiVersion: v1
 kind: ConfigMap
