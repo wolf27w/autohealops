@@ -12,8 +12,8 @@
 | `secret.example.yaml` | 敏感配置模板（占位值） | 是 |
 | `generated/configmap.yaml` | 从 `.env` 生成的真实值 | **否**（gitignore） |
 | `generated/secret.yaml` | 从 `.env` 生成的真实密钥 | **否**（gitignore） |
-| `deployments.yaml` | 4 个 Deployment（envFrom ConfigMap + Secret） | 是 |
-| `services.yaml` | 服务发现（含 gateway 80/9095、agent 网关内部 9095/9096、日志流 9099） | 是 |
+| `deployments.yaml` | 各服务 Deployment（envFrom ConfigMap + Secret） | 是 |
+| `services.yaml` | 服务发现（含 gateway 80/9095、agent-tunnel 内部 9095/9096、日志流 9099） | 是 |
 | `pvc-agent-ca.yaml` | agent 隧道 mTLS 的 CA 持久卷 | 是 |
 | `hpa.yaml` / `pdb.yaml` / `networkpolicy.yaml` / `ingress.yaml` | 运维策略 | 是 |
 | `backup-cronjob.yaml` | 每日 MySQL 备份（另需 `autohealops-backup-secret`） | 是 |
@@ -35,13 +35,12 @@ kubectl apply -f k8s/ingress.yaml
 
 ## 三个硬约束
 
-1. **api-server 可多副本，但 agent 隧道必须在同一副本**：网关连接表在进程内，
-   因此 `agent-gateway` 已拆成独立 Deployment（单副本，R2，2026-11 落地）；
-   api-server 自身已可按 `replicas: 2` + HPA 跑（无状态，定时任务走 Redis 锁）。
-   ⚠️ 若把 `AGENT_GATEWAY_ENABLED` 打开回 api-server 进程内，就必须回到单副本。
+1. **api-server 可多副本**：agent 隧道已拆到独立 `agent-tunnel` Deployment（单副本，R2）；
+   api-server 自身可按 `replicas: 2` + HPA 跑（无状态，定时任务走 Redis 锁）。
+   ⚠️ 若把 `AGENT_GATEWAY_MODE` 改回 `inproc`（隧道塞回 api-server 进程），api-server 必须回到单副本。
 2. **agent CA 必须持久化**：丢了所有 agent 证书失效。
 3. **`AGENT_GATEWAY_PUBLIC_ADDR` 变更后必须重启 api-server**：服务端证书 SAN 在启动时重签，
    否则 agent 报 `certificate is valid for <旧地址>, not <新地址>`。
 
 跨集群接入时 9095 通过 **gateway** 对外（NodePort / LB / nginx-SamWaf TCP 四层转发到 gateway:9095）；
-`agent-gateway` 本身是 ClusterIP，不再直接暴露。详见 `docs/DEPLOYMENT.md`。
+`agent-tunnel` 本身是 ClusterIP，不再直接暴露。详见 `docs/DEPLOYMENT.md`。

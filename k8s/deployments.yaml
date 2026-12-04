@@ -13,7 +13,7 @@ metadata:
   name: api-server
   namespace: autohealops
 spec:
-  # R2 拆网关后：隧道网关已拆到独立 agent-gateway Deployment，api-server 可多副本
+  # R2 拆网关后：隧道网关已拆到独立 agent-tunnel Deployment，api-server 可多副本
   replicas: 2
   revisionHistoryLimit: 5
   progressDeadlineSeconds: 600
@@ -80,7 +80,7 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: agent-gateway
+  name: agent-tunnel
   namespace: autohealops
 spec:
   replicas: 1
@@ -90,19 +90,19 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app: agent-gateway
+      app: agent-tunnel
   template:
     metadata:
       labels:
-        app: agent-gateway
+        app: agent-tunnel
     spec:
       containers:
-        - name: agent-gateway
+        - name: agent-tunnel
           image: autohealops/api-server:latest
           command: ["python", "-m", "app.agent_gateway_main"]
           ports:
             - containerPort: 9095
-              name: agent-gateway
+              name: agent-tunnel
             - containerPort: 9096
               name: internal
           envFrom:
@@ -198,7 +198,7 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: k8s-executor-logstream
+  name: k8s-executor-logs
   namespace: autohealops
 spec:
   replicas: 1
@@ -208,14 +208,14 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app: k8s-executor-logstream
+      app: k8s-executor-logs
   template:
     metadata:
       labels:
-        app: k8s-executor-logstream
+        app: k8s-executor-logs
     spec:
       containers:
-        - name: k8s-executor-logstream
+        - name: k8s-executor-logs
           image: autohealops/k8s-executor:latest
           ports:
             - containerPort: 9099

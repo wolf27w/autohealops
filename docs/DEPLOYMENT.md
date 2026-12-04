@@ -73,20 +73,20 @@ curl http://localhost:8080/health
 | namespace.yaml | autohealops 命名空间 |
 | configmap.yaml | 三个服务各自的非敏感配置（含集群内 Service 地址） |
 | secret.example.yaml | 敏感配置**模板**（占位值，不能直接上线） |
-| deployments.yaml | 各服务 Deployment（探针 + envFrom + agent CA 卷；executor 拆 grpc/logstream 两个实例） |
-| gateway.yaml | 统一 API 网关 Deployment（唯一对外 HTTP 入口） |
-| services.yaml | 各服务 Service（一个 Service 一个端口；agent 网关是唯一例外：一个 Service 两个端口 9095 隧道 + 9096 内部；日志流 9099） |
+| deployments.yaml | 各服务 Deployment（探针 + envFrom + agent CA 卷；executor 拆 grpc/logs 两个实例） |
+| gateway.yaml | 统一入口 Deployment（80 HTTP + 9095 agent TCP，nginx stream） |
+| services.yaml | 各服务 Service（一个 Service 一个端口；agent-tunnel 是唯一例外：一个 Service 两个端口 9095 隧道 + 9096 内部；日志流 9099） |
 | pvc-agent-ca.yaml | 平台自建 CA 持久卷（agent 隧道 mTLS 用） |
-| ingress.yaml | 入口（全部流量 → gateway；gateway 内再分发 /api/v1、/mcp、/） |
+| ingress.yaml | HTTP 入口（全部 HTTP 流量 → gateway；gateway 内再分发 /api/v1、/mcp、/）；agent 9095 走 gateway 的 TCP 端口 |
 | hpa.yaml | ai-service 自动扩缩容（api-server 暂不做 HPA，见下） |
 | pdb.yaml | Pod 中断预算 |
-| networkpolicy.yaml | 网络策略（gateway→frontend/api-server；api-server→executor/ai-service/agent-gateway；最小调用面） |
+| networkpolicy.yaml | 网络策略（gateway→frontend/api-server；api-server→executor/ai-service/agent-tunnel；最小调用面） |
 | backup-cronjob.yaml | 每日备份 |
 
 ### 关键部署约束
 
-1. **api-server 可多副本**：`AGENT_GATEWAY_MODE=remote`，隧道网关由独立 `agent-gateway` Deployment 承载
-   （agent 连接注册表不再在 api-server 进程内）。agent-gateway 自身固定 1 副本（Recreate + RWO CA 卷）。
+1. **api-server 可多副本**：`AGENT_GATEWAY_MODE=remote`，隧道网关由独立 `agent-tunnel` Deployment 承载
+   （agent 连接注册表不再在 api-server 进程内）。agent-tunnel 自身固定 1 副本（Recreate + RWO CA 卷）。
 2. **k8s-executor 固定 1 副本**：有状态 watcher，多副本会重复 watch 同一集群导致告警重复，**不配置 HPA**。
 3. **`autohealops-agent-ca` PVC 必须持久化**：CA 私钥丢了 → 所有已下发 agent 的客户端证书失效，
    要逐集群重新拉 install.yaml。
@@ -121,10 +121,10 @@ kubectl apply -f k8s/ingress.yaml
 平台只保留 **gateway** 一个对外入口，agent 流量也走它：
 
 ```
-agent ──TCP 9095──▶ gateway(nginx stream) ──▶ agent-gateway:9095 ──9096──▶ api-server
+agent ──TCP 9095──▶ gateway(nginx stream) ──▶ agent-tunnel:9095 ──9096──▶ api-server
 ```
 
-- **不要**再把 `agent-gateway` 直接暴露到集群外（它现在是 ClusterIP，只接 gateway 的转发）。
+- **不要**再把 `agent-tunnel` 直接暴露到集群外（它现在是 ClusterIP，只接 gateway 的转发）。
 - 对外的 9095 要落在 **gateway** 上，三选一：
   1. `gateway` Service 改 `type: NodePort`，给 `agent-tunnel` 端口加 `nodePort: 30905`；`AGENT_GATEWAY_PUBLIC_ADDR=<节点IP>:30905`
   2. `gateway` Service 改 `type: LoadBalancer`（云环境，一个 IP 同时承载 80 + 9095）

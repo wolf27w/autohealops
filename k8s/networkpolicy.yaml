@@ -89,7 +89,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app: k8s-executor-logstream
+      app: k8s-executor-logs
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -120,16 +120,16 @@ spec:
         - protocol: TCP
           port: 9000
 ---
-# agent-gateway：9095 只接受 gateway 的 stream 转发（agent 不直连）；9096 只允许 api-server
+# agent-tunnel：9095 只接受 gateway 的 stream 转发（agent 不直连）；9096 只允许 api-server
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: agent-gateway-policy
+  name: agent-tunnel-policy
   namespace: autohealops
 spec:
   podSelector:
     matchLabels:
-      app: agent-gateway
+      app: agent-tunnel
   policyTypes: [Ingress]
   ingress:
     - from:

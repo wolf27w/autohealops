@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""agent-gateway 独立启动入口（R2 拆网关阶段 1）。
+"""agent-tunnel 独立启动入口（R2 拆网关阶段 1）。
 
 只启动网关（不启动 FastAPI）：
 - 9095：agent 反向隧道网关（agent_gateway.start_server，复用 main.py 的调用方式）
@@ -25,14 +25,14 @@ async def _serve_forever() -> None:
     # 2) 内部 gRPC server（9096）
     internal = agent_gateway_service.start_internal_server(INTERNAL_ADDR)
     logger.info(
-        "agent-gateway 独立服务已启动（隧道 %s / 内部 gRPC %s）", GATEWAY_ADDR, INTERNAL_ADDR
+        "agent-tunnel 独立服务已启动（隧道 %s / 内部 gRPC %s）", GATEWAY_ADDR, INTERNAL_ADDR
     )
     try:
         await asyncio.Event().wait()
     finally:
         internal.stop(0)
         agent_gateway.stop_server()
-        logger.info("agent-gateway 独立服务已停止")
+        logger.info("agent-tunnel 独立服务已停止")
 
 
 def main() -> None:

@@ -12,7 +12,7 @@
 | `/` | `frontend:80` | SPA 静态资源 |
 | `/docs`、`/redoc`、`/openapi.json`、`/metrics` | — | 直接 404，不对外 |
 | 其它 `/api/**` | — | 404（白名单外一律拒绝） |
-| **TCP 9095** | `agent-gateway:9095` | 被管集群 agent 反向隧道（nginx `stream` 四层透传，mTLS 端到端） |
+| **TCP 9095** | `agent-tunnel:9095` | 被管集群 agent 反向隧道（nginx `stream` 四层透传，mTLS 端到端） |
 
 ## 安全策略
 
@@ -21,8 +21,8 @@
 - 登录限流：`/api/v1/auth/login` 每 IP 5 r/s（burst 10），防爆破。
 - 普通 API 限流：每 IP 30 r/s（burst 100），并发连接每 IP 100。
 - 请求体上限 50MB；API/WS 超时 300s，不缓冲（日志/终端实时）。
-- **agent 隧道**：只有 gateway 的 9095 对外；`agent-gateway` 本身是 ClusterIP，不再直接暴露。
-- 后端 `ai-service`、`k8s-executor`、`agent-gateway` 均为 ClusterIP，不经网关暴露（agent-gateway 仅接受 gateway 的 9095 转发）。
+- **agent 隧道**：只有 gateway 的 9095 对外；`agent-tunnel` 本身是 ClusterIP，不再直接暴露。
+- 后端 `ai-service`、`k8s-executor`、`agent-tunnel` 均为 ClusterIP，不经网关暴露（agent-tunnel 仅接受 gateway 的 9095 转发）。
 
 ## 部署
 

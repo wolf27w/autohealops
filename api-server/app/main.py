@@ -566,7 +566,7 @@ async def lifespan(app: FastAPI):
     # 数据库表结构由 alembic 管理（部署时执行 alembic upgrade head），启动时只做初始化
     await startup_tasks()
     # R12：启动 Agent 反向隧道网关（agent 主动外连接入）
-    # R2 拆网关：AGENT_GATEWAY_MODE=remote 时网关由独立 agent-gateway 服务承载，本进程不启动
+    # R2 拆网关：AGENT_GATEWAY_MODE=remote 时网关由独立 agent-tunnel 服务承载，本进程不启动
     if getattr(settings, "AGENT_GATEWAY_MODE", "inproc") == "inproc":
         try:
             from app import agent_gateway
@@ -574,7 +574,7 @@ async def lifespan(app: FastAPI):
         except Exception as e:  # noqa: BLE001
             logger.warning("Agent 网关启动失败: %s", e)
     else:
-        logger.info("Agent 网关由独立 agent-gateway 服务承载（AGENT_GATEWAY_MODE=remote），本进程不启动")
+        logger.info("Agent 网关由独立 agent-tunnel 服务承载（AGENT_GATEWAY_MODE=remote），本进程不启动")
     logger.info("AutoHealOps 平台启动完成")
     yield
     # 关闭共享 HTTP 连接池

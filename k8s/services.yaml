@@ -7,7 +7,7 @@
 
 # 统一 API 网关：平台唯一对外 HTTP 入口 + agent 隧道 L4 入口
 #   80   -> HTTP（/api/v1/**、/mcp、前端）
-#   9095 -> stream(TCP) 转发到 agent-gateway:9095（被管集群 agent）
+#   9095 -> stream(TCP) 转发到 agent-tunnel:9095（被管集群 agent）
 # 对外暴露方式：
 #   - HTTP 80：Ingress -> gateway:80
 #   - TCP 9095：LoadBalancer / NodePort / SamWaf 四层转发 -> gateway:9095
@@ -61,11 +61,11 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: k8s-executor-logstream
+  name: k8s-executor-logs
   namespace: autohealops
 spec:
   selector:
-    app: k8s-executor-logstream
+    app: k8s-executor-logs
   ports:
     - name: logstream
       port: 9099
@@ -106,17 +106,17 @@ spec:
 #   - 9095：agent 反向隧道（mTLS）；只接受 gateway 的 stream 转发，不直接对外
 #   - 9096：内部 gRPC（仅 api-server 调用，转发隧道 RPC）
 #   两个端口必须在同一进程内：agent 连接注册表在内存，拆进程会丢连接。
-#   因此只保留一个 Service（两个端口），不再单独建 agent-gateway-internal。
+#   因此只保留一个 Service（两个端口），不再单独建 agent-tunnel-internal。
 apiVersion: v1
 kind: Service
 metadata:
-  name: agent-gateway
+  name: agent-tunnel
   namespace: autohealops
 spec:
   selector:
-    app: agent-gateway
+    app: agent-tunnel
   ports:
-    - name: agent-gateway
+    - name: agent-tunnel
       port: 9095
       targetPort: 9095
     - name: internal

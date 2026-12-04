@@ -18,7 +18,7 @@ data:
   # ---------- 服务间通信（集群内 DNS，不能是 localhost）----------
   K8S_EXECUTOR_GRPC_ADDR: "k8s-executor:9090"
   # executor 日志流 HTTP（P1-R5）：独立 Deployment/Service 承载，一个服务一个端口
-  EXECUTOR_LOGSTREAM_ADDR: "http://k8s-executor-logstream:9099"
+  EXECUTOR_LOGSTREAM_ADDR: "http://k8s-executor-logs:9099"
   AI_SERVICE_HTTP_ADDR: "http://ai-service:9000"
   EXECUTOR_MAX_CONCURRENCY: "8"
   # ---------- AI 调用超时（R76-P0，必须与 ReAct 循环预算对齐）----------
@@ -93,9 +93,9 @@ data:
   # 接入令牌生效期（分钟；0=永不过期）与 pending 集群清理时长（小时；0=不清理）
   AGENT_TOKEN_TTL_MINUTES: "1440"
   AGENT_PENDING_EXPIRE_HOURS: "24"
-  # ---------- R2 拆网关：api-server 不再进程内跑隧道网关（由独立 agent-gateway 承载）----------
+  # ---------- R2 拆网关：api-server 不再进程内跑隧道网关（由独立 agent-tunnel 承载）----------
   AGENT_GATEWAY_MODE: "remote"
-  AGENT_GATEWAY_INTERNAL_ADDR: "agent-gateway:9096"
+  AGENT_GATEWAY_INTERNAL_ADDR: "agent-tunnel:9096"
 ---
 apiVersion: v1
 kind: ConfigMap
