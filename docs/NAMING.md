@@ -1,0 +1,174 @@
+# AutoHealOps 服务命名规范（Client / Agent / Executor 分离）
+
+> 目的：解决当前命名混用——`gateway` 同时接客户端和 Agent、`agent-tunnel` 实际是 Agent 连接枢纽、`k8s-executor` 里同时有 executor 和 agent、AI Agent 与部署 Agent 都叫 Agent。
+> 原则：**一个词只表示一个东西**；客户端面与 Agent 面分开命名、分端口、分证书、分鉴权。
+
+---
+
+## 1. 三个“Agent”必须先区分
+
+| 叫法 | 实际是什么 | 建议术语 |
+|---|---|---|
+| 部署在被管集群/主机里的 agent | 出站连平台、执行运行时操作 | **Agent**（Runtime Agent） |
+| AI 诊断里的 App/DB/Host/Log/Code/Security Agent | 平台内部的诊断专家 | **Specialist**（诊断专家） |
+| `agent-tunnel` 服务 | Agent 连接枢纽（mTLS、CA、会话） | **Hub**（Agent Hub） |
+
+> 以后文档/代码里：
+> - “Agent”只指部署在客户环境的那个二进制；
+> - AI 诊断的 Agent 一律叫 “Specialist”；
+> - 连接枢纽叫 “Hub”。
+
+---
+
+## 2. 目标命名
+
+### 2.1 客户端面（Client Plane）
+
+| 现名 | 目标名 | 职责 | 对外 |
+|---|---|---|---|
+| `frontend` | **`console`** | 用户 Web 控制台（浏览器） | 否，经 edge |
+| `gateway`（HTTP 部分） | **`edge`** | 客户端 HTTP/WS 统一入口（JWT、限流、安全头） | 是（443/8000） |
+| `api-server` | **`api`**（或 `control-api`） | 控制面 API | 否 |
+| （可选）无 | **`cli`** | 命令行客户端 | 是（走 edge） |
+
+**Client = console + cli + 第三方 API 调用方**，统一走 `edge`，用 JWT。
+
+### 2.2 Agent 面（Agent Plane）
+
+| 现名 | 目标名 | 职责 | 对外 |
+|---|---|---|---|
+| `agent-tunnel` | **`hub`**（`agent-hub`） | Agent 连接枢纽：mTLS、CA、会话、心跳 | 是（9095，mTLS） |
+| `k8s-executor/cmd/agent` | **`agent`**（`runtime-agent`） | 部署在被管环境的 Agent；`--runtime k8s/docker/swarm/host` | 出站到 hub |
+| `gateway`（TCP 9095 部分） | 由 **`hub`** 直接暴露，或 `edge` 只做 L4 转发 | Agent 入口 | 是（9095） |
+
+**Agent = 部署组件**，主动出站连 `hub`，用 Agent Token + mTLS；它不是“客户端”。
+
+### 2.3 执行面（Execution Plane）
+
+| 现名 | 目标名 | 职责 | 对外 |
+|---|---|---|---|
+| `k8s-executor` | **`executor`** | 服务端执行器（K8s API 操作/命令） | 否（gRPC 9090） |
+| `k8s-executor-logs` | **`executor-logs`** | 实时日志流执行器 | 否（HTTP 9099） |
+
+> `executor` 是平台侧组件，不部署到客户环境；不要和 `agent` 混。
+
+### 2.4 AI 面（AI Plane）
+
+| 现名 | 目标名 | 职责 | 对外 |
+|---|---|---|---|
+| `ai-service` | **`ai`**（`ai-engine`） | AI 推理/诊断引擎 | 否 |
+| App Agent / DB Agent / … | **`specialist`** | 诊断专家（App/DB/Host/Log/Code/Security） | 否 |
+
+> Specialist 是 `ai` 内部的角色，不是部署组件，也不是“Agent”。
+
+---
+
+## 3. 边界：客户端 vs Agent
+
+| 维度 | Client（console/cli） | Agent（runtime-agent） |
+|---|---|---|
+| 入口 | `edge` 443/8000 | `hub` 9095 |
+| 认证 | JWT（用户） | Agent Token + mTLS（证书） |
+| 方向 | 用户 → edge → api | Agent 主动出站 → hub |
+| 证书 | 公网/内网 TLS | 平台自建 CA 签发客户端证书 |
+| 限流 | 登录 5r/s、API 30r/s | 连接数/心跳/消息速率 |
+| 指标前缀 | `client_*` | `agent_*` |
+| 升级 | 平台发布 | Agent 版本上报/灰度升级 |
+| 故障影响 | 用户无法操作 | 被管环境失联，平台其余功能不受影响 |
+
+**硬规则**：
+- 不允许 Client 和 Agent 共用同一个 Service/端口/证书。
+- 不允许 `edge` 承载 Agent gRPC 业务逻辑；最多做 L4 透传。
+- `hub` 不暴露用户 API；`edge` 不暴露 Agent 内部 RPC。
+
+---
+
+## 4. 部署命名约定
+
+### 镜像
+- `autohealops/console`
+- `autohealops/edge`
+- `autohealops/api`
+- `autohealops/ai`
+- `autohealops/executor`
+- `autohealops/executor-logs`
+- `autohealops/hub`
+- `autohealops/agent`
+
+### K8s Workload
+- `console`、`edge`、`api`、`ai`、`executor`、`executor-logs`、`hub`
+- Agent 部署在被管集群：`autohealops-agent`（DaemonSet/Deployment，按 runtime）
+
+### DNS（示例）
+- `console.example.com` → edge（用户）
+- `api.example.com` → edge（API 客户端）
+- `hub.example.com:9095` → hub（Agent，mTLS）
+
+### 环境变量
+- 新配置统一 `AUTOHEALOPS_*` 前缀。
+- 旧变量保留兼容别名，不一次性改。
+
+### 指标/日志
+- `client_*` / `agent_*` / `executor_*` / `ai_*` 前缀。
+- 日志字段 `plane=client|agent|execution|ai`。
+
+---
+
+## 5. 迁移计划（不做大爆炸）
+
+### 阶段 0：定口径（现在）
+- 本文作为命名基线。
+- 新文档/新代码用新术语；旧文档逐步替换。
+- 不改任何部署。
+
+### 阶段 1：文档/别名（Phase 1）
+- `docs/` 统一用 `console/edge/api/ai/executor/hub/agent/specialist`。
+- 代码里新增 `hub` 概念时，保留 `agent-tunnel` 作为兼容名。
+
+### 阶段 2：部署改名（Phase 2，B1/B2）
+- Compose/K8s 新增 `hub` Service；`agent-tunnel` 作为 alias/旧名保留一个版本。
+- `edge` 与 `hub` 分端口：8000/443（client）、9095（agent）。
+- 镜像先双 tag：`autohealops/agent-tunnel` + `autohealops/hub`。
+- 验证 Agent 连接、客户端登录、监控。
+
+### 阶段 3：代码/仓库改名（Phase 2/3）
+- Go module/repo `k8s-executor` → `runtime`（可选，成本高；先保持，只改二进制名）。
+- 构建两个二进制：`autohealops-executor`、`autohealops-agent`。
+- 旧镜像 tag 保留。
+
+### 阶段 4：清理
+- 删除旧 Service/镜像别名；更新 Runbook。
+- 确认无调用方后再删。
+
+**原则**：先加新名 + 兼容，再切流量，最后删旧名；禁止一次性全改。
+
+---
+
+## 6. 代码/文档规则
+
+1. 新代码包名/变量名用 `client`、`agent`、`hub`、`executor`、`specialist`，不用含糊的 `gateway`（除非指 edge）。
+2. “AI Agent” 在代码里叫 `specialist`，避免和 `agent` 冲突。
+3. 端口常量：
+   - `EDGE_HTTP=8000/443`
+   - `HUB_AGENT=9095`
+   - `EXECUTOR_GRPC=9090`
+   - `EXECUTOR_LOGSTREAM=9099`
+4. 证书：
+   - Client TLS：公网/内网证书。
+   - Agent mTLS：平台 CA 签发，绑定 `agent_id`。
+5. 审计字段 `plane` 区分 client/agent。
+
+---
+
+## 7. 当前服务对照（一页看清）
+
+```
+Client Plane        Agent Plane          Execution Plane      AI Plane
+console  ──► edge ──► api                executor             ai
+              │                           executor-logs        └─ specialists
+              └── L4 9095 ──► hub ◄── agent (k8s/docker/swarm/host)
+```
+
+---
+
+*命名基线；物理改名按第 5 节分阶段执行。*
