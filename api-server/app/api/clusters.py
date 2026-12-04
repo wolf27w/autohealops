@@ -351,7 +351,7 @@ async def agent_install_yaml(cluster_id: int, token: str = "", image: str = "", 
 
         from app.services import agent_pki
         if getattr(settings, "AGENT_GATEWAY_MODE", "inproc") == "remote":
-            # R2 拆网关：CA 私钥在 agent-gateway 侧，签发走内部 gRPC
+            # R2 拆网关：CA 私钥在 agent-tunnel 侧，签发走内部 gRPC
             import grpc as _grpc
             from app.proto import agent_gateway_internal_pb2 as _ag_pb2
             from app.proto import agent_gateway_internal_pb2_grpc as _ag_grpc

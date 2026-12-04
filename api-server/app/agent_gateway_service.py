@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """内部网关 gRPC 服务（R2 拆网关阶段 1）。
 
-agent-gateway 独立进程对外只暴露本服务的 RPC（9096 明文，仅内部网络）。
+agent-tunnel 独立进程对外只暴露本服务的 RPC（9096 明文，仅内部网络）。
 api-server 通过本 servicer 实现，把请求包装转发到同进程内的：
 - agent_gateway（反向隧道：call / stream_call / is_connected）
 - agent_pki（CA 私钥只在网关侧：issue_client_cert）
@@ -28,7 +28,7 @@ def _require_internal_token(context) -> None:
 
 
 class AgentGatewayInternalServicer(pb_grpc.AgentGatewayInternalServicer):
-    """内部网关服务实现：api-server 调用，agent-gateway 实现。"""
+    """内部网关服务实现：api-server 调用，agent-tunnel 实现。"""
 
     def TunnelCall(self, request, context):  # noqa: N802 (grpc 命名)
         """单发调用：等价 agent_gateway.call(cluster_id, method, payload, timeout)。"""

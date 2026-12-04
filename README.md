@@ -15,33 +15,47 @@ cp .env.example .env      # 填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / J
 常用：`./install.sh --no-start`（只装不启动）、`./install.sh --skip-deps`（复用已有依赖）。
 本地默认端口：前端 5173（大屏 `/screen`）/ api-server 8080 / ai-service 9000 / executor gRPC 9090 + 日志流 HTTP 9099。
 
-> Docker/K8s 部署统一由 `gateway`（nginx）对外暴露 80：`/api/v1/**`、`/mcp` → api-server，`/` → frontend；
-> 其余服务只走集群/容器内网。executor 的 gRPC 与日志流已拆成两个只监听单端口的实例（`EXECUTOR_ROLE`）。
+> Docker/K8s 部署统一入口是 `gateway`（nginx）：
+> - `80`（HTTP）：`/api/v1/**`、`/mcp` → api-server，`/` → frontend
+> - `9095`（TCP）：被管集群 agent 反向隧道 → `agent-tunnel:9095`（nginx `stream` 四层透传）
+>
+> 其余服务只走集群/容器内网；executor 的 gRPC 与日志流已拆成两个只监听单端口的实例（`EXECUTOR_ROLE`）。
 
 ## 架构
 
 ```
-┌──────────┐   HTTP    ┌─────────────┐   gRPC    ┌──────────────┐
-│  frontend │ ────────▶ │  api-server  │ ────────▶ │ k8s-executor │
-│ React+AntD│           │   FastAPI    │           │  Go+client-go │
-└──────────┘           │  （唯一入口）  │           └──────┬───────┘
-                       │              │   HTTP            │
-                       │              │ ────────────────▶ │
-                       └──────┬───────┘   ┌──────────────┐
-                              │           │  ai-service  │
-                              │           │   FastAPI    │
-                              ▼           └──────┬───────┘
-                     ┌─────────────────┐          │
-                     │  MySQL（共享）   │◀─────────┘
-                     └─────────────────┘
-                     ┌─────────────────┐
-                     │  Redis（锁/缓存）│
-                     └─────────────────┘
+用户/API ──80(HTTP)──▶ gateway
+                         ├── /api/v1/**、/mcp ──▶ api-server ──gRPC──▶ k8s-executor
+                         │                              ├──HTTP──▶ ai-service
+                         │                              └──▶ MySQL / Redis
+                         └── / ──▶ frontend
+
+被管集群 agent ──9095(TCP/mTLS)──▶ gateway ──stream──▶ agent-tunnel ──9096──▶ api-server
 ```
 
-- **api-server**（Python/FastAPI）：系统大脑和门面，所有业务逻辑，唯一对外 API 入口
-- **k8s-executor**（Go/gRPC/client-go）：系统的手和眼睛，K8s 交互、故障检测（watch）、命令执行
-- **ai-service**（Python/FastAPI）：系统的 AI 大脑，诊断、方案生成、多模型协同
+- **gateway**（nginx）：平台唯一对外入口。80 走 HTTP（前端/API/MCP），9095 走 TCP（agent 隧道）。
+- **api-server**（Python/FastAPI）：控制面，业务逻辑/认证/RBAC/审批/审计；对外只经 gateway，内网另接 k8s-executor 告警回调。
+- **agent-tunnel**（Python，平台侧；原 `agent-gateway`）：agent 隧道接收服务；9095 只接受 gateway 转发，9096 只接受 api-server。
+- **k8s-executor**（Go/gRPC/client-go）：执行面，K8s 交互、故障检测（watch）、命令执行；9090。
+- **k8s-executor-logs**（Go）：日志流，9099（与 executor 拆分，保证一个进程一个端口）。
+- **ai-service**（Python/FastAPI）：AI 诊断、方案生成、多模型协同；只被 api-server 调用。
+- **frontend**（React+AntD）：UI 静态资源；只被 gateway 访问。
+- **autohealops-agent**（Go，被管集群）：agent 客户端，主动外连 `gateway:9095`。
+
+### 服务命名（一个服务一个端口）
+
+| 名称 | 位置 | 端口 | 说明 |
+| --- | --- | --- | --- |
+| `gateway` | 平台 | 80 / 9095 | 统一入口（HTTP + agent TCP） |
+| `api-server` | 平台 | 8080 | 控制面 API |
+| `ai-service` | 平台 | 9000 | AI 诊断 |
+| `k8s-executor` | 平台 | 9090 | K8s 执行器（gRPC） |
+| `k8s-executor-logs` | 平台 | 9099 | 日志流 |
+| `agent-tunnel` | 平台 | 9095 / 9096 | agent 隧道（内部；一个 Service 两个端口的必要例外） |
+| `frontend` | 平台 | 80 | UI 静态资源（仅内网） |
+| `autohealops-agent` | 被管集群 | — | agent 客户端（主动外连） |
+
+> 说明：环境变量 `AGENT_GATEWAY_*` 为兼容保留（指向 `agent-tunnel` 服务）；`k8s-executor-logs` 的端口变量仍是 `EXECUTOR_LOGSTREAM_ADDR`。
 
 ## 核心能力
 

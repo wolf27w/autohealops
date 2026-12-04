@@ -26,7 +26,7 @@ if _version_not_supported:
 
 
 class AgentGatewayInternalStub(object):
-    """内部网关服务：api-server 调用，agent-gateway 实现
+    """内部网关服务：api-server 调用，agent-tunnel 实现
     """
 
     def __init__(self, channel):
@@ -58,7 +58,7 @@ class AgentGatewayInternalStub(object):
 
 
 class AgentGatewayInternalServicer(object):
-    """内部网关服务：api-server 调用，agent-gateway 实现
+    """内部网关服务：api-server 调用，agent-tunnel 实现
     """
 
     def TunnelCall(self, request, context):
@@ -121,7 +121,7 @@ def add_AgentGatewayInternalServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class AgentGatewayInternal(object):
-    """内部网关服务：api-server 调用，agent-gateway 实现
+    """内部网关服务：api-server 调用，agent-tunnel 实现
     """
 
     @staticmethod

@@ -86,7 +86,7 @@ def _get_stub():
 # ==================== R2 拆网关阶段 1：AGENT_GATEWAY_MODE 开关 ====================
 # 网关接入分两种模式：
 #   inproc（默认）：进程内直调 app.agent_gateway 模块（现有行为，api-server 单副本部署）。
-#   remote：agent 隧道连接表迁到独立 agent-gateway 服务后，经内部 gRPC（AgentGatewayInternal）
+#   remote：agent 隧道连接表迁到独立 agent-tunnel 服务后，经内部 gRPC（AgentGatewayInternal）
 #           远程下发隧道调用，api-server 可多副本。
 # remote 客户端懒初始化（同 _channel 惰性建 stub），仅 remote 模式且首次调用时建连。
 _GW_CHANNEL = None
