@@ -58,6 +58,55 @@ cp .env.example .env      # 填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / J
 > 兼容：旧名 `gateway / api-server / ai-service / agent-tunnel / k8s-executor / k8s-executor-logs / frontend` 暂留为 Service/网络别名，下一阶段删除。
 > 环境变量 `AGENT_GATEWAY_*` 为兼容保留（指向 hub）；`executor-logs` 的端口变量仍是 `EXECUTOR_LOGSTREAM_ADDR`。
 
+### 构建与发布
+
+> **生产未动（2026-12-04）**：服务改名只改了代码/部署清单，**没有**对生产 K8s 执行 `apply/delete/rollout`。
+> 生产发布必须老板明确授权；先测试/UAT 验证。
+
+#### 构建镜像
+
+```bash
+# 全部平台镜像（edge/api/ai/executor/console）
+make build
+
+# 或直接用 compose 构建并启动
+docker compose build
+docker compose up -d
+
+# 被管环境 Agent 镜像（构建上下文是仓库根）
+make agent-image
+# 等价：docker build -f agent/Dockerfile -t autohealops-agent:latest .
+```
+
+服务名与镜像/构建目录的对应关系（目录名暂未改）：
+
+| 服务 | 镜像 | 构建目录 | 说明 |
+|---|---|---|---|
+| `edge` | `autohealops/gateway` | `gateway/` | Go 入口 |
+| `api` | `autohealops/api-server` | `api-server/` | 控制面 |
+| `hub` | `autohealops/api-server` | `api-server/` | 同镜像，command 不同 |
+| `ai` | `autohealops/ai-service` | `ai-service/` | AI 诊断 |
+| `executor` | `autohealops/k8s-executor` | `k8s-executor/` | gRPC 执行器 |
+| `executor-logs` | `autohealops/k8s-executor` | `k8s-executor/` | 同镜像，角色不同 |
+| `console` | `autohealops/frontend` | `frontend/` | Web 控制台 |
+| `agent` | `autohealops-agent` | 仓库根 + `agent/Dockerfile` | 被管环境 Agent |
+
+#### K8s 发布
+
+```bash
+# 构建 + 推送 + set image + 等待滚动（默认全部新服务名）
+./scripts/release_platform.sh --version <tag>
+
+# 只发部分服务
+./scripts/release_platform.sh --version <tag> --services api,console
+
+# 镜像已构建/推送，只更新 Deployment
+./scripts/release_platform.sh --version <tag> --skip-build
+```
+
+> `hub` 与 `executor-logs` 不单独出镜像，分别复用 `api-server` / `k8s-executor` 镜像。
+> 首次切换会创建新 Deployment；旧 Deployment 需按 `docs/NAMING.md` 5.1 节删除（尤其旧 `k8s-executor`，否则双 watcher 重复告警）。
+
 ## 核心能力
 
 1. 多 K8s 集群管理（kubeconfig 加密存储，中心化管理）

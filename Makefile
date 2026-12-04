@@ -3,14 +3,19 @@ ROOT := $(shell pwd)
 PY := $(ROOT)/api-server/.venv/bin/python
 GO := /opt/homebrew/bin/go
 
-.PHONY: build up down logs migrate seed status crypto-test ci logs-rotate test
+.PHONY: build agent-image up down logs migrate seed status crypto-test ci logs-rotate test
 
-# 构建所有服务镜像
+# 构建所有平台服务镜像（hub 复用 api-server 镜像；executor-logs 复用 k8s-executor 镜像）
 build:
+	cd gateway && docker build -t autohealops/gateway:latest .
 	cd api-server && docker build -t autohealops/api-server:latest .
 	cd k8s-executor && docker build -t autohealops/k8s-executor:latest .
 	cd ai-service && docker build -t autohealops/ai-service:latest .
 	cd frontend && docker build -t autohealops/frontend:latest .
+
+# 被管环境 Agent 镜像（构建上下文是仓库根）
+agent-image:
+	docker build -f agent/Dockerfile -t autohealops-agent:latest .
 
 # docker compose 启动（数据库/缓存使用外部 192.168.6.99）
 up:
