@@ -18,8 +18,12 @@ async def _validate_task_perm(user, cluster_id, task_type: str) -> tuple[bool, s
         return False, "脚本任务仅管理员可创建"
     if getattr(user, "role", "") == "admin":
         return True, ""
+    try:
+        cid = int(cluster_id)
+    except (TypeError, ValueError):
+        return False, "cluster_id 非法"
     required = "read" if task_type == "inspect" else "operate"
-    if not await check_cluster_permission(user, int(cluster_id), required=required):
+    if not await check_cluster_permission(user, cid, required=required):
         return False, f"无集群 {cluster_id} 的对应权限"
     return True, ""
 
