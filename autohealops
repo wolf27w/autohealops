@@ -268,6 +268,11 @@ status() {
   if [ -n "$(pids_listening 9090)" ]; then echo "  k8s-executor   :9090  UP"; else echo "  k8s-executor   :9090  DOWN"; fi
   if [ -n "$(pids_listening 9099)" ]; then echo "  executor-logs  :9099  UP"; else echo "  executor-logs  :9099  DOWN"; fi
   if [ -n "$(pids_listening 5173)" ]; then echo "  frontend       :5173  UP"; else echo "  frontend       :5173  DOWN"; fi
+  if [ -n "$(pids_listening 8000)" ]; then
+    echo "  gateway        :8000  UP  (HTTP；agent TCP :9095)"
+  else
+    echo "  gateway        :8000  DOWN（本地未装 nginx；部署时由 Docker/K8s 提供）"
+  fi
 }
 
 # ---------- 日志 ----------
