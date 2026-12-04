@@ -105,6 +105,24 @@
 
 > 理论上可用 nginx `grpc_pass`/Envoy 做 gRPC-aware 代理，但不是当前设计，也没必要。
 
+### 3.2 端口与防火墙口径
+
+| 端口 | 用途 | 安全组/防火墙协议 | 应用层 |
+|---|---|---|---|
+| 443 / 8000 | console / cli / API 客户端 → edge | **TCP** | HTTPS/HTTP1.1 + WebSocket |
+| 9095 | Agent → hub | **TCP** | gRPC（HTTP/2）over TLS/mTLS |
+| 9090 | api → executor | 不对外 | gRPC（HTTP/2） |
+| 9099 | api → executor-logs | 不对外 | HTTP |
+| 8080 / 9000 | api / ai 内部 | 不对外 | HTTP |
+
+**结论**：
+- Agent 只需连 **TCP 9095**；安全组填 **TCP**，不要填 HTTP/HTTPS。
+- 9095 的应用层是 **gRPC（HTTP/2）**，不是 HTTP/1.1；用 HTTP(S) 负载均衡会终止 TLS、丢失 mTLS 客户端证书。
+- 用户/console 连 **443/8000**；不要连 9095。
+- 9095 只对 Agent 网段开放，不要对公网全开。
+- 用 LB 时选 **TCP（L4）或 TLS passthrough**，不要选 HTTP(S) L7。
+- TLS 服务端证书 SAN 必须包含 `hub` 域名（Agent 校验用）。
+
 ---
 
 ## 4. 部署命名约定
