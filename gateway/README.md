@@ -13,6 +13,7 @@
 | 限流 | 登录接口 5 r/s（burst 10）；普通 API 30 r/s（burst 100），按 IP |
 | 可观测 | 生成/透传 `X-Trace-Id`，访问日志，`/__gateway_health` |
 | 安全 | 安全响应头；`/docs`、`/redoc`、`/openapi.json`、`/metrics` 直接 404；未注册 `/api/**` 404 |
+| **路由注册** | 启动时从 api-server `/internal/routes` 拉取全部路由（path+methods），每 60s 刷新；未注册 path/method 直接 404 |
 | 协议 | HTTP/WebSocket 反向代理；agent gRPC/mTLS 走 TCP 四层透传（不终止 TLS） |
 
 ## 路由表
@@ -38,10 +39,19 @@
 | `AGENT_TUNNEL_ADDR` | `agent-tunnel:9095` | agent 隧道上游 |
 | `GATEWAY_AUTH_ENABLED` | `false` | 是否在网关校验 JWT |
 | `JWT_SECRET_KEY` | — | 与 api-server 一致的 JWT 密钥 |
+| `GATEWAY_MANIFEST_ENABLED` | `true` | 是否启用逐条路由白名单 |
+| `GATEWAY_MANIFEST_URL` | `<API_SERVER_URL>/internal/routes` | 路由清单地址 |
 | `GATEWAY_RATE_RPS` / `GATEWAY_RATE_BURST` | 30 / 100 | 普通 API 限流 |
 | `GATEWAY_LOGIN_RPS` / `GATEWAY_LOGIN_BURST` | 5 / 10 | 登录限流 |
 
 ## 部署
+
+### 路由注册（逐条白名单）
+
+- 网关启动后从 api-server `GET /internal/routes` 拉取全部对外路由（当前 503 条，path + methods），之后每 60s 刷新。
+- `/api/v1/**`、`/mcp` 进入代理前先匹配清单：**未注册的 path 或 method 直接 404**。
+- `/internal/**` 不对外（网关直接 404）；清单拉取失败时回退“前缀放行”并打日志警告。
+- 新增后端路由后无需改网关代码，等下一次刷新（或重启网关）即可生效。
 
 - Docker Compose：`docker compose up -d gateway`，对外映射 `8000:8000`、`9095:9095`。
 - Kubernetes：`k8s/gateway.yaml`（Deployment + Service，8000/9095），Ingress 指向 `gateway:8000`。
