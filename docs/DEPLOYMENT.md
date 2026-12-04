@@ -88,6 +88,8 @@ curl http://localhost:8080/health
 1. **api-server 可多副本**：`AGENT_GATEWAY_MODE=remote`，隧道网关由独立 `agent-tunnel` Deployment 承载
    （agent 连接注册表不再在 api-server 进程内）。agent-tunnel 自身固定 1 副本（Recreate + RWO CA 卷）。
 2. **k8s-executor 固定 1 副本**：有状态 watcher，多副本会重复 watch 同一集群导致告警重复，**不配置 HPA**。
+   - **in-cluster 自动接入的环境标签**由 `k8s-executor-config` 的 `CLUSTER_ENV_TAG` 控制（`qa/uat/release/prod`）；
+     当前模板为 `uat`，生产部署改成 `prod`。kubeconfig/agent 接入的集群在 UI 里选环境，不受此变量影响。
 3. **`autohealops-agent-ca` PVC 必须持久化**：CA 私钥丢了 → 所有已下发 agent 的客户端证书失效，
    要逐集群重新拉 install.yaml。
 4. **agent 网关地址（`AGENT_GATEWAY_PUBLIC_ADDR`）是 mTLS 证书 SAN 的来源**：
