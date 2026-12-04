@@ -2,7 +2,7 @@
 # 配置统一从项目根 .env 读取
 #
 # 端口口径（一个服务一个端口）：
-#   gateway            80   ← 唯一对外入口
+#   gateway            8000 ← 唯一对外入口（HTTP；容器内 nginx 仍监听 80）
 #   api-server         8080 ← 仅容器网络内
 #   ai-service         9000 ← 仅容器网络内
 #   k8s-executor       9090 ← 仅容器网络内（gRPC）
@@ -14,8 +14,9 @@ services:
     build: ./gateway
     container_name: autohealops-gateway
     ports:
-      # 统一入口：80 HTTP（用户/API）+ 9095 TCP（被管集群 agent 隧道）
-      - "80:80"
+      # 统一入口：8000 HTTP（用户/API）+ 9095 TCP（被管集群 agent 隧道）
+      # 容器内 nginx 监听 80；宿主机映射 8000，避免和 frontend 的 80 混淆
+      - "8000:80"
       - "9095:9095"
     depends_on:
       - api-server
@@ -35,7 +36,7 @@ services:
       AGENT_GATEWAY_MODE: remote
       AGENT_GATEWAY_INTERNAL_ADDR: agent-tunnel:9096
       # 平台对外地址 = 网关地址（生成 agent 安装命令/回调用）
-      PLATFORM_PUBLIC_URL: http://localhost
+      PLATFORM_PUBLIC_URL: http://localhost:8000
     depends_on:
       - k8s-executor
       - k8s-executor-logs

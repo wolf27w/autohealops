@@ -1,6 +1,8 @@
 # Gateway（统一入口网关）
 
-平台唯一对外入口：HTTP（80）给用户/API，TCP（9095）给被管集群 agent。后端服务不再直接暴露。
+平台唯一对外入口：HTTP（**8000**）给用户/API，TCP（9095）给被管集群 agent。后端服务不再直接暴露。
+
+> 容器内 nginx 仍监听 80；宿主机/Service 对外端口是 **8000**（避免与 frontend 的 80 混淆）。
 
 ## 路由表
 
@@ -26,8 +28,8 @@
 
 ## 部署
 
-- Docker Compose：`docker compose up -d gateway`，对外映射 `80`（HTTP）和 `9095`（agent TCP）。
-- Kubernetes：`k8s/gateway.yaml`（Deployment + Service），Ingress 指向 gateway:80；
+- Docker Compose：`docker compose up -d gateway`，对外映射 `8000`（HTTP，容器内 80）和 `9095`（agent TCP）。
+- Kubernetes：`k8s/gateway.yaml`（Deployment + Service），Ingress 指向 `gateway:8000`；
   agent 9095 通过 gateway Service 的 `agent-tunnel` 端口经 NodePort/LB/SamWaf 四层转发暴露。
 
 ## 本地调试

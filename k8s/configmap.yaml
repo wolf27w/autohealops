@@ -83,6 +83,8 @@ data:
   #   注意：mTLS 服务端证书 SAN 取这个 host，换地址必须重启 api-server 才会重签证书
   AGENT_GATEWAY_PUBLIC_ADDR: "REPLACE_ME.example.com:9095"
   # ★ 平台对外 URL（生成 agent 一键安装命令用；集群侧必须能访问）
+  #   走 Ingress(80/443) 时填 http://autohealops.example.com；
+  #   直接把 gateway Service 以 NodePort/LB 暴露 8000 时填 http://autohealops.example.com:8000
   PLATFORM_PUBLIC_URL: "http://autohealops.example.com"
   # mTLS：true=只接受带客户端证书的连接（false 仅限本地调试）
   AGENT_TLS_ENABLED: "true"
