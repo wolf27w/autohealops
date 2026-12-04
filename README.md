@@ -158,6 +158,7 @@ make crypto-test
 - [docs/NAMING.md](docs/NAMING.md) — 服务命名规范（Client/Agent/Executor/Specialist 分离）
 - [docs/AGENT-AUTH-LIFECYCLE.md](docs/AGENT-AUTH-LIFECYCLE.md) — Agent Token/证书生命周期与自动续期口径
 - [docs/PKI-DESIGN.md](docs/PKI-DESIGN.md) — 平台证书体系设计（Edge HTTPS / Agent mTLS / 内部 mTLS）
+- [docs/SECURITY-HARDENING.md](docs/SECURITY-HARDENING.md) — K8s/应用安全加固与“规则展示”口径
 - [docs/API.md](docs/API.md) — API 列表
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — 部署与备份恢复
 - [docs/ENCRYPTION.md](docs/ENCRYPTION.md) — 跨语言加密格式约定
