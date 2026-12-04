@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"net"
 	"os"
@@ -33,11 +34,22 @@ import (
 )
 
 func main() {
+	// 0. 命令行角色（本地开发便于同二进制起两个单端口实例；K8s 仍用 EXECUTOR_ROLE）
+	roleFlag := flag.String("role", "", "实例角色 all/grpc/logstream（覆盖 EXECUTOR_ROLE）")
+	flag.Parse()
+
 	// 1. 配置
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "加载配置失败: %v\n", err)
 		os.Exit(1)
+	}
+	if *roleFlag != "" {
+		if *roleFlag != "all" && *roleFlag != "grpc" && *roleFlag != "logstream" {
+			fmt.Fprintf(os.Stderr, "-role 非法: %q（可选 all/grpc/logstream）\n", *roleFlag)
+			os.Exit(1)
+		}
+		cfg.Role = *roleFlag
 	}
 
 	// 2. zap logger（JSON 结构化）
