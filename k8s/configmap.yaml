@@ -112,6 +112,9 @@ data:
   # 实时日志跟随 HTTP 端口（logstream 角色使用）
   LOGSTREAM_ADDR: ":9099"
   LOG_LEVEL: "INFO"
+  # 本集群自动接入（in-cluster）时的环境标签：qa/uat/release/prod
+  # 当前部署是 UAT；生产部署改成 prod
+  CLUSTER_ENV_TAG: "uat"
   # 写入告警后回调平台立即处理（X-Internal-Token 复用 JWT_SECRET_KEY）
   API_SERVER_URL: "http://api-server:8080"
   COMMAND_WHITELIST: "get,list,describe,logs,top,explain,rollout,scale,set,apply,patch,delete,exec,create,edit,cordon,uncordon,drain,label,taint"
