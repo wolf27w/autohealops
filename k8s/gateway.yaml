@@ -1,4 +1,4 @@
-# 统一 API 网关 Deployment（平台唯一对外 HTTP 入口）
+# 统一入口网关 Deployment（Go 实现：HTTP 8000 + agent TCP 9095）
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -25,23 +25,39 @@ spec:
         - name: gateway
           image: autohealops/gateway:latest
           ports:
-            # 容器内 nginx 监听 80；对外的 Service 端口是 8000（targetPort 80）
-            - containerPort: 80
+            - containerPort: 8000
               name: http
-            # agent 隧道 L4 入口（nginx stream 转发到 agent-tunnel:9095）
+            # agent 隧道 L4 入口（TCP 透传到 agent-tunnel:9095）
             - containerPort: 9095
               name: agent-tunnel
+          env:
+            - name: GATEWAY_HTTP_ADDR
+              value: ":8000"
+            - name: GATEWAY_AGENT_ADDR
+              value: ":9095"
+            - name: API_SERVER_URL
+              value: "http://api-server:8080"
+            - name: FRONTEND_URL
+              value: "http://frontend:80"
+            - name: AGENT_TUNNEL_ADDR
+              value: "agent-tunnel:9095"
+            - name: GATEWAY_AUTH_ENABLED
+              value: "true"
+          envFrom:
+            # JWT_SECRET_KEY（边缘校验用，与 api-server 一致）
+            - secretRef:
+                name: autohealops-secrets
           livenessProbe:
             httpGet:
               path: /__gateway_health
-              port: 80
+              port: 8000
             initialDelaySeconds: 5
             periodSeconds: 10
             failureThreshold: 3
           readinessProbe:
             httpGet:
               path: /__gateway_health
-              port: 80
+              port: 8000
             initialDelaySeconds: 3
             periodSeconds: 10
           resources:
@@ -53,5 +69,6 @@ spec:
               memory: 256Mi
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false
-            runAsNonRoot: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532

@@ -1,16 +1,19 @@
-# AutoHealOps 统一 API 网关（nginx）
-# 说明：只做反向代理 + 安全策略，不含业务代码；无新依赖，复用 nginx:alpine。
-FROM nginx:alpine
+# AutoHealOps 统一入口网关（Go）
+# 只用标准库：HTTP/WebSocket 反向代理 + JWT 校验 + 限流 + agent TCP 四层透传
+FROM golang:1.22-alpine AS builder
 
-# 用自定义全量配置覆盖默认配置（确保 http{} 里的限流/upstream 生效）
-RUN rm -f /etc/nginx/conf.d/default.conf
-COPY nginx.conf /etc/nginx/nginx.conf
+WORKDIR /build
+COPY go.mod ./
+COPY *.go ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /gateway .
 
-EXPOSE 80
+FROM alpine:latest
+RUN apk add --no-cache ca-certificates
+COPY --from=builder /gateway /gateway
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD wget -qO- http://127.0.0.1/__gateway_health >/dev/null 2>&1 || exit 1
+EXPOSE 8000 9095
 
-EXPOSE 80 9095
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8000/__gateway_health >/dev/null 2>&1 || exit 1
 
-CMD ["nginx", "-g", "daemon off;"]
+ENTRYPOINT ["/gateway"]

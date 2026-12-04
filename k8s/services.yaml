@@ -22,7 +22,7 @@ spec:
   ports:
     - name: http
       port: 8000
-      targetPort: 80
+      targetPort: 8000
     - name: agent-tunnel
       port: 9095
       targetPort: 9095
