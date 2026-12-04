@@ -12,7 +12,7 @@
 
 | 编号 | 需求 | 代码现状（证据 文件:行） | 缺口 | 预估工时 | 主要落点文件 |
 |---|---|---|---|---|---|
-| **R59** | Agent 版本管理与升级通道（R55/R57 同类问题的结构性解法） | 全库 0 命中：平台无「agent 版本」概念、无能力协商、无升级通道；仅 docs 登记（commit `84e8175`）。现状反面证据：agent 集群调 `ListHPA` 报 `unknown method`（R57 联调） | ① 版本上报+能力协商 ② 集群列表版本列+「需升级」标 ③ 一键生成升级 YAML/触发滚动升级 ④ proto 向后兼容+Unimplemented 友好提示 | ~2.5d | `api/agent_gateway.py`、`api/clusters.py`（`agent_version` 上报已有点）、`services/*`、`frontend ClusterList/ClusterDetail`、agent 侧 `cmd/agent` |
+| **R59** | Agent 版本管理与升级通道（R55/R57 同类问题的结构性解法） | 全库 0 命中：平台无「agent 版本」概念、无能力协商、无升级通道；仅 docs 登记（commit `84e8175`）。现状反面证据：agent 集群调 `ListHPA` 报 `unknown method`（R57 联调） | ① 版本上报+能力协商 ② 集群列表版本列+「需升级」标 ③ 一键生成升级 YAML/触发滚动升级 ④ proto 向后兼容+Unimplemented 友好提示 | ~2.5d | `api/hub.py`、`api/clusters.py`（`agent_version` 上报已有点）、`services/*`、`frontend ClusterList/ClusterDetail`、agent 侧 `cmd/agent` |
 | **R44-P2~P4** | 故障分类收敛剩余：Agent 输出三字段契约 + 低置信度转人工 + self_heal_rules 按 L2 + 提示词收敛 + 下线硬路由 | P1 已实现：`app/core/fault_taxonomy.py:29-42`（11 类 L2）、`:49-118`（旧 fault_type→L2 映射 + resource_type 兜底）、`models/alert.py:57`（fault_family/fault_domain 读时派生）、`api/alerts.py`（fault_family 筛选）。P2~P4 全库 0 命中：无 `category/confidence/evidence_refs` 输出解析、无 `confidence<阈值→转人工`、无 `self_heal_rules.fault_family_match`、无「未分类兜底移除」 | ① Agent 输出固定三字段 + 解析 ② confidence 阈值（默认 0.6）+ 低置信度转人工工单（带 evidence_refs）③ self_heal_rules 改按 L2 配动作集 ④ 诊断类提示词收敛为 diagnosis_app/db/node 三条 ⑤ 下线 fault_type 硬路由与「未分类→人工」兜底 | ~4-5d | `ai-service diagnosis_service/prompt_engine`、`api-server alert_auto_service`、`self_heal_rules` 相关、`fault_taxonomy.py` 扩展 |
 | **R42-二期** | Agent trace → eval 评估数据集 + 批量回归 + 诊断准确率/平均步数/工具命中率 | 一期已实现：`services/trace_service.py`(834 行) + `pages/AgentTrace.tsx` + `api/trace.py`（commit `4620584`）。二期 0 命中：全库无 `eval/回归集/标注/诊断准确率` 相关实现 | 标注正确答案→批量回归→算准确率/步数/工具命中率→支撑 prompt 迭代；`confidence` 落库依赖 R44-P2 | ~2-3d | `trace_service.py` 扩展 + 新 eval 服务 + 统计视图 |
 | **R51-尾巴** | PG 表结构对比的已知限制收尾 | PG 主体已实现（commit `5f75ebf`）：`dialects/pg.py:282` table_schema、`:467` build_table_alter、`:460` DROP DEFAULT 已补。剩余：PG **索引列序未连真实 PG 验证**（BACKLOG 已知限制原话） | 连真实 PG 验证索引列序（`pg_index`/`pg_attribute` 排序）生成与回读一致 | ~0.5d | `dialects/pg.py` + 单测 |
@@ -37,7 +37,7 @@
 | **R49** | R2 多副本实际部署验证 | 代码已就绪：`k8s/deployments.yaml:17/72/133/185/239` = api-server 2 / agent-gateway 1 / k8s-executor 1 / ai-service 2 / frontend 2；`k8s/hpa.yaml`（api-server 2-5、ai-service 2-4）。⚠️ 与 TOOLS.md「api-server 须单副本（agent 网关连接表进程内）」的旧结论冲突，需先核实网关是否已拆独立 Deployment（deployments.yaml 显示 agent-gateway 已是独立 Deployment） | 部署窗口 + 冒烟验证多副本下 agent 隧道/告警处理不串 |
 | **R55-生效** | agent 升级让日志下载/时间段过滤真正生效 | 代码已修（commit `77ce753`/`a32914a`）：api-server 按 `clusters.source` 分流，agent 走 gRPC 带时间戳。但集群内 agent 是旧二进制，不认新字段 → 仍 502/空文件 | 升级测试环境（999025）与各 agent 集群镜像；旧 agent 需返回明确「版本过低」提示 |
 | **M4/D2** | 存量表时间分区 DDL | `scripts/check_partitions.py`（只读核对）；ROADMAP 实测：`resource_snapshots` 已分区（12 个），**`pod_metrics`(261 万行)、`quota_snapshots`、`slow_sql_records` 仍未分区** | 运维窗口手动 `ALTER TABLE ... PARTITION BY RANGE`（勿自动跑） |
-| **P4** | 9095 agent 网关对外 | 代码就绪：`agent_gateway.py:333`（`AGENT_GATEWAY_PUBLIC_ADDR`）、`docs/DEPLOYMENT.md:123`（NodePort 30905 方案）；现状仅本机可达 | 按部署环境配 NodePort/LB 或 nginx/SamWaf 四层转发 + 填 `AGENT_GATEWAY_PUBLIC_ADDR`（改后重启 api-server 重签服务端证书） |
+| **P4** | 9095 agent 网关对外 | 代码就绪：`hub.py:333`（`AGENT_GATEWAY_PUBLIC_ADDR`）、`docs/DEPLOYMENT.md:123`（NodePort 30905 方案）；现状仅本机可达 | 按部署环境配 NodePort/LB 或 nginx/SamWaf 四层转发 + 填 `AGENT_GATEWAY_PUBLIC_ADDR`（改后重启 api-server 重签服务端证书） |
 | **A6** | 平台自身生产部署 | `docs/DEPLOYMENT.md` 材料齐（backup-cronjob、mTLS、证书备份脚本），未上生产 | 正式部署 + 备份/DR 演练 |
 
 ---
@@ -116,7 +116,7 @@
 | S1–S5 | ⏸ 暂缓 | VictoriaMetrics/ClickHouse 0 命中 |
 | M4/D2 | 🔧 运维 DDL | `check_partitions.py`；pod_metrics 未分区 |
 | M7 | ⏸ 暂缓 | 核实无 bug |
-| P4 | 🔧 部署 | `agent_gateway.py:333` 有、未对外 |
+| P4 | 🔧 部署 | `hub.py:333` 有、未对外 |
 | A2 | ✅ 已完成 | `clusters.py:556/568` agent/upgrade |
 | A4 | ✅ 已完成（并入 A1/P3） | agent-onboard + RBAC 下发 |
 | A6 | 🔧 部署 | DEPLOYMENT.md 齐、未上生产 |

@@ -84,10 +84,10 @@ stop_api_server() {
   fi
 }
 
-# agent-tunnel 停止：python -m app.agent_gateway_main，占 9095/9096
+# agent-tunnel 停止：python -m app.hub_main，占 9095/9096
 stop_agent_tunnel() {
   local label="agent-tunnel"
-  local pat="app.agent_gateway_main"
+  local pat="app.hub_main"
   local pids
   pids=$(pgrep -f "$pat" | tr '\n' ' ' | sed 's/ $//')
   if [ -n "$pids" ]; then
@@ -172,7 +172,7 @@ start_agent_tunnel() {
     echo "  [跳过] agent-tunnel 已在运行 (:9095)"
     return 0
   fi
-  nohup sh -c "cd '$ROOT/api' && exec ./.venv/bin/python -m app.agent_gateway_main" >> "$LOG_DIR/agent-tunnel.log" 2>&1 < /dev/null &
+  nohup sh -c "cd '$ROOT/api' && exec ./.venv/bin/python -m app.hub_main" >> "$LOG_DIR/agent-tunnel.log" 2>&1 < /dev/null &
   echo "  [启动] agent-tunnel -> :9095 (隧道) / :9096 (内部 gRPC)"
 
   local i=0

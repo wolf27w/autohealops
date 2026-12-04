@@ -73,7 +73,7 @@
 ### C-2 来源二：agent 隧道上报【事实】
 
 1. `G/internal/watcher/sink.go:378 tunnelSink.Report` → `:387 t.send("AlertEvent", payload)`
-2. → `A/agent_gateway.py:316`（`f.type == "event"`）→ `:243 _handle_event` → `:247 handle_event`
+2. → `A/hub.py:316`（`f.type == "event"`）→ `:243 _handle_event` → `:247 handle_event`
 3. → `A/services/agent_alert_service.py:239 handle_event`（`:249 method=="AlertEvent"`）→ `:173 handle_alert_event` → `:88 _merge_or_insert`
 
 ### C-3 聚合与自动处理【事实】
@@ -155,21 +155,21 @@
 5. `main.go:222 grpc.NewClient(*platform)` 主动外连 9095；`:231` 进入 3s 重连循环
 6. `main.go:246-247 runTunnel` 建双向流（`G/proto/agent/agent.proto:12 Tunnel`）
 7. `main.go:261` 发送 `AgentFrame{Type:"register", Token, Version, Capabilities}`（`:59 buildCapabilities`）
-8. `A/agent_gateway.py:253 _Servicer.Tunnel` → `:256 reader` → `:259 f.type=="register"` → `:263 _verify_and_mark`；mTLS 在握手层 `:396-399`（`require_client_auth=True`），证书由 `A/services/agent_pki.py:140 issue_client_cert` 签发
-9. `agent_gateway.py:32 _verify_and_mark`：`sha256(token) == c.agent_token_hash`(`:47-49`)；写 `agent_status/agent_last_seen_at/version/capabilities`(`:50-55`)
-10. `agent_gateway.py:274-284` 新建 `_AgentConn`、登记 `_agents[cluster_id]`(`:278-279`)、回 `register_ack`(`:280`)、`_push_config`(`:225-238`)；agent 侧 `main.go:350-351` 收 ack
-11. **心跳结论**：协议两端都有分支，但**无应用层心跳发起方** —— agent 仅 `case "ping" → pong`（`main.go:352-353`），平台仅 `elif f.type=="pong": pass`（`agent_gateway.py:318-319`），全仓无 `type="ping"` 构造点，`agent_last_seen_at` 只在注册 `:51` 写一次。真正保活是 gRPC/HTTP2 keepalive（`main.go:195-199`、`agent_gateway.py:361-369`）。【推断】ping/pong 为遗留死代码
-12. 任务下发：`A/clients/executor_client.py:581 execute_command` → `:466 _agent_call` → `:131 _gateway_call` → `agent_gateway.py:135 call`（通用路径 `:257 _TunnelAwareStub.__getattr__._call`）
-13. `agent_gateway.py:141-145 call`：`uuid4` 生成 `req_id`、`pending[req_id]=slot`、`a.out.put(type="request")`；`:331-337` 从队列 `yield` 下发
+8. `A/hub.py:253 _Servicer.Tunnel` → `:256 reader` → `:259 f.type=="register"` → `:263 _verify_and_mark`；mTLS 在握手层 `:396-399`（`require_client_auth=True`），证书由 `A/services/agent_pki.py:140 issue_client_cert` 签发
+9. `hub.py:32 _verify_and_mark`：`sha256(token) == c.agent_token_hash`(`:47-49`)；写 `agent_status/agent_last_seen_at/version/capabilities`(`:50-55`)
+10. `hub.py:274-284` 新建 `_AgentConn`、登记 `_agents[cluster_id]`(`:278-279`)、回 `register_ack`(`:280`)、`_push_config`(`:225-238`)；agent 侧 `main.go:350-351` 收 ack
+11. **心跳结论**：协议两端都有分支，但**无应用层心跳发起方** —— agent 仅 `case "ping" → pong`（`main.go:352-353`），平台仅 `elif f.type=="pong": pass`（`hub.py:318-319`），全仓无 `type="ping"` 构造点，`agent_last_seen_at` 只在注册 `:51` 写一次。真正保活是 gRPC/HTTP2 keepalive（`main.go:195-199`、`hub.py:361-369`）。【推断】ping/pong 为遗留死代码
+12. 任务下发：`A/clients/executor_client.py:581 execute_command` → `:466 _agent_call` → `:131 _gateway_call` → `hub.py:135 call`（通用路径 `:257 _TunnelAwareStub.__getattr__._call`）
+13. `hub.py:141-145 call`：`uuid4` 生成 `req_id`、`pending[req_id]=slot`、`a.out.put(type="request")`；`:331-337` 从队列 `yield` 下发
 14. `G/cmd/agent/main.go:362-366` → `:455 handleRequest`（DB 类方法例外直查 `:460-584`）→ `:585 bridge.Call`
 15. `G/internal/agentbridge/bridge.go:260 Call` → `:273 conn.Invoke` → 进程内 `G/internal/grpc/server.go:128 ExecuteCommand`（或对应 RPC）
-16. 回传：`main.go:457-591` 组 `response` 帧 → `:364 send` → `agent_gateway.py:303-310` 按 `req_id` 找 slot 并 `event.set()` → `:147-153` 返回 payload（`executor_client.py:471 resp_cls.FromString`）；流式对应 `agent_gateway.py:159 stream_call` / `main.go:367-428`
+16. 回传：`main.go:457-591` 组 `response` 帧 → `:364 send` → `hub.py:303-310` 按 `req_id` 找 slot 并 `event.set()` → `:147-153` 返回 payload（`executor_client.py:471 resp_cls.FromString`）；流式对应 `hub.py:159 stream_call` / `main.go:367-428`
 
 【事实】push / pull：agent 侧开关 `main.go:101 -mode`（默认 push），pull 分支 `:212-219` → `bridge.go:164 ServePull`（:9100）；平台侧 `A/api/clusters.py:223-225 agent_mode`、`A/main.py:234-271 _pull_clusters_refresh_loop`（30s 刷新）→ `executor_client.py:382 set_pull_target` / `:413 _pull_call`；路由优先级 `executor_client.py:266-281`（隧道 → pull → 直连）。**pull 下不可用**：`main.go:210-211`、`bridge.go:152-163` 明确 watcher 告警上报、PodMetrics / DB 指标、Events、配额快照、主机代采均依赖隧道（`start*Push` 只在 push 分支 `:267-284` 启动）；但 `bridge.go:170` 仍注册完整 `ExecutorService`，33 个 unary + 3 个流式可用。
 
-【事实】inproc / remote：`A/core/config.py:100` 开关（`:97-99` 记录 pydantic `extra="ignore"` 曾吞掉环境变量）；`A/main.py:551-558` inproc 起 9095，`A/agent_gateway_main.py:22-27` remote 独立进程起 9095+9096；remote 契约 `A/proto/agent_gateway_internal.proto:9-17`。**已知缺口**：bidi 不支持（`executor_client.py:146-150`）、能力/版本查询返回 `None/""`（`:182-194`）、`_agents` 仍是进程内全局、网关读线程仍直接写平台库（`agent_gateway.py:32,75,243`）。
+【事实】inproc / remote：`A/core/config.py:100` 开关（`:97-99` 记录 pydantic `extra="ignore"` 曾吞掉环境变量）；`A/main.py:551-558` inproc 起 9095，`A/hub_main.py:22-27` remote 独立进程起 9095+9096；remote 契约 `A/proto/hub_internal.proto:9-17`。**已知缺口**：bidi 不支持（`executor_client.py:146-150`）、能力/版本查询返回 `None/""`（`:182-194`）、`_agents` 仍是进程内全局、网关读线程仍直接写平台库（`hub.py:32,75,243`）。
 
-【事实·全局状态】`agent_gateway.py:26-29 _agents/_agents_lock/_server/_loop`；`_AgentConn.out=queue.Queue()`(`:92`)、`pending`(`:93`)、`streams`(`:95`) 均**无界**，`:145/:169/:196/:202/:237` 的 `put` 永不阻塞；agent 侧 `streams` + `sendMu` 全局串行（`main.go:326-337,253-258`），`case "request"` 同步处理（`:363`），`bridge.Call` 最长 60s。【推断】存在队头阻塞与无背压风险。
+【事实·全局状态】`hub.py:26-29 _agents/_agents_lock/_server/_loop`；`_AgentConn.out=queue.Queue()`(`:92`)、`pending`(`:93`)、`streams`(`:95`) 均**无界**，`:145/:169/:196/:202/:237` 的 `put` 永不阻塞；agent 侧 `streams` + `sendMu` 全局串行（`main.go:326-337,253-258`），`case "request"` 同步处理（`:363`），`bridge.Call` 最长 60s。【推断】存在队头阻塞与无背压风险。
 
 ---
 
@@ -181,7 +181,7 @@
 2. 查询与只读判定：`db_connections.py:343 query_connection` → `:352 head = sql.split()[0].lower()` → `:353` 白名单 `select/show/describe/desc/explain` → `:360 check_db_permission`（`user_permission_service.py:91`）
 3. 428 审核信封：`db_connections.py:365 _check_approval` → `:420` → `A/services/db_approval_service.py:58 needs_approval` → `:425 {"code":428, ...}`；前端解包 `F/services/api.ts:47`
 4. 分派执行：`db_connections.py:430 _run_sql` → `:441` `A/services/db_direct_service.py:20 query / :24 exec_sql` → `A/services/dialects/__init__.py:20 get_dialect`（`_REGISTRY:12`）→ `dialects/base.py:65 Dialect` → `mysql.py:374 connect(readonly=True)`（`:38 _info` 优先只读账号）
-5. agent 库旁路：`db_connections.py:433` → `:436 agent_gateway.call(..., "QueryDatabaseByKey")`
+5. agent 库旁路：`db_connections.py:433` → `:436 hub.call(..., "QueryDatabaseByKey")`
 6. 慢 SQL 采集：`A/services/db_collector.py:197 collect_connection_slow_sql` / `:303 scan_all_connections`；`db_slow_event_service.py:366 collect_connection_slow_events` → `:342 _insert_events` → `:505 collect_all_slow_events`（注册 `main.py:378`）
 7. 诊断/优化：`A/api/db_diagnosis.py:48 run_diagnosis` → `A/services/db_diagnosis_service.py:83 diagnose_db`（`:66 _format_slow_sql`）→ `sql_optimize_service.py:749 optimize` / `:908 inspect`
 8. 审核单/定时执行：`A/api/db_approvals.py:113 create_db_approval` → `:271 approve_db_approval` → `db_approval_service.py:130 execute_request` → `:259 run_due_scheduled`（`main.py:74 _run_due_db_approvals`，注册 `:365`）；SQL 定时任务 `main.py:319-322 sql_task_service.load_all()` → `sql_task_service.py:219`

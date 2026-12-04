@@ -261,8 +261,8 @@ async def scan_db_connections() -> int:
             try:
                 # agent 库：agent 不在线 ≠ 数据库故障（重启窗口/隧道抖动时不告警）
                 if (getattr(c, "source", "direct") or "direct") == "agent":
-                    from app import agent_gateway
-                    if not (c.cluster_id and agent_gateway.is_connected(int(c.cluster_id))):
+                    from app import hub
+                    if not (c.cluster_id and hub.is_connected(int(c.cluster_id))):
                         continue
 
                 ok, err = await _probe_connection(c)

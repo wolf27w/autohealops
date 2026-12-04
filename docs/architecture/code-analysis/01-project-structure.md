@@ -69,7 +69,7 @@
 | `core/` | config / database / redis_client / security / http_client / orm_hooks / fault_taxonomy | `core/database.py:20-30` 异步连接池 |
 | `middleware/` | JWT 解析与角色依赖 | `auth.py:19`、`permission.py:9,23-25` |
 | `proto/` | **手写 .proto 与生成的 _pb2.py 混放** | `executor.proto`、`executor_pb2.py`、`executor_pb2_grpc.py` 同目录 |
-| 顶层 | `main.py`、`agent_gateway.py`、`agent_gateway_main.py`、`agent_gateway_service.py` | `main.py:551-558` inproc/remote 二选一 |
+| 顶层 | `main.py`、`hub.py`、`hub_main.py`、`hub_service.py` | `main.py:551-558` inproc/remote 二选一 |
 
 ### 3.2 `ai/app/`
 
@@ -100,7 +100,7 @@
 | 服务 | 入口 | 核心模块 | 核心业务对象 | 对外接口 | 依赖 | 职责越界实例 |
 |---|---|---|---|---|---|---|
 | frontend | `main.tsx:34` / `App.tsx:127` | 53 pages / 62 components / `services/api.ts` | 集群、告警、诊断、审批、执行、报表 | nginx :80 → `/api/v1` | 仅 api-server | `services/api.ts` 一个文件集中全部领域 API；`components/{eval,trace}/api.ts` 又另起 157/105 行【推断】 |
-| api-server | `main.py:573`；lifespan `:544` | `api/`、`services/`、`models/`、`clients/` | Alert / RepairPlan / Approval / Cluster / Ticket / KnowledgeEntry | :8080 HTTP；:9095 agent 网关（inproc） | MySQL、Redis、ai-service、k8s-executor、ES、Prometheus | 内嵌 gRPC 网关 `agent_gateway.py` 440 行；api 层直接写 SQL（`resources.py:491`）【事实】 |
+| api-server | `main.py:573`；lifespan `:544` | `api/`、`services/`、`models/`、`clients/` | Alert / RepairPlan / Approval / Cluster / Ticket / KnowledgeEntry | :8080 HTTP；:9095 agent 网关（inproc） | MySQL、Redis、ai-service、k8s-executor、ES、Prometheus | 内嵌 gRPC 网关 `hub.py` 440 行；api 层直接写 SQL（`resources.py:491`）【事实】 |
 | ai-service | `main.py:34` | model_adapter / diagnosis_service / prompt_engine / rag_service | AIModelConfig / PromptTemplate / KnowledgeEntry / AIDiagnosisResult | :9000 HTTP（内部令牌） | 同一 MySQL、LLM API、ES | `models/__init__.py` 直连平台库并维护自有 ORM【事实】 |
 | k8s-executor | `cmd/executor/main.go:33` | `internal/executor`、`watcher`、`k8sclient`、`grpc` | Cluster kubeconfig / Pod / Watcher 事件 | gRPC :9090、日志流 :9099 | MySQL（**直写 alerts**）、K8s API、Prometheus | watcher 直接 GORM 写平台中心库（`internal/watcher/sink.go:137-144`）【事实】 |
 | agent | `executor/cmd/agent/main.go:84` | `agentbridge`、`watcher`、`agentdb`、`eventstore` | 隧道帧、集群内采集数据 | 主动外连 :9095（mTLS）；pull 模式 :9100 | 平台网关、被管集群 K8s API | 二进制内嵌完整 `ExecutorService`（`main.go:142-143`、`bridge.go:116-127`），既是客户端又是服务端【事实】 |
@@ -156,7 +156,7 @@
 
 ### 6.7 网关三文件为双模式残留【推断】
 
-`agent_gateway.py`(440 行)、`agent_gateway_main.py`(43)、`agent_gateway_service.py`(87)：仅 `agent_gateway_main.py:12` 引用另两者，`main.py:551-558` 依据 `AGENT_GATEWAY_MODE` 二选一。三份文件共同描述一个组件，缺少单一入口。
+`hub.py`(440 行)、`hub_main.py`(43)、`hub_service.py`(87)：仅 `hub_main.py:12` 引用另两者，`main.py:551-558` 依据 `AGENT_GATEWAY_MODE` 二选一。三份文件共同描述一个组件，缺少单一入口。
 
 ### 6.8 文档多套口径【事实】
 
@@ -184,6 +184,6 @@
 ## 8. 待验证事项
 
 1. 两个前端孤儿页面是否为刻意保留的回迁候选（需产品确认）。
-2. `agent_gateway_main.py` 的 remote 模式在生产是否实际启用（当前默认 inproc，`main.py:551`）。
+2. `hub_main.py` 的 remote 模式在生产是否实际启用（当前默认 inproc，`main.py:551`）。
 3. 5 对同名模块的行为差异是否已造成线上语义漂移（需逐函数比对，本次仅比对文件哈希）。
 4. `main.py` 26 个后台协程在多副本下的重复执行影响（审计已有结论，本次未做运行期验证）。

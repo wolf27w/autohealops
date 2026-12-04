@@ -168,13 +168,13 @@ bid = await batch_service.create_batch_operation(..., payload.get("cluster_ids",
 | 环节 | 证据 | 结论 |
 |---|---|---|
 | 平台→隧道 | `clients/executor_client.py` 各方法只传 `cluster_id` + 业务参数 + `trace_id`，**无 user_id / project_id** | 执行身份 = 平台自身（kubeconfig 或 agent 的 ClusterRole） |
-| 隧道→agent | `agent_gateway.call(cluster_id, method, payload)`（`agent_gateway.py:135-157`） | 只按 `cluster_id` 找连接 |
-| agent 注册 | `sha256(token) == cluster.agent_token_hash`（`agent_gateway.py:44-53`），通过即 `agent_status=connected` | **agent 只按 token 认集群**，不认人；一个 token 一旦泄露=该集群全部 RPC |
+| 隧道→agent | `hub.call(cluster_id, method, payload)`（`hub.py:135-157`） | 只按 `cluster_id` 找连接 |
+| agent 注册 | `sha256(token) == cluster.agent_token_hash`（`hub.py:44-53`），通过即 `agent_status=connected` | **agent 只按 token 认集群**，不认人；一个 token 一旦泄露=该集群全部 RPC |
 | agent 执行 | `internal/agentbridge/bridge.go` 在进程内起真实 `ExecutorService`（loopback + raw codec），30+ RPC 全开 | agent 侧无二次鉴权 |
 
 → 所以「能否执行未授权项目的任务」**完全取决于 api-server 侧的 L3 校验**。而 L3 在 MCP / custom-tasks / batch 三条路径上缺失（第 4 节 A/B/C），因此答案是：**能**。
 
-补充：`agent_last_seen_at` 只在注册时写一次（`agent_gateway.py:51`），不能作为心跳；在线判定靠 `_agents` 内存表（`agent_gateway.py:106-110`），多副本时非本副本的集群一律判「不在线」。
+补充：`agent_last_seen_at` 只在注册时写一次（`hub.py:51`），不能作为心跳；在线判定靠 `_agents` 内存表（`hub.py:106-110`），多副本时非本副本的集群一律判「不在线」。
 
 ### 5.2 AI 工具调用是否经过权限校验？用的谁的身份？
 
@@ -199,7 +199,7 @@ bid = await batch_service.create_batch_operation(..., payload.get("cluster_ids",
 | `POST /db-approvals/{id}/approve` | ✅ 但**可自批**（见下） | `db_approvals.py:270-296` |
 | 定时执行 `run_due_scheduled` | ✅ 只执行 `status=approved` | `db_approval_service.py:259-281`（`main.py` 每 30s） |
 | 批量诊断 `db_diagnose_batch` | ✅ 走 `check_db_permission` | `services/db_diagnose_batch_service.py:65` |
-| agent RPC `QueryDatabaseByKey` / `ImportSqlRaw` / `DropDatabase` | ❌ **无审核**：`_run_sql` 的 agent 分支直接透传（`db_connections.py:430-446`） | 谁来调就是谁的责任；`agent_gateway`/9096 无鉴权 → 见 SEC-02 |
+| agent RPC `QueryDatabaseByKey` / `ImportSqlRaw` / `DropDatabase` | ❌ **无审核**：`_run_sql` 的 agent 分支直接透传（`db_connections.py:430-446`） | 谁来调就是谁的责任；`hub`/9096 无鉴权 → 见 SEC-02 |
 
 **自批路径（P1）**：
 ```python

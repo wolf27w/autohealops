@@ -279,7 +279,7 @@
 
 ### P0-A　9096 agent-gateway 无鉴权（K8S-04 / AGT-01 / SEC-03）
 - **前置条件**：攻击者能访问 agent-gateway 的 9096 端口（ClusterIP，平台集群内任意 Pod 可达；`k8s/networkpolicy.yaml` 未覆盖 agent-gateway）。
-- **利用链**：集群内任意 Pod → `grpc.insecure_channel("agent-gateway:9096")` → `TunnelCall(cluster_id, "DeleteResource", payload)` → `agent_gateway.call` → 在线 agent 的 ExecutorService → 以 `*/*`+impersonate SA 执行；或 `IssueClientCert(cluster_id)` 现场签出合法客户端证书。
+- **利用链**：集群内任意 Pod → `grpc.insecure_channel("agent-gateway:9096")` → `TunnelCall(cluster_id, "DeleteResource", payload)` → `hub.call` → 在线 agent 的 ExecutorService → 以 `*/*`+impersonate SA 执行；或 `IssueClientCert(cluster_id)` 现场签出合法客户端证书。
 - **影响面**：对所有被管集群的完整控制（删资源、exec 任意 Pod、改工作负载）；mTLS 信任模型失效；全程无 api-server 审计。
 - **修复优先级：24h**。9096 全方法加独立 `X-Internal-Token`/mTLS；`IssueClientCert` 拆独立 admin-only 通道；补 NetworkPolicy。
 

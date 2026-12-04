@@ -11,7 +11,7 @@
 | 前端 SPA | **有** | `console/package.json:11-30` |
 | 后端 HTTP API | **有** | `api/requirements.txt:2-3`、`api/app/main.py:573` |
 | 内部 gRPC | **有** | `api/requirements.txt:16`、`executor/proto/executor.proto:9` |
-| 反向隧道网关（mTLS） | **有** | `api/app/agent_gateway.py`、`.env.example:76` |
+| 反向隧道网关（mTLS） | **有** | `api/app/hub.py`、`.env.example:76` |
 | 关系库（平台） | **有（MySQL，硬耦合）** | `.env.example:7`、`api/app/services/metrics_rollup.py:137,201` |
 | 缓存 / 分布式锁 | **有（Redis）** | `api/app/core/redis_client.py:11,42-67` |
 | 消息队列（Kafka/RMQ/MQ） | **无** | 全仓无客户端依赖；仅监控指标名 `resource_alert_service.py:75-79` |

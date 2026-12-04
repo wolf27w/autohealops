@@ -38,14 +38,14 @@
 | S1-7 | **K8s 操作审批全覆盖** | 审批只覆盖"AI 生成修复计划"一条链路；资源变更 API / batch / alert-actions / MCP / custom-tasks / 回滚 / gRPC / agent pull **8 条平行入口**不审批，其中 5 条 P0（10 §1.1）；K8s 侧 `delete/scale/exec/改镜像/apply` 全无 428 拦截（对比 DB 侧 `db_connections.py:421-425`） | 审批不是闸门，是可选装饰；任何 operator 可绕开 | **统一执行入口**（所有写操作收敛到 action_registry + autonomy_gate）+ S1-8 | 一（P0） |
 | S1-8 | **AI 工具权限（统一闸门）** | `allow_operate` 只在 `execute_tool()` 生效（`tool_registry.py:1817-1825`）；MCP `tools/call` 直调 handler 绕过（`api/mcp.py:78-108`）；会话深诊可白名单放行 `exec_in_pod`（09 §1.6） | viewer 可执行 operate 工具；AI 可绕过审批改容器 | 统一工具调用入口（MCP / ReAct / 会话深诊 / API 全走同一 gate） | 一（P0，工作量小、收益最大） |
 | S1-9 | **审计完整性（字段 / 覆盖 / 不断链）** | `create_audit_record` 25 处 vs 285 个写路由；`audit_records` 只有 `trace_id` + 5 段文本，无 operator/action/target/result 结构化字段（`models/audit.py:11-26`）；`update_audit_record` 只重算本行 hash → **一次更新后 verify-chain 必失败**（`audit_service.py:76-138`） | 合规审计过不了；事故无法追责；"防篡改"反向失效 | 统一审计装饰器 + 表结构迁移（可与 S1-3 合并做一次） | 一（P1） |
-| S1-10 | **Agent 幂等 / 取消 / 并发** | 无 cancel 帧（超时只 `pending.pop()`，`agent_gateway.py:147-150`）；无幂等键；单连接同步执行（`main.go:362-365`）；无界队列（`agent_gateway.py:92`）（06 §1.5-1.6） | 超时重试 = 二次执行（Delete/Scale 会重复生效）；一个慢调用阻塞整集群 | 协议扩展（`idempotency_key` / `deadline` / `cancel` 帧）+ agent 侧 worker 池 | 一（P1） |
-| S1-11 | **HA / leader 选举** | 全仓无 election 代码；`k8s-executor` Recreate 单副本（`deployments.yaml:147-152`）；`agent-gateway` 单副本 + RWO CA PVC；inproc 模式 `_agents` 是进程内全局字典（`agent_gateway.py:26`）（04 §1.8） | 任一组件重启 = 平台能力中断；api-server 无法真多副本 | 隧道表外置（Redis/DB）+ 后台 ~26 个协程加分布式锁（Redis 锁已有基础） | 一/二（P1） |
+| S1-10 | **Agent 幂等 / 取消 / 并发** | 无 cancel 帧（超时只 `pending.pop()`，`hub.py:147-150`）；无幂等键；单连接同步执行（`main.go:362-365`）；无界队列（`hub.py:92`）（06 §1.5-1.6） | 超时重试 = 二次执行（Delete/Scale 会重复生效）；一个慢调用阻塞整集群 | 协议扩展（`idempotency_key` / `deadline` / `cancel` 帧）+ agent 侧 worker 池 | 一（P1） |
+| S1-11 | **HA / leader 选举** | 全仓无 election 代码；`k8s-executor` Recreate 单副本（`deployments.yaml:147-152`）；`agent-gateway` 单副本 + RWO CA PVC；inproc 模式 `_agents` 是进程内全局字典（`hub.py:26`）（04 §1.8） | 任一组件重启 = 平台能力中断；api-server 无法真多副本 | 隧道表外置（Redis/DB）+ 后台 ~26 个协程加分布式锁（Redis 锁已有基础） | 一/二（P1） |
 
 ### 1.2 审计补充项（不在原清单，但会卡住第一阶段验收）
 
 | # | 缺口 | 现状证据 | 影响 | 依赖 | 建议阶段 |
 |---|---|---|---|---|---|
-| S1-12 | **内部端口鉴权**（9090 / 9096 / 9099 / 9100） | 9090 裸 `grpc.NewServer()` + reflection（`cmd/executor/main.go:95-109`）；9096 明文无鉴权且提供 `IssueClientCert`（`agent_gateway_service.py:68-83`）；9099 日志流/`/files` 无鉴权可下 heapdump（05 §1.8）；compose 把 9090/9000 发布到所有网卡（`docker-compose.yml:20-23`） | 集群内任意 Pod = cluster-admin；平台所有上游鉴权被短路 | 内部 mTLS 或共享密钥 + NetworkPolicy 补全 | 一（P0，与 S1-7 同批） |
+| S1-12 | **内部端口鉴权**（9090 / 9096 / 9099 / 9100） | 9090 裸 `grpc.NewServer()` + reflection（`cmd/executor/main.go:95-109`）；9096 明文无鉴权且提供 `IssueClientCert`（`hub_service.py:68-83`）；9099 日志流/`/files` 无鉴权可下 heapdump（05 §1.8）；compose 把 9090/9000 发布到所有网卡（`docker-compose.yml:20-23`） | 集群内任意 Pod = cluster-admin；平台所有上游鉴权被短路 | 内部 mTLS 或共享密钥 + NetworkPolicy 补全 | 一（P0，与 S1-7 同批） |
 | S1-13 | **密钥治理** | `X-Internal-Token` = `JWT_SECRET_KEY`（`api/alerts.py:539-540`、`config.go:66`）；一把 `ENCRYPTION_KEY` 同时保护 kubeconfig/DB 密码/主机私钥/AI Key；无 KMS/无轮换；`.env.example` 是 `change-me` 且无启动校验（11 AUTH-01/02） | 任一处泄露 = 全平台失守 | 密钥分层（签名/加密/内部令牌三把）+ 启动期强度校验 + 轮换方案 | 一（P0，工作量小） |
 | S1-14 | **告警值班 / 升级链** | 全仓无 oncall/shift/值班表；只有"指派给某人"；只有审批超时升级，无告警升级 | 夜间告警无人认领；SLA 无法承诺 | 通知通道已有（三通道），只缺排班模型与升级计时器 | 一（P2） |
 | S1-15 | **令牌传递方式** | 4 条 WS + 3 条 SSE 把 JWT 放 `?token=`（`terminal.py:44`、`watch.py:47`、`logs.py:153`、`screens.py:27`、`stats.py:1440`）；uvicorn 未关 access log → 令牌明文落盘（11 §1.8） | 日志/反代/浏览器历史泄露长期令牌 | 改为短时 ticket（一次性、30s）或 `Sec-WebSocket-Protocol` | 一（P1，工作量小） |
@@ -101,7 +101,7 @@
 | P-10 | **Agent 高可用 / 独立网关** | 有独立 `agent-gateway` 服务与 9095/9096 | remote 模式双向流未实现（`executor_client.py:146-150` 直接抛错）；网关本身单副本 + RWO PVC | ★★★☆☆ |
 | P-11 | **容器内"只读"执行** | 注释写"只读白名单" | 实际任意二进制，`sed/apt` 可改容器（`exec_in_pod.go:22-60`） | ★★☆☆☆ |
 | P-12 | **角色/权限点管理** | `roles` 表、迁移文件 | 全仓 0 查询、无管理 API，角色是 4 个字符串常量（`models/user.py:34-42`） | ★★☆☆☆ |
-| P-13 | **Agent 心跳与在线时长** | 协议有 ping/pong 帧、列表有"最后在线" | ping/pong 死代码；`last_seen` 只在注册时写一次（`agent_gateway.py:51`） | ★★☆☆☆ |
+| P-13 | **Agent 心跳与在线时长** | 协议有 ping/pong 帧、列表有"最后在线" | ping/pong 死代码；`last_seen` 只在注册时写一次（`hub.py:51`） | ★★☆☆☆ |
 | P-14 | **审批超时自动升级** | escalation 字段 + 定时任务 | 只推进提醒，无终态（永不自动拒绝/关闭）（`approval_service.py:726-849`） | ★★☆☆☆ |
 | P-15 | **in-cluster 一键接入** | 可登记、显示 healthy | `k8s/` 无平台自身 ClusterRole，后续操作 forbidden（`incluster.go:33-106`） | ★★☆☆☆ |
 

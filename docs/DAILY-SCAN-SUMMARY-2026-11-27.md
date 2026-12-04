@@ -47,7 +47,7 @@
 
 | 类别 | 代表问题 | 证据 |
 |---|---|---|
-| 执行面裸奔 | `:9090` gRPC 无认证 + reflection 且 compose 发布宿主机；`:9096` 明文网关可 `IssueClientCert` 签发任意集群证书；pull 模式 `:9100` 令牌可空 | `cmd/executor/main.go:95-109`、`docker-compose.yml:22-23`、`agent_gateway.py:361-406` |
+| 执行面裸奔 | `:9090` gRPC 无认证 + reflection 且 compose 发布宿主机；`:9096` 明文网关可 `IssueClientCert` 签发任意集群证书；pull 模式 `:9100` 令牌可空 | `cmd/executor/main.go:95-109`、`docker-compose.yml:22-23`、`hub.py:361-406` |
 | 越权与隔离 | YAML `metadata.namespace` 覆盖鉴权 namespace；namespace 留空退化为集群级读；Secret 被解码为明文 `stringData`；8 个业务域无 project 过滤 | `pod_list_events.go:461-472`、`user_permission_service.py:56-58` |
 | 审批可绕过 | `/batch` 任意 operator 对任意集群执行任意计划；加签/转办不校验操作人；DB 审核 `kind` 自填 + 无四眼 | `api/batch.py:14-31`、`api/approvals.py:132-154`、`db_approval_service.py:155-179` |
 | 凭据与密钥 | `X-Internal-Token` 复用 `JWT_SECRET_KEY`（泄露即可伪造 admin JWT）；默认 `change-me` 无启动校验；agent 令牌明文写入 Deployment args | `ai_client.py:28`、`ai_proxy.py:23`、`.env.example:13` |

@@ -1,15 +1,15 @@
 // Agent 网关内部 gRPC 契约（R2 拆网关阶段 1）
 // api-server 多副本后，agent 隧道连接表 _agents 迁到独立 agent-tunnel 服务；
-// api-server 通过本服务远程下发隧道调用，不再进程内直调 agent_gateway 模块。
+// api-server 通过本服务远程下发隧道调用，不再进程内直调 hub 模块。
 syntax = "proto3";
 
 package agent_gateway_internal;
 
 // 内部网关服务：api-server 调用，agent-tunnel 实现
 service AgentGatewayInternal {
-  // 单发调用：等价 agent_gateway.call(cluster_id, method, payload, timeout)
+  // 单发调用：等价 hub.call(cluster_id, method, payload, timeout)
   rpc TunnelCall(TunnelCallRequest) returns (TunnelCallResponse);
-  // 服务端流式：等价 agent_gateway.stream_call（ExecutePlan / BatchExecute 等逐条回传）
+  // 服务端流式：等价 hub.stream_call（ExecutePlan / BatchExecute 等逐条回传）
   rpc TunnelStreamCall(TunnelCallRequest) returns (stream TunnelStreamChunk);
   // 在线判断：该集群 agent 是否在线（在线=走反向隧道）
   rpc IsConnected(IsConnectedRequest) returns (IsConnectedResponse);

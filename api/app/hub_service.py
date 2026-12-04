@@ -1,23 +1,23 @@
 # -*- coding: utf-8 -*-
 """内部网关 gRPC 服务（R2 拆网关阶段 1）。
 
-agent-tunnel 独立进程对外只暴露本服务的 RPC（9096 明文，仅内部网络）。
+hub 独立进程对外只暴露本服务的 RPC（9096 明文，仅内部网络）。
 api-server 通过本 servicer 实现，把请求包装转发到同进程内的：
-- agent_gateway（反向隧道：call / stream_call / is_connected）
+- hub（反向隧道：call / stream_call / is_connected）
 - agent_pki（CA 私钥只在网关侧：issue_client_cert）
 """
 from concurrent.futures import ThreadPoolExecutor
 
 import grpc
 
-from app import agent_gateway
+from app import hub
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.proto import agent_gateway_internal_pb2 as pb
-from app.proto import agent_gateway_internal_pb2_grpc as pb_grpc
+from app.proto import hub_internal_pb2 as pb
+from app.proto import hub_internal_pb2_grpc as pb_grpc
 from app.services import agent_pki
 
-logger = get_logger("api-server.agent_gateway_service")
+logger = get_logger("api-server.hub_service")
 
 
 def _require_internal_token(context) -> None:
@@ -28,13 +28,13 @@ def _require_internal_token(context) -> None:
 
 
 class AgentGatewayInternalServicer(pb_grpc.AgentGatewayInternalServicer):
-    """内部网关服务实现：api-server 调用，agent-tunnel 实现。"""
+    """内部网关服务实现：api-server 调用，hub 实现。"""
 
     def TunnelCall(self, request, context):  # noqa: N802 (grpc 命名)
-        """单发调用：等价 agent_gateway.call(cluster_id, method, payload, timeout)。"""
+        """单发调用：等价 hub.call(cluster_id, method, payload, timeout)。"""
         _require_internal_token(context)
         try:
-            payload = agent_gateway.call(
+            payload = hub.call(
                 request.cluster_id,
                 request.method,
                 request.payload,
@@ -49,10 +49,10 @@ class AgentGatewayInternalServicer(pb_grpc.AgentGatewayInternalServicer):
             return pb.TunnelCallResponse(ok=False, error=str(e))
 
     def TunnelStreamCall(self, request, context):  # noqa: N802 (grpc 命名)
-        """服务端流式：等价 agent_gateway.stream_call（逐条回传 payload）。"""
+        """服务端流式：等价 hub.stream_call（逐条回传 payload）。"""
         _require_internal_token(context)
         try:
-            for chunk in agent_gateway.stream_call(
+            for chunk in hub.stream_call(
                 request.cluster_id,
                 request.method,
                 request.payload,
@@ -70,7 +70,7 @@ class AgentGatewayInternalServicer(pb_grpc.AgentGatewayInternalServicer):
         """在线判断：该集群 agent 是否在线（在线=走反向隧道）。"""
         _require_internal_token(context)
         return pb.IsConnectedResponse(
-            connected=agent_gateway.is_connected(request.cluster_id)
+            connected=hub.is_connected(request.cluster_id)
         )
 
     def IssueClientCert(self, request, context):  # noqa: N802 (grpc 命名)

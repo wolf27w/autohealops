@@ -569,8 +569,8 @@ async def lifespan(app: FastAPI):
     # R2 拆网关：AGENT_GATEWAY_MODE=remote 时网关由独立 agent-tunnel 服务承载，本进程不启动
     if getattr(settings, "AGENT_GATEWAY_MODE", "inproc") == "inproc":
         try:
-            from app import agent_gateway
-            agent_gateway.start_server(getattr(settings, "AGENT_GATEWAY_ADDR", "0.0.0.0:9095"))
+            from app import hub
+            hub.start_server(getattr(settings, "AGENT_GATEWAY_ADDR", "0.0.0.0:9095"))
         except Exception as e:  # noqa: BLE001
             logger.warning("Agent 网关启动失败: %s", e)
     else:
@@ -582,8 +582,8 @@ async def lifespan(app: FastAPI):
     await close_http_clients()
     if getattr(settings, "AGENT_GATEWAY_MODE", "inproc") == "inproc":
         try:
-            from app import agent_gateway
-            agent_gateway.stop_server()
+            from app import hub
+            hub.stop_server()
         except Exception:  # noqa: BLE001
             pass
     logger.info("AutoHealOps 平台已停止")

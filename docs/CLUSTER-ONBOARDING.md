@@ -1,7 +1,7 @@
 # 集群接入（三种方式）需求 —— 2026-10-16 老板提出
 
 > 状态：**三种方式均已实现**（2026-11-18 代码核实，见 docs/VERIFY-2026-08-BATCH-2026-11-18.md）
-> 关联：R12 agent 反向隧道（`bf5d219`）、`k8s/*.yaml`（平台自身部署清单）、`api/app/agent_gateway.py`
+> 关联：R12 agent 反向隧道（`bf5d219`）、`k8s/*.yaml`（平台自身部署清单）、`api/app/hub.py`
 
 ---
 
@@ -27,7 +27,7 @@
 |---|---|---|
 | kubeconfig 接入 | ✅ **已有**：上传/粘贴 kubeconfig → AES-256-GCM 加密存库 | `models/cluster.py: kubeconfig_encrypted`；`api/clusters.py: create_cluster`；`ClusterList.tsx` 添加集群 |
 | 平台自身容器化部署 | 🟡 **清单已有，未上生产** | `k8s/*.yaml`（ns=autohealops：deployments/services/configmap/secret/hpa/pdb/networkpolicy/ingress） |
-| Agent 反向隧道（R12） | 🟡 **半成品**：隧道通了（agent 在线 → executor 请求走隧道），**但没有「接入闭环」** | `api/app/agent_gateway.py`（gRPC 双向流 `AgentService.Tunnel`）、`proto/agent.proto` |
+| Agent 反向隧道（R12） | 🟡 **半成品**：隧道通了（agent 在线 → executor 请求走隧道），**但没有「接入闭环」** | `api/app/hub.py`（gRPC 双向流 `AgentService.Tunnel`）、`proto/agent.proto` |
 | 集群来源/接入方式字段 | ❌ 无 | `clusters` 表只有 `kubeconfig_encrypted`，没有 `source` / agent 令牌 / 心跳 |
 | 多 context 批量 / 启动导入 | ❌ 无 | 添加集群只支持单份 kubeconfig |
 
@@ -84,11 +84,11 @@
 3. 页面显示「**等待连接…**」→ agent 首连后自动转为「**已连接**」。
 
 **下发的清单内容**：`Namespace` + `ServiceAccount` + `ClusterRole/ClusterRoleBinding`（只读+所需动作，最小权限）+ `Secret`（token + 平台地址）+ `Deployment`（agent 容器，主动外连平台）。
-- agent 复用 **R12 反向隧道**（`AgentService.Tunnel`）连 `agent_gateway`。
+- agent 复用 **R12 反向隧道**（`AgentService.Tunnel`）连 `hub`。
 - 平台侧收到首连：校验 token → **upsert** `clusters(source=agent, name=向导填的名)` → `agent_status=connected`；心跳丢失 → `unreachable`；吊销 token → agent 断开、记录置 `revoked`。
 
 **前端**：集群列表「**接入集群**」按钮 → 向导；列表显示 `agent 状态 / 最后心跳 / agent 版本`。
-**落点**：`agent_gateway.py`（token 校验 + 首连注册 + 心跳/状态）、`api/clusters.py`（令牌签发/吊销 + `install.yaml` 渲染）、`ClusterList.tsx`（向导 + 状态列）；复用 `k8s/*.yaml` 里的 RBAC/Deployment 模板。
+**落点**：`hub.py`（token 校验 + 首连注册 + 心跳/状态）、`api/clusters.py`（令牌签发/吊销 + `install.yaml` 渲染）、`ClusterList.tsx`（向导 + 状态列）；复用 `k8s/*.yaml` 里的 RBAC/Deployment 模板。
 
 ---
 
@@ -97,7 +97,7 @@
 | 层 | 改动 |
 |---|---|
 | DB | `clusters` 加 `source`、`agent_token_hash`、`agent_status`、`agent_last_seen_at`、`agent_version`（或独立表）；迁移 + 回填 |
-| api-server | 启动自注册（`main.py`）；`create_cluster` 批量 context；agent 令牌签发/吊销 + `install.yaml` 渲染；`agent_gateway` 首连注册/心跳 |
+| api-server | 启动自注册（`main.py`）；`create_cluster` 批量 context；agent 令牌签发/吊销 + `install.yaml` 渲染；`hub` 首连注册/心跳 |
 | executor | in-cluster config 分支（`rest.InClusterConfig()`） |
 | 前端 | 添加集群弹窗（多 context 勾选批量）；集群列表来源徽标 + agent 状态列；接入向导（M3）；「本集群」标记 |
 | 部署 | `install.sh --import-kubeconfig` / `BOOTSTRAP_KUBECONFIG`；agent 安装 YAML 模板 |

@@ -353,8 +353,8 @@ async def agent_install_yaml(cluster_id: int, token: str = "", image: str = "", 
         if getattr(settings, "AGENT_GATEWAY_MODE", "inproc") == "remote":
             # R2 拆网关：CA 私钥在 agent-tunnel 侧，签发走内部 gRPC
             import grpc as _grpc
-            from app.proto import agent_gateway_internal_pb2 as _ag_pb2
-            from app.proto import agent_gateway_internal_pb2_grpc as _ag_grpc
+            from app.proto import hub_internal_pb2 as _ag_pb2
+            from app.proto import hub_internal_pb2_grpc as _ag_grpc
             _addr = getattr(settings, "AGENT_GATEWAY_INTERNAL_ADDR", "127.0.0.1:9096")
             from app.clients.executor_client import _InternalTokenClientInterceptor
             _ch = _grpc.intercept_channel(_grpc.insecure_channel(_addr), _InternalTokenClientInterceptor())

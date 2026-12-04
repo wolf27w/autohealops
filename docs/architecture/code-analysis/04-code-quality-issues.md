@@ -126,7 +126,7 @@
 | 类别 | 具体位置【事实】 | 是否值得抽象【推断】 |
 |---|---|---|
 | 权限校验复制 | `A/api/resources.py:31`、`service_accounts.py:16`、`resource_governance.py:23`、`jvm.py:122`、`db_diagnosis.py:23` 各自定义 `_deny/_deny_cluster`；底层统一走 `user_permission_service.py:47` | **值得**：改为共享 `Depends(cluster_guard)`，可删 4 份复制，且消除「新增路由忘记鉴权」的结构性风险 |
-| 资源连接重复 | `A/api/db_connections.py:430-444 _run_sql` 与 `:451-472 _agent_call` 同构 `asyncio.to_thread(agent_gateway.call,...)`；`report_schedules.py:29`、`custom_tasks.py:17`、`knowledge.py:23`、`host_sessions.py:109` 重复 `async with async_session()+select()` | **部分值得**：连接调用应合并；CRUD 样板不建议抽 ORM 基类（收益低、易隐藏事务边界） |
+| 资源连接重复 | `A/api/db_connections.py:430-444 _run_sql` 与 `:451-472 _agent_call` 同构 `asyncio.to_thread(hub.call,...)`；`report_schedules.py:29`、`custom_tasks.py:17`、`knowledge.py:23`、`host_sessions.py:109` 重复 `async with async_session()+select()` | **部分值得**：连接调用应合并；CRUD 样板不建议抽 ORM 基类（收益低、易隐藏事务边界） |
 | 异常吞掉 | `alert_auto_service.py` 含 97 处 `except Exception`（`:2486/:2502` 仅 `logger.warning` 后继续），`:111/:210/:2667` 为 `except: pass`；同类 `trace_service.py:277/542`、`tool_registry.py:86`、`executor_client.py:494`、`host_terminal.py:66` | **值得统一分类**：JSON 容错可保留，但主流程的宽捕获应换成可观测的失败类型。【待验证】哪些宽捕获掩盖了修复失败需逐条审 |
 | 前后端枚举重复 | 前端 `F/constants.ts:11`（critical→严重）、`F/utils/env.ts:5-8`、`F/components/StatusTag.tsx:5`、`F/pages/AutomationPolicy.tsx:140/147`、`F/pages/AIModelConfig.tsx:175`；后端 `A/api/stats.py:150/155`、`A/services/alert_merge.py:29`、`autonomy_gate.py:24/64/73`、`decision_engine.py:72/227`、`decision_score.py:105/222`、`models/cluster.py:24` | **值得**：后端收敛到单一 `env_policy.py` + `/config` 下发前端；【待验证】两套枚举是否已漂移 |
 | 通知分发重复 | `A/services/notification_service.py:858` 与 `:941` 两个同名 `_dispatch` 同构 | **值得合并**；但 `:56-83` 的六个一行转发**不值得再抽** |

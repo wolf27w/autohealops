@@ -11,12 +11,12 @@
 
 1. **系统是 5 个自有进程 + 3 个外部中间件的单体拆分架构**：`frontend(nginx)` → `api-server(FastAPI)` → {`k8s-executor(Go, gRPC)`、`ai-service(FastAPI)`、`agent-gateway(Python gRPC)`}，中间件为外部 MySQL / Redis / ES / Prometheus（`docker-compose.yml:1`、`k8s/deployments.yaml`）。
 2. **存在两套运行时形态且拓扑不同**：本地/Compose 是「api-server 一个进程同时持有 8080+9095 隧道网关」（`start.sh:97-116`，`AGENT_GATEWAY_MODE` 默认 `inproc`，`api/app/core/config.py:100`）；K8s 是「网关拆成独立 `agent-gateway`（9095/9096）+ api-server 双副本」（`k8s/deployments.yaml:17,83-106`、`k8s/configmap.yaml:84`）。
-3. **Agent 通道不是 WebSocket，是 gRPC HTTP/2 双向流 + mTLS**：`service AgentService { rpc Tunnel(stream AgentFrame) returns (stream AgentFrame); }`（`api/app/proto/agent.proto:10-12`），服务端实现见 `api/app/agent_gateway.py:252-350`，客户端见 `executor/cmd/agent/main.go:242-262`。
+3. **Agent 通道不是 WebSocket，是 gRPC HTTP/2 双向流 + mTLS**：`service AgentService { rpc Tunnel(stream AgentFrame) returns (stream AgentFrame); }`（`api/app/proto/agent.proto:10-12`），服务端实现见 `api/app/hub.py:252-350`，客户端见 `executor/cmd/agent/main.go:242-262`。
 4. **api-server 启动时会拉起约 26 个后台协程**（审批超时、告警自动处理、日志告警扫描、恢复收敛、Pod 重启诊断、主动巡检、指标降采样、仪表盘预热等），全部在 `lifespan.startup_tasks()` 内创建（`api/app/main.py:544-570` + `startup_tasks` 全段）。
 5. **k8s-executor 是第二个数据库写者**：它直连 MySQL（GORM）并把告警 `db.Create(&alert)` 写进 `alerts` 表（`executor/cmd/executor/main.go:45-47`、`executor/internal/watcher/sink.go:196-215`），同时再 HTTP 回调 api-server 触发处理（`executor/internal/watcher/notify.go:30-45`）。Schema 只由 api-server 的 alembic 管理（`api/alembic/versions`，124 个版本）。
 6. **agent 接入的集群，任务实际在集群内执行**：平台把「方法名 + 原始 protobuf 字节」经隧道下发，agent 在进程内起一个真实的 `ExecutorService` gRPC server 承接（loopback + raw codec），因此 30+ 个 RPC 全量可用（`executor/internal/agentbridge/bridge.go:1-20,104`）。
 7. **同步链路全部有显式超时，但预算分层严格**：api-server→executor 默认 30s（`executor_client.py:544`），AI 决策 45s / 诊断 100s / 方案 60s（`config.py:44-50`），ai-service 侧对应 40s/60s（`k8s/configmap.yaml:110-116`），代理层 120s（`api/api_proxy`→`api/ai_proxy.py:40`）。
-8. **单点集中在 3 处**：`k8s-executor`（单副本、Recreate、单写 watcher，`deployments.yaml:147-152`）、`agent-gateway`（单副本 + RWO CA PVC，`deployments.yaml:86-90`）、以及 api-server 的「进程内后台循环 + 进程内隧道表」（`inproc` 模式下的 `_agents` 全局字典，`agent_gateway.py:26`）。
+8. **单点集中在 3 处**：`k8s-executor`（单副本、Recreate、单写 watcher，`deployments.yaml:147-152`）、`agent-gateway`（单副本 + RWO CA PVC，`deployments.yaml:86-90`）、以及 api-server 的「进程内后台循环 + 进程内隧道表」（`inproc` 模式下的 `_agents` 全局字典，`hub.py:26`）。
 
 ---
 
@@ -158,7 +158,7 @@ sequenceDiagram
 |---|---|---|---|---|---|---|---|
 | frontend | `autohealops/frontend:latest`（node 构建 → nginx）`console/Dockerfile:1-14` | 80 | HTTP | 2 | RollingUpdate | `/`（httpGet） | 未设置（`deployments.yaml:250-278`） |
 | api-server | `autohealops/api-server:latest`，`uvicorn app.main:app` | 8080 HTTP；`inproc` 模式下额外 9095 gRPC | HTTP/JSON + WS + SSE | 2（HPA 2-5） | RollingUpdate maxUnavailable=0 | `/health`(live) `/ready`(db+redis) | 100m/256Mi → 500m/1Gi |
-| agent-gateway | 同 api-server 镜像，`python -m app.agent_gateway_main` | 9095（mTLS，对外）/ 9096（内部明文 gRPC） | gRPC | 1 | **Recreate** | tcpSocket 9096 | 100m/256Mi → 500m/1Gi |
+| agent-gateway | 同 api-server 镜像，`python -m app.hub_main` | 9095（mTLS，对外）/ 9096（内部明文 gRPC） | gRPC | 1 | **Recreate** | tcpSocket 9096 | 100m/256Mi → 500m/1Gi |
 | k8s-executor | `autohealops/k8s-executor:latest`（Go 二进制） | 9090 gRPC / 9099 HTTP（logs、/healthz、/prom/range、/files） | gRPC + HTTP | 1 | **Recreate** | tcpSocket 9090 | 100m/256Mi → 1CPU/1Gi |
 | ai-service | `autohealops/ai-service:latest` | 9000 | HTTP | 2（HPA 2-4） | RollingUpdate | `/live` `/ready` | 200m/512Mi → 2CPU/4Gi |
 | agent（被管集群） | `harbor.efreight.cn/ops/autohealops-agent:0.2.7`（ConfigMap） | 9100（仅 pull 模式） | gRPC | 1 | Deployment 默认策略 | 无 | 由 install.yaml 模板给（`api/api/clusters.py:470-505`） |
@@ -200,10 +200,10 @@ sequenceDiagram
 lifespan():
   startup_tasks()                     # 见下
   if AGENT_GATEWAY_MODE == "inproc":   # 551
-      agent_gateway.start_server(0.0.0.0:9095)   # 554，mTLS
+      hub.start_server(0.0.0.0:9095)   # 554，mTLS
   yield
   close_http_clients()                 # 566
-  if inproc: agent_gateway.stop_server()          # 564-569
+  if inproc: hub.stop_server()          # 564-569
 ```
 
 `startup_tasks()`（`main.py:299-542`）按顺序做：
@@ -252,8 +252,8 @@ lifespan():
 | 5 | 前端 | api-server | SSE：日志流 / 仪表盘 / 大屏 | 长连 | `api/api/workload_logs.py:298`、`stats.py:1488`、`screens.py:70` |
 | 6 | api-server | k8s-executor | gRPC unary/stream，`K8S_EXECUTOR_GRPC_ADDR`（默认 localhost:9090），`insecure_channel`，metadata `trace-id` | 默认 `ExecutorClient.TIMEOUT=30`；per-call 60/90/120/360/600 | `clients/executor_client.py:47-53,544`；`581-1100` 各方法 |
 | 7 | api-server | k8s-executor | HTTP 日志流 `EXECUTOR_LOGSTREAM_ADDR`：`/logs`(SSE 源)、`/healthz`、`/prom/range`、`/files` | 3s(health) / 60s(prom) | `api/api/logs.py:106`、`services/prometheus_service.py:232`、`services/executor_health_service.py:26-40` |
-| 8 | api-server | agent-gateway | gRPC 明文 9096：`TunnelCall` / `TunnelStreamCall` / `IsConnected` / `IssueClientCert` | `t+5s`；IsConnected 5s | `clients/executor_client.py:94-120`；`agent_gateway_service.py:27-82` |
-| 9 | agent-gateway | agent | gRPC 双向流 9095，mTLS（`require_client_auth=True`） | 服务端 keepalive 30s/10s | `agent_gateway.py:351-413`；`proto/agent.proto:10-12` |
+| 8 | api-server | agent-gateway | gRPC 明文 9096：`TunnelCall` / `TunnelStreamCall` / `IsConnected` / `IssueClientCert` | `t+5s`；IsConnected 5s | `clients/executor_client.py:94-120`；`hub_service.py:27-82` |
+| 9 | agent-gateway | agent | gRPC 双向流 9095，mTLS（`require_client_auth=True`） | 服务端 keepalive 30s/10s | `hub.py:351-413`；`proto/agent.proto:10-12` |
 | 10 | agent | 集群 K8s API | client-go（in-cluster 或 kubeconfig）；隧道请求 → 本地 loopback ExecutorService（raw codec） | 由请求上下文/调用方决定 | `agentbridge/bridge.go:104-160,260-340` |
 | 11 | api-server | ai-service | HTTP POST，头 `X-Internal-Token=JWT_SECRET_KEY`，`trust_env=False` | 决策 45 / 诊断 100 / 方案 60 / 其他 120，连接 5s | `clients/ai_client.py:15-40`；`core/config.py:44-50` |
 | 12 | 前端 | api-server(代理) | `/api/v1/ai/*` 通用代理，剥离用户 JWT、注入内部 token | 120s | `api/api/ai_proxy.py:19-47` |
@@ -281,33 +281,33 @@ service AgentService {
 }
 ```
 
-- 服务端：`api/app/agent_gateway.py:252-350`（`_Servicer.Tunnel`，同步 gRPC server 跑在后台线程池 `max_workers=20`，`351-364`）
+- 服务端：`api/app/hub.py:252-350`（`_Servicer.Tunnel`，同步 gRPC server 跑在后台线程池 `max_workers=20`，`351-364`）
 - 客户端：`executor/cmd/agent/main.go:242-262`（`agentpb.NewAgentServiceClient(conn).Tunnel(ctx)`）
-- 传输安全：`grpc.ssl_server_credentials(..., require_client_auth=True)` → **mTLS**（`agent_gateway.py:398-406`）；agent 侧 `credentials.NewTLS`（`main.go:157-169`）
+- 传输安全：`grpc.ssl_server_credentials(..., require_client_auth=True)` → **mTLS**（`hub.py:398-406`）；agent 侧 `credentials.NewTLS`（`main.go:157-169`）
 
 **结论二：注册 = 建流后第一帧，不是独立 RPC 或 HTTP 注册接口。**
 
 | 环节 | 实现 | 证据 |
 |---|---|---|
 | agent 发起注册 | `AgentFrame{Type:"register", ClusterId, Token, Version, Capabilities}` | `cmd/agent/main.go:261` |
-| 平台校验 | `sha256(token) == cluster.agent_token_hash`；通过则 `agent_status="connected"`、`agent_last_seen_at=now()`、版本/能力落库 | `agent_gateway.py:44-53` |
-| 注册失败 | `context.abort(UNAUTHENTICATED, err)` 直接断流 | `agent_gateway.py:274-277` |
-| 注册成功 | 回 `register_ack`，并把该连接放入进程内 `_agents[cluster_id]` | `agent_gateway.py:278-281` |
-| 配置下发 | 注册后立即 `_push_config()`，发 `type:"config"`（告警策略 JSON） | `agent_gateway.py:225-241,284` |
-| 集群自动接 RBAC | 若 `rbac_mode=="off"` → `asyncio.create_task(_post_connect_setup)` | `agent_gateway.py:55-58,70-78` |
+| 平台校验 | `sha256(token) == cluster.agent_token_hash`；通过则 `agent_status="connected"`、`agent_last_seen_at=now()`、版本/能力落库 | `hub.py:44-53` |
+| 注册失败 | `context.abort(UNAUTHENTICATED, err)` 直接断流 | `hub.py:274-277` |
+| 注册成功 | 回 `register_ack`，并把该连接放入进程内 `_agents[cluster_id]` | `hub.py:278-281` |
+| 配置下发 | 注册后立即 `_push_config()`，发 `type:"config"`（告警策略 JSON） | `hub.py:225-241,284` |
+| 集群自动接 RBAC | 若 `rbac_mode=="off"` → `asyncio.create_task(_post_connect_setup)` | `hub.py:55-58,70-78` |
 
 **结论三：心跳不是应用层 ping/pong，而是 gRPC HTTP/2 keepalive。**
 
 - agent 侧：`keepalive.ClientParameters{Time:30s, Timeout:10s, PermitWithoutStream:true}`（`main.go:195-199`）
-- 网关侧：`grpc.keepalive_permit_without_calls=1, min_time_between_pings=10s, max_pings_without_data=0, keepalive_time 30s, timeout 10s`（`agent_gateway.py:366-376`），注释说明默认策略会把 agent 心跳判为 "too many pings" 导致反复掉线。
+- 网关侧：`grpc.keepalive_permit_without_calls=1, min_time_between_pings=10s, max_pings_without_data=0, keepalive_time 30s, timeout 10s`（`hub.py:366-376`），注释说明默认策略会把 agent 心跳判为 "too many pings" 导致反复掉线。
 - **协议里定义了 `ping`/`pong` 帧，agent 也实现了应答**（`main.go:352-353`），但**平台侧代码没有任何发送 ping 的位置**（全仓 grep `"ping"` 在 api-server 下只命中 `api/mcp.py:76` 的 MCP 协议应答）→ 该分支当前是**未被使用的协议预留**。
-- 因此 `agent_last_seen_at` **只在注册那一刻写入**（`agent_gateway.py:51`），不能当作「最近心跳时间」使用；平台判定在线靠 `is_connected()`（`agent_gateway.py:106-110`，即 `_agents` 里存活对象）。
+- 因此 `agent_last_seen_at` **只在注册那一刻写入**（`hub.py:51`），不能当作「最近心跳时间」使用；平台判定在线靠 `is_connected()`（`hub.py:106-110`，即 `_agents` 里存活对象）。
 
 **结论四：任务下发 = 平台侧 per-connection 出站队列；结果回传 = req_id 关联的 Event/Queue。**
 
-- 下发：`call()` 生成 `req_id`，登记 `pending[req_id]`，把 `AgentFrame{type:"request"}` 塞进 `a.out` 队列，`threading.Event.wait(timeout)` 阻塞（`agent_gateway.py:135-157`）；出站循环 `while context.is_active(): a.out.get(timeout=1.0)` 逐帧 `yield`（`agent_gateway.py:306-315`）。
-- 回传：agent `handleRequest` 生成 `AgentFrame{type:"response", req_id, payload}`（`main.go:456-458`）；平台 reader 线程按 `req_id` 取出 `pending` 槽、填 payload、`event.set()`（`agent_gateway.py:292-299`）。
-- 流式：`stream_open` / `stream_msg` / `stream_end` / `stream_error` 四类帧；服务端流（`ExecutePlan`/`BatchExecute`）单向下发，双向流（`ExecPodStream` 终端）走 `bidi_call` + 上行 pump 线程（`agent_gateway.py:159-224`；agent 侧 `main.go:363-455`）。
+- 下发：`call()` 生成 `req_id`，登记 `pending[req_id]`，把 `AgentFrame{type:"request"}` 塞进 `a.out` 队列，`threading.Event.wait(timeout)` 阻塞（`hub.py:135-157`）；出站循环 `while context.is_active(): a.out.get(timeout=1.0)` 逐帧 `yield`（`hub.py:306-315`）。
+- 回传：agent `handleRequest` 生成 `AgentFrame{type:"response", req_id, payload}`（`main.go:456-458`）；平台 reader 线程按 `req_id` 取出 `pending` 槽、填 payload、`event.set()`（`hub.py:292-299`）。
+- 流式：`stream_open` / `stream_msg` / `stream_end` / `stream_error` 四类帧；服务端流（`ExecutePlan`/`BatchExecute`）单向下发，双向流（`ExecPodStream` 终端）走 `bidi_call` + 上行 pump 线程（`hub.py:159-224`；agent 侧 `main.go:363-455`）。
 - 特别注意：`stream.Send` 非并发安全，agent 用 `sendMu` 串行化（`main.go:250-258`）。
 
 **结论五：还有第二条通道 `pull` 模式（平台直连 agent）。**
@@ -328,9 +328,9 @@ service AgentService {
 |---|---|---|
 | 前端→后端单一 API 出口（/api/v1） | 已实现（有代码依据） | `console/nginx.conf:14-19`；`k8s/ingress.yaml:9-25` |
 | 多集群直连（kubeconfig）执行 | 已实现（有代码依据） | `executor_client.py:51-53`；`internal/k8sclient` Manager |
-| Agent 反向隧道（push） | 已实现（有代码依据） | `agent_gateway.py:252-350`；`proto/agent.proto` |
+| Agent 反向隧道（push） | 已实现（有代码依据） | `hub.py:252-350`；`proto/agent.proto` |
 | Agent pull 模式 | 部分实现 | 桩/调用齐全，但**推送类能力（watcher/指标/事件）在 pull 下不启用**（`main.go:207-220`） |
-| 网关拆分（remote 模式） | 部分实现 | 服务与内部 RPC 齐全（`agent_gateway_main.py`、`agent_gateway_service.py`），但**双向流未实现**（`executor_client.py:146-150` 直接抛错）、**能力协商未实现**（`184-186`）、**多处仍直连 inproc 模块**（见 ARCH-02） |
+| 网关拆分（remote 模式） | 部分实现 | 服务与内部 RPC 齐全（`hub_main.py`、`hub_service.py`），但**双向流未实现**（`executor_client.py:146-150` 直接抛错）、**能力协商未实现**（`184-186`）、**多处仍直连 inproc 模块**（见 ARCH-02） |
 | AI 诊断（单轮 / 多轮 ReAct） | 已实现（有代码依据） | `ai_client.py:107-119`；`agent_service.py:294-430` |
 | AI 代理路由 | 已实现（有代码依据） | `api/api/ai_proxy.py:26-47` |
 | 告警 watcher（executor 侧直连集群） | 已实现（有代码依据） | `cmd/executor/main.go:70-75`；`watcher/sink.go:196-215` |
@@ -351,7 +351,7 @@ service AgentService {
 
 代码里**没有任何**「我是主副本 / 抢 leader」的判断，`startup_tasks()` 无条件执行。真正的单副本约束来自三处：
 
-1. **进程内 agent 隧道表**：`_agents: dict[int, _AgentConn]` 是模块级全局变量（`agent_gateway.py:26`）。`inproc` 模式下 agent 连到哪个 Pod，只有那个 Pod 能下发任务；其他副本的 `is_connected()` 返回 False → 落到本机 executor → 报 `no configuration has been provided`（`executor_client.py:286-296` 专门为此改写错误文案）。
+1. **进程内 agent 隧道表**：`_agents: dict[int, _AgentConn]` 是模块级全局变量（`hub.py:26`）。`inproc` 模式下 agent 连到哪个 Pod，只有那个 Pod 能下发任务；其他副本的 `is_connected()` 返回 False → 落到本机 executor → 报 `no configuration has been provided`（`executor_client.py:286-296` 专门为此改写错误文案）。
 2. **进程内 pull 目标表**：`_PULL_TARGETS`（`executor_client.py:379-397`），每个副本各自 30s 刷新，尚未收敛时行为不一致。
 3. **`start.sh` 的双端口归属校验**：脚本层强制 8080/9095 同 PID（`start.sh:88-116`），这是对同一个约束的运维兜底。
 
@@ -362,19 +362,19 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
 | 故障 | 影响面 | 依据 |
 |---|---|---|
 | k8s-executor 挂 | 所有**直连（kubeconfig）集群**的资源页、执行、日志、Prometheus 全部不可用；agent 集群仍可经隧道工作（`_TunnelAwareStub` 优先走隧道） | `executor_client.py:249-300` |
-| agent-gateway 挂 / 重启 | **所有 agent 集群**隧道断开（单副本 Recreate + RWO PVC），agent 3s 后重连但需网关就绪；期间任务全失败 | `agent_gateway.py:415-439`；`main.go:232-238` |
-| CA 卷丢失 | 全部已下发 agent 的客户端证书失效，必须逐集群重装（启动时打 ERROR） | `agent_gateway.py:390-397` |
+| agent-gateway 挂 / 重启 | **所有 agent 集群**隧道断开（单副本 Recreate + RWO PVC），agent 3s 后重连但需网关就绪；期间任务全失败 | `hub.py:415-439`；`main.go:232-238` |
+| CA 卷丢失 | 全部已下发 agent 的客户端证书失效，必须逐集群重装（启动时打 ERROR） | `hub.py:390-397` |
 | ai-service 挂 | 诊断/方案/RAG 全链路失败；告警自动处理降级为「转人工」类分支（取决于调用异常处理） | `ai_client.py:31-40` 抛 RuntimeError |
 | Redis 挂 | `auth` 降级放行（黑名单校验失败仅告警，`middleware/auth.py:30-35`）；分布式锁失效 → 多副本重复执行；`/ready` 返回 503 → Pod 被摘流量 | `main.py:614-629` |
 | MySQL 挂 | 全站 500（`/ready` 失败）；executor 也无法写告警 | `core/database.py`；`cmd/executor/main.go:46` |
-| 网关 9096 明文被内网嗅探 | 可伪造 `TunnelCall` 直接向任意 agent 下发 `method`（含 DeleteResource/ExecPodStream） | `agent_gateway_service.py:87-95`（无鉴权） |
+| 网关 9096 明文被内网嗅探 | 可伪造 `TunnelCall` 直接向任意 agent 下发 `method`（含 DeleteResource/ExecPodStream） | `hub_service.py:87-95`（无鉴权） |
 
 ### 9.3 关键耦合
 
 1. **共享数据库 = 共享 schema 契约**：api-server（alembic 定义）、ai-service（独立 `Base` + 手写模型，`ai/app/models/__init__.py`）、k8s-executor（GORM struct）三方各自建模。任何列改名都会静默炸在另外两侧（GORM/AI 侧无迁移校验）。
 2. **内部鉴权 token 复用 `JWT_SECRET_KEY`**：`X-Internal-Token` 直接等于 JWT 签名密钥（`ai_proxy.py:23`、`ai_client.py:28`、`alerts.py:539`、`cmd/executor/internal/config/config.go:66`）。拿到它的组件可同时伪造用户 JWT 与内部调用。
 3. **`_TunnelAwareStub` 的隐式分支**：30+ 个方法不改调用点，靠 `req.cluster_id` + 在线判断决定走隧道/直连/pull（`executor_client.py:249-300`）。好处是扩展零改动，代价是「一次调用实际走哪条路」只能运行时看日志。
-4. **直连 `agent_gateway` 模块的旁路**：`prometheus_service.py:222`、`db_connections.py:434` 直接 `from app import agent_gateway`，绕过 `_gateway_call` 的 remote 分支 → remote 模式下这些能力静默退化为「走直连 executor」并失败（ARCH-02）。
+4. **直连 `hub` 模块的旁路**：`prometheus_service.py:222`、`db_connections.py:434` 直接 `from app import hub`，绕过 `_gateway_call` 的 remote 分支 → remote 模式下这些能力静默退化为「走直连 executor」并失败（ARCH-02）。
 
 ---
 
@@ -395,7 +395,7 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   api/app/core/config.py:96-101（默认 inproc，注释记录过 ConfigMap 漏项导致 remote 失效）
   k8s/configmap.yaml:84（AGENT_GATEWAY_MODE: "remote"）
   start.sh:1-19,84-117（本地强制 8080/9095 同进程）
-涉及函数或类：Settings.AGENT_GATEWAY_MODE、agent_gateway.start_server、agent_gateway_main.main
+涉及函数或类：Settings.AGENT_GATEWAY_MODE、hub.start_server、hub_main.main
 调用链：agent → 平台:9095（Compose 无映射）→ 连接被拒 → cluster.agent_status 永远 pending
 根本原因：网关形态（进程内/独立）与暴露端口由两套编排各自维护，没有单一事实源
 可能影响：Compose/本地环境完全无法接入 agent 集群；排障时易误判为「agent 镜像问题」
@@ -415,7 +415,7 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
 所属模块：api-server / 客户端层
 问题描述：
   executor_client 提供了 _gateway_call/_gateway_is_connected 做 inproc/remote 分流，但
-  prometheus_service 与 db_connections 直接 import app.agent_gateway 调用 is_connected/call。
+  prometheus_service 与 db_connections 直接 import app.hub 调用 is_connected/call。
   remote 模式下 api-server 进程内 _agents 恒为空 → 判定「不在线」→ 回退直连 executor →
   平台侧没有该集群 kubeconfig → 报错。此外能力协商（_agent_capabilities）与双向流
   （_gateway_bidi_call）在 remote 下直接返回 None / 抛异常。
@@ -423,16 +423,16 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   api/app/services/prometheus_service.py:220-232
   api/app/api/db_connections.py:434-437
   api/app/clients/executor_client.py:146-150,182-195
-涉及函数或类：agent_gateway.is_connected / agent_gateway.call / _gateway_bidi_call /
+涉及函数或类：hub.is_connected / hub.call / _gateway_bidi_call /
   _agent_capabilities / check_agent_feature
 调用链：
-  query_metric_range() → agent_gateway.is_connected(cid)（本地字典，remote 恒 False）
+  query_metric_range() → hub.is_connected(cid)（本地字典，remote 恒 False）
   → 回退 EXECUTOR_LOGSTREAM_ADDR/prom/range → executor 无 kubeconfig → 报错
 根本原因：拆分网关时只给 executor_client 加了模式抽象，旁路调用点未统一收口
 可能影响：remote 模式下 agent 集群的指标趋势、DB 操作（QueryDatabaseByKey）不可用；
   终端在 remote 模式下直接不可用（明确抛 RuntimeError）
 修改建议：
-  1) 全仓禁止 `from app import agent_gateway`（除 executor_client 与网关自身），改走统一门面；
+  1) 全仓禁止 `from app import hub`（除 executor_client 与网关自身），改走统一门面；
   2) 补 remote 模式的 IsConnected 用于所有在线判断；
   3) 明确记录「remote 不支持 ExecPodStream」并在 UI 置灰而非运行时报错。
 验证方法：AGENT_GATEWAY_MODE=remote 起 api-server + agent-gateway，对 agent 集群调
@@ -542,8 +542,8 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
 代码位置：
   k8s/deployments.yaml:83-118（replicas 1 + Recreate + volumeMount /var/lib/autohealops/agent-ca）
   k8s/pvc-agent-ca.yaml:1-20（RWO + 说明）
-  api/app/agent_gateway.py:390-397（CA 新建打 ERROR）
-涉及函数或类：agent_pki.ensure_server_cert、agent_gateway.start_server
+  api/app/hub.py:390-397（CA 新建打 ERROR）
+涉及函数或类：agent_pki.ensure_server_cert、hub.start_server
 调用链：Pod 重建 → 端口不可达 → agent 重连失败（3s 重试）→ 任务全失败
 根本原因：CA 私钥只在网关侧 + 连接表在进程内，无法水平扩展
 可能影响：网关发布/漂移期间 agent 集群完全不可用；CA 丢失需逐集群重装 agent
@@ -760,7 +760,7 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
 代码位置：
   api/app/proto/agent.proto:20（type 注释含 ping/pong）
   executor/cmd/agent/main.go:352-353（pong 应答）
-  api/app/agent_gateway.py:51（last_seen 仅注册写）
+  api/app/hub.py:51（last_seen 仅注册写）
   api/app/api/clusters.py:771,803（字段对外暴露）
 涉及函数或类：_Servicer.Tunnel、runTunnel
 调用链：无（平台不发 ping）
@@ -851,8 +851,8 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
 - `api/Dockerfile`、`ai/Dockerfile`、`executor/Dockerfile`、`console/Dockerfile`、`console/nginx.conf`、`console/vite.config.ts`
 - `api/app/main.py`（737 行全文）
 - `api/app/core/config.py`、`database.py`、`redis_client.py`
-- `api/app/agent_gateway.py`（440 行全文）、`agent_gateway_main.py`、`agent_gateway_service.py`
-- `api/app/proto/agent.proto`、`agent_gateway_internal.proto`（服务与方法）、`executor.proto`（服务与方法列表）
+- `api/app/hub.py`（440 行全文）、`hub_main.py`、`hub_service.py`
+- `api/app/proto/agent.proto`、`hub_internal.proto`（服务与方法）、`executor.proto`（服务与方法列表）
 - `api/app/clients/ai_client.py`（全文）、`executor_client.py`（1-550 行逐行 + 余下方法签名/超时扫描）
 - `api/app/api/ai_proxy.py`、`api/clusters.py:212-505`（agent 接入与 install.yaml）
 - `api/app/services/diagnostic_service.py:1-160`、`agent_service.py`（结构 + 循环常量）、`agent_pki.py:1-90`、`prometheus_service.py:220-245`、`executor_health_service.py:20-60`、`agent_alert_service.py`（事件分派）
@@ -864,7 +864,7 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
 **扫描式阅读（grep + 定点读）**
 - 全部 `api/app/api/*.py` 的路由与鉴权依赖（66 个 router 的注册顺序）
 - Redis 键：`api/app/**` 全量 grep `cache:`/`alert:`/`lock:`/`token_blacklist`/`platform:` 等
-- `from app import agent_gateway` 的所有旁路调用点
+- `from app import hub` 的所有旁路调用点
 - 前端 WebSocket / EventSource / setInterval 使用点
 - `X-Internal-Token` 的全部读写点
 

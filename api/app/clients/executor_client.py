@@ -10,7 +10,7 @@ import grpc
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.proto import executor_pb2, executor_pb2_grpc
-from app.proto import agent_gateway_internal_pb2, agent_gateway_internal_pb2_grpc
+from app.proto import hub_internal_pb2, hub_internal_pb2_grpc
 
 logger = get_logger("api-server.executor_client")
 
@@ -85,7 +85,7 @@ def _get_stub():
 
 # ==================== R2 拆网关阶段 1：AGENT_GATEWAY_MODE 开关 ====================
 # 网关接入分两种模式：
-#   inproc（默认）：进程内直调 app.agent_gateway 模块（现有行为，api-server 单副本部署）。
+#   inproc（默认）：进程内直调 app.hub 模块（现有行为，api-server 单副本部署）。
 #   remote：agent 隧道连接表迁到独立 agent-tunnel 服务后，经内部 gRPC（AgentGatewayInternal）
 #           远程下发隧道调用，api-server 可多副本。
 # remote 客户端懒初始化（同 _channel 惰性建 stub），仅 remote 模式且首次调用时建连。
@@ -107,7 +107,7 @@ def _get_gw_stub():
             grpc.insecure_channel(addr),
             _InternalTokenClientInterceptor(),
         )
-        _GW_STUB = agent_gateway_internal_pb2_grpc.AgentGatewayInternalStub(_GW_CHANNEL)
+        _GW_STUB = hub_internal_pb2_grpc.AgentGatewayInternalStub(_GW_CHANNEL)
     return _GW_STUB
 
 
@@ -115,7 +115,7 @@ def _remote_is_connected(cluster_id: int) -> bool:
     """remote 模式在线判断：走内部网关 IsConnected"""
     try:
         resp = _get_gw_stub().IsConnected(
-            agent_gateway_internal_pb2.IsConnectedRequest(cluster_id=int(cluster_id)),
+            hub_internal_pb2.IsConnectedRequest(cluster_id=int(cluster_id)),
             timeout=5.0,
         )
         return bool(resp.connected)
@@ -128,7 +128,7 @@ def _remote_call(cluster_id: int, method: str, payload: bytes, timeout: float = 
     """remote 模式单发调用：走内部网关 TunnelCall，返回响应 payload 字节"""
     t = float(timeout or 30.0)
     resp = _get_gw_stub().TunnelCall(
-        agent_gateway_internal_pb2.TunnelCallRequest(
+        hub_internal_pb2.TunnelCallRequest(
             cluster_id=int(cluster_id), method=method, payload=payload, timeout=t,
         ),
         timeout=t + 5.0,
@@ -142,7 +142,7 @@ def _remote_stream_call(cluster_id: int, method: str, payload: bytes, timeout: f
     """remote 模式服务端流式：走内部网关 TunnelStreamCall，逐条 yield payload 字节"""
     t = float(timeout or 300.0)
     for chunk in _get_gw_stub().TunnelStreamCall(
-        agent_gateway_internal_pb2.TunnelCallRequest(
+        hub_internal_pb2.TunnelCallRequest(
             cluster_id=int(cluster_id), method=method, payload=payload, timeout=t,
         ),
         timeout=t + 5.0,
@@ -152,28 +152,28 @@ def _remote_stream_call(cluster_id: int, method: str, payload: bytes, timeout: f
         yield chunk.payload
 
 
-# ---- 模式感知的网关接入层：_TunnelAwareStub / _agent_call 统一走这里，不再直调 agent_gateway ----
+# ---- 模式感知的网关接入层：_TunnelAwareStub / _agent_call 统一走这里，不再直调 hub ----
 
 def _gateway_is_connected(cluster_id: int) -> bool:
     if _gw_mode() == "remote":
         return _remote_is_connected(cluster_id)
-    from app import agent_gateway
-    return agent_gateway.is_connected(cluster_id)
+    from app import hub
+    return hub.is_connected(cluster_id)
 
 
 def _gateway_call(cluster_id: int, method: str, payload: bytes, timeout: float = 30.0) -> bytes:
     if _gw_mode() == "remote":
         return _remote_call(cluster_id, method, payload, timeout)
-    from app import agent_gateway
-    return agent_gateway.call(cluster_id, method, payload, timeout=timeout)
+    from app import hub
+    return hub.call(cluster_id, method, payload, timeout=timeout)
 
 
 def _gateway_stream_call(cluster_id: int, method: str, payload: bytes, timeout: float | None = 300.0):
     if _gw_mode() == "remote":
         yield from _remote_stream_call(cluster_id, method, payload, timeout)
         return
-    from app import agent_gateway
-    yield from agent_gateway.stream_call(cluster_id, method, payload, timeout=timeout)
+    from app import hub
+    yield from hub.stream_call(cluster_id, method, payload, timeout=timeout)
 
 
 def _gateway_bidi_call(cluster_id: int, method: str, request_iterator, timeout: float | None = None):
@@ -181,8 +181,8 @@ def _gateway_bidi_call(cluster_id: int, method: str, request_iterator, timeout: 
         raise RuntimeError(
             f"AGENT_GATEWAY_MODE=remote 暂不支持双向流（{method} 交互终端），R2 阶段 1 未实现"
         )
-    from app import agent_gateway
-    yield from agent_gateway.bidi_call(cluster_id, method, request_iterator, timeout=timeout)
+    from app import hub
+    yield from hub.bidi_call(cluster_id, method, request_iterator, timeout=timeout)
 
 
 # ==================== R59：Agent 能力协商 ====================
@@ -216,15 +216,15 @@ def _agent_capabilities(cluster_id: int):
     """该集群在线 agent 的能力集合（frozenset）；未连接/remote 模式返回 None（不拦截）"""
     if _gw_mode() == "remote":
         return None  # remote 模式能力查询 R59 阶段 1 未实现，走错误转义兑底
-    from app import agent_gateway
-    return agent_gateway.agent_capabilities(cluster_id)
+    from app import hub
+    return hub.agent_capabilities(cluster_id)
 
 
 def _agent_version(cluster_id: int) -> str:
     if _gw_mode() == "remote":
         return ""
-    from app import agent_gateway
-    return agent_gateway.agent_version(cluster_id) or ""
+    from app import hub
+    return hub.agent_version(cluster_id) or ""
 
 
 def check_agent_feature(cluster_id: int, feature: str) -> str | None:

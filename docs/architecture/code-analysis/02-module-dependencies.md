@@ -24,8 +24,8 @@
 | frontend → api-server | HTTP `/api/v1` | `console/src/services/api.ts:9-12`、`vite.config.ts:11-20`、`nginx.conf:14-19` | Bearer JWT（`api.ts:31-37`） |
 | api-server → ai-service | HTTP :9000 | `api/app/clients/ai_client.py:12-124`（`_post:21`），`config.py:40` | `X-Internal-Token = JWT_SECRET_KEY`（`ai_client.py:28`） |
 | api-server → k8s-executor | gRPC :9090 | `api/app/clients/executor_client.py:544-1407`，`acall:549` | 无（Go 侧裸 `grpc.NewServer()`，`cmd/executor/main.go:95-109`） |
-| api-server ↔ agent-gateway | 进程内 / gRPC :9096 | `agent_gateway.py:135 call`、`agent_gateway_service.py:25-75` | inproc 无；remote 无 |
-| agent → agent-gateway | gRPC 双向流 :9095 | `executor/cmd/agent/main.go:246-247`、`api/app/agent_gateway.py:253` | mTLS 客户端证书 + token sha256（`agent_gateway.py:32-55`） |
+| api-server ↔ agent-gateway | 进程内 / gRPC :9096 | `hub.py:135 call`、`hub_service.py:25-75` | inproc 无；remote 无 |
+| agent → agent-gateway | gRPC 双向流 :9095 | `executor/cmd/agent/main.go:246-247`、`api/app/hub.py:253` | mTLS 客户端证书 + token sha256（`hub.py:32-55`） |
 | api-server → agent（pull） | gRPC :9100 | `executor_client.py:382-464` | Bearer token（`agentbridge/bridge.go:180-246`） |
 | executor / agent → MySQL | GORM / SQL | `executor/internal/watcher/sink.go:137-144`、`internal/database/db.go` | 同一 `DATABASE_URL` |
 | executor / agent → K8s API | client-go | `internal/k8sclient/manager.go`、`internal/executor/` | kubeconfig / in-cluster SA |
@@ -43,7 +43,7 @@ frontend  ──HTTP──▶  api/  ──▶  services/  ──▶  clients/  
                       │                 ▲
                       ├── 直接写 SQL ───┤   （49 个 api 文件）
                       ├── 直调 executor_client      （12 个 api 文件）
-                      └── 直调 agent_gateway.call   （db_connections.py:436）
+                      └── 直调 hub.call   （db_connections.py:436）
 ```
 
 【事实】越层证据：
@@ -102,8 +102,8 @@ frontend  ──HTTP──▶  api/  ──▶  services/  ──▶  clients/  
 
 | 状态 | 位置 | 影响【推断】 |
 |---|---|---|
-| 进程内连接表 `_agents` / `_agents_lock` / `_loop` | `api/app/agent_gateway.py:26-29`；`_agents[cluster_id]` 写入 `:278-279` | inproc 模式无法多副本共享；remote 模式只是搬迁进程，未外置 |
-| 无界队列 | `agent_gateway.py:92-95`（`out=queue.Queue()`、`pending`、`streams`），`put` 在 `:145/:169/:196/:202/:237` 均无界 | 慢/断线 agent 下请求与事件无限堆积，无背压 |
+| 进程内连接表 `_agents` / `_agents_lock` / `_loop` | `api/app/hub.py:26-29`；`_agents[cluster_id]` 写入 `:278-279` | inproc 模式无法多副本共享；remote 模式只是搬迁进程，未外置 |
+| 无界队列 | `hub.py:92-95`（`out=queue.Queue()`、`pending`、`streams`），`put` 在 `:145/:169/:196/:202/:237` 均无界 | 慢/断线 agent 下请求与事件无限堆积，无背压 |
 | RAG 内存索引 | `ai/app/services/rag_service.py:24` 全局 `_INDEX` + TTL(`:7`) + `invalidate_index():36` | 多副本各自持有，60s 内可能脏读 |
 | 仪表盘缓存代次 | `api/app/core/orm_hooks.py:22,32,58` → `redis_client.bump_dashboard_generation_sync`；`api/stats.py:268,1469-1477` | ORM 写入与 SSE 推送通过 Redis 隐式耦合 |
 | watcher 全局态 | `executor/internal/watcher/sink.go:72,96-97,325`；`pod_watcher.go:76-78,521` 内存去重表 | 重启丢失、多实例不一致 |

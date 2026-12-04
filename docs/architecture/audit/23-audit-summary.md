@@ -131,7 +131,7 @@ api-server (FastAPI, :8080) ──HTTP──► ai-service (:9000) ──► 大
 | 编号 | 问题 | 证据 |
 |---|---|---|
 | EXE-03 / SEC-02 | executor `:9090` gRPC 无认证、开 reflection，compose 直接发布到宿主机 → 等价被管集群 cluster-admin | `cmd/executor/main.go:95-109`、`docker-compose.yml:22-23` |
-| K8S-04 / AGT-01 / SEC-03 | agent-gateway `:9096` 明文无鉴权，可 `IssueClientCert` 为任意集群签发证书、`TunnelCall` 下发任意 RPC；且**不在任何 NetworkPolicy 内** | `agent_gateway.py:361-406`、`k8s/networkpolicy.yaml`（只含 executor/ai-service） |
+| K8S-04 / AGT-01 / SEC-03 | agent-gateway `:9096` 明文无鉴权，可 `IssueClientCert` 为任意集群签发证书、`TunnelCall` 下发任意 RPC；且**不在任何 NetworkPolicy 内** | `hub.py:361-406`、`k8s/networkpolicy.yaml`（只含 executor/ai-service） |
 | EXE-05 | agent pull 模式 NodePort 暴露 9100，令牌可为空 | 06 号报告 |
 
 ### B. 越权与租户隔离（5 个）

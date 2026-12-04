@@ -1,6 +1,6 @@
 # 06 Agent 通道审计报告（AutoHealOps）
 
-- 审计对象：集群内 `agent`（`executor/cmd/agent`）↔ 平台 `agent-gateway`（`api/app/agent_gateway.py`）的接入、认证、任务下发与执行链路
+- 审计对象：集群内 `agent`（`executor/cmd/agent`）↔ 平台 `agent-gateway`（`api/app/hub.py`）的接入、认证、任务下发与执行链路
 - 审计方式：**只读**源码审计（未修改任何文件、未装依赖、未连任何环境、未做 git 写操作；仅新建本报告）
 - 结论口径：所有结论带 `文件:行`；无法从源码确认的写「暂时无法确认」
 - 覆盖文件见第 14 节
@@ -10,11 +10,11 @@
 ## 1. 结论摘要
 
 1. **协议是 gRPC 双向流（HTTP/2），不是 WebSocket、不是轮询**：`rpc Tunnel(stream AgentFrame) returns (stream AgentFrame)`（`executor/proto/agent.proto:11-13`，Python 侧同定义 `api/app/proto/agent.proto:12`）。一个 `AgentFrame` 用 `type` 字段承载 7 种帧语义（register/request/response/ping/pong/event + 4 种 stream 帧），`method` + `payload` 是两个自由字符串/字节字段（`agent.proto:15-29`）。
-2. **注册 = 建流后的第一帧，只校验「接入令牌的 sha256」**：`sha256(token) == clusters.agent_token_hash`，通过即把 `agent_status='connected'`、`agent_last_seen_at=now()` 写回 `clusters` 表（`agent_gateway.py:44-57`）。**mTLS 客户端证书只做链校验，不与 `cluster_id` 绑定**（`agent_gateway.py:396-398` 只设 `require_client_auth=True`，全函数无 CN 比对）。
+2. **注册 = 建流后的第一帧，只校验「接入令牌的 sha256」**：`sha256(token) == clusters.agent_token_hash`，通过即把 `agent_status='connected'`、`agent_last_seen_at=now()` 写回 `clusters` 表（`hub.py:44-57`）。**mTLS 客户端证书只做链校验，不与 `cluster_id` 绑定**（`hub.py:396-398` 只设 `require_client_auth=True`，全函数无 CN 比对）。
 3. **CA 私钥明文落盘在 `data/agent-ca/ca.key`（0600）**，Web 侧无任何「签发/吊销」管理面；客户端证书 1825 天有效、**无 CRL/OCSP、无到期提醒**；`revoke` 只清 token 哈希、既不回收证书也不踢在线连接（`clusters.py:648-659`）。**每拉一次 `install.yaml` 就新签一张证书**（`clusters.py:356`），证书数量只增不减。
-4. **心跳是「gRPC keepalive」，不是应用层 ping/pong**：agent 侧 `keepalive{30s/10s, PermitWithoutStream}`（`main.go:195-199`），网关侧对称配置（`agent_gateway.py:361-370`）。协议里定义的 `ping`/`pong` 在平台侧**没有任何发送点**（`agent_gateway.py:318-319` 只处理 pong，注释点明），agent 侧应答分支是死代码（`main.go:352-353`）。`agent_last_seen_at` 只在注册时写一次，**不能当「最后心跳」用**。
-5. **任务下发是「per-connection 无界队列 + threading.Event 等结果」**：`call()` 生成 `req_id` → 塞 `a.out`(queue.Queue) → 出站循环逐帧 `yield`（`agent_gateway.py:135-153,331-337`）；agent 侧 `case "request"` **在收包主循环里同步执行**（`main.go:362-365` → `handleRequest` → `bridge.Call` → 本机 loopback executor），因此**单个 agent 同一时刻只能跑 1 个 unary 请求**，一个 30s 慢调用会把该集群后续所有请求排队到超时。
-6. **无取消、无幂等、无去重**：平台超时只是 `pending.pop()` 后抛 `TimeoutError`（`agent_gateway.py:147-150`），**不向 agent 发 cancel**，agent 会继续把 `DeleteResource`/`ScaleWorkload`/`DropDatabase` 执行完；同一操作重试就是二次执行。全链路没有任何幂等键（`req_id` 仅用于关联响应）。
+4. **心跳是「gRPC keepalive」，不是应用层 ping/pong**：agent 侧 `keepalive{30s/10s, PermitWithoutStream}`（`main.go:195-199`），网关侧对称配置（`hub.py:361-370`）。协议里定义的 `ping`/`pong` 在平台侧**没有任何发送点**（`hub.py:318-319` 只处理 pong，注释点明），agent 侧应答分支是死代码（`main.go:352-353`）。`agent_last_seen_at` 只在注册时写一次，**不能当「最后心跳」用**。
+5. **任务下发是「per-connection 无界队列 + threading.Event 等结果」**：`call()` 生成 `req_id` → 塞 `a.out`(queue.Queue) → 出站循环逐帧 `yield`（`hub.py:135-153,331-337`）；agent 侧 `case "request"` **在收包主循环里同步执行**（`main.go:362-365` → `handleRequest` → `bridge.Call` → 本机 loopback executor），因此**单个 agent 同一时刻只能跑 1 个 unary 请求**，一个 30s 慢调用会把该集群后续所有请求排队到超时。
+6. **无取消、无幂等、无去重**：平台超时只是 `pending.pop()` 后抛 `TimeoutError`（`hub.py:147-150`），**不向 agent 发 cancel**，agent 会继续把 `DeleteResource`/`ScaleWorkload`/`DropDatabase` 执行完；同一操作重试就是二次执行。全链路没有任何幂等键（`req_id` 仅用于关联响应）。
 7. **平台侧授权在 API 层（`user_permission_service.check_cluster_permission`），agent/executor 层零校验**：`resources.py` 78 处 `_deny_cluster` 是真正的鉴权点；agent 侧 `Bridge` 明确「不论请求里的 cluster_id 是多少，都返回本集群」（`bridge.go:108-113`），executor gRPC 只读 `trace-id`、不读任何身份（`grpc/server.go:60-79`）。**任何能直连 9090 / 9096 / 9100 的主体都绕过全部授权。**
 8. **「云原生 RBAC / impersonation」运行链未接通**：`rbac_service.build_impersonation_groups()`（`rbac_service.py:40-56`）全仓无调用方，`k8sclient.Manager.ImpersonatedClient()`（`manager.go:161-175`）全仓无调用方 → 所有 k8s 操作实际以 agent 的 ServiceAccount（`apiGroups:* / resources:* / verbs: 全套 + impersonate`，`clusters.py:441-467`）执行，平台 UI 上「RBAC 已接入（impersonation 启用）」是**误导性状态**。
 9. **3 个 P0 级问题**：①内部网关 9096 无鉴权，可匿名签发 CA 证书 + 向任意在线 agent 下发任意 method；②接入令牌以明文写在 agent Deployment 的 args 里（`clusters.py:427`），集群内任何能 `get pods` 的人都能拿到 → 配合匿名 `install.yaml` 换到 CA 签发的证书 → **顶替真实 agent 注册、劫持该集群的隧道**；③`DropDatabase`/`ImportSqlRaw`/`DeleteResource`/`ExecPodStream` 这类破坏性 method 可通过上述两条路径任意触发，且无平台侧二次确认。
@@ -46,8 +46,8 @@ message AgentFrame {
 }
 ```
 
-- 实际用到的 `type` 值比注释多 4 个：`stream_open` / `stream_msg` / `stream_end` / `stream_error`（`agent_gateway.py:169,196,202,206`；`main.go:367,429,439`），注释未同步。
-- 服务端实现是**同步 grpc server + 后台线程池**：`grpc.server(ThreadPoolExecutor(max_workers=20))`（`agent_gateway.py:361-362`），`Tunnel` 里为每个连接起一个 daemon reader 线程读上行帧（`agent_gateway.py:323`），主线程往 `a.out` 取帧 yield 下去（`agent_gateway.py:331-337`）。
+- 实际用到的 `type` 值比注释多 4 个：`stream_open` / `stream_msg` / `stream_end` / `stream_error`（`hub.py:169,196,202,206`；`main.go:367,429,439`），注释未同步。
+- 服务端实现是**同步 grpc server + 后台线程池**：`grpc.server(ThreadPoolExecutor(max_workers=20))`（`hub.py:361-362`），`Tunnel` 里为每个连接起一个 daemon reader 线程读上行帧（`hub.py:323`），主线程往 `a.out` 取帧 yield 下去（`hub.py:331-337`）。
 - 客户端：`grpc.NewClient(*platform, dialOpts...)` + `client.Tunnel(ctx)`（`main.go:222-224,242-243`）。
 - **云侧只有一条服务、一个 RPC**：`Tunnel` 本身不区分读/写，请求与响应共用同一条流——这是后面「同一 agent 串行」与「无背压」的结构性根源。
 
@@ -55,7 +55,7 @@ message AgentFrame {
 
 | 形态 | 谁发起连接 | 证据 | 能力差异 |
 |---|---|---|---|
-| push（默认） | agent → 平台 `:9095` mTLS 长连接 | `main.go:222-238`，`agent_gateway.py:351-412` | 全量：unary + 服务端流 + 双向流 + 上行 event（指标/事件/告警/主机/DB） |
+| push（默认） | agent → 平台 `:9095` mTLS 长连接 | `main.go:222-238`，`hub.py:351-412` | 全量：unary + 服务端流 + 双向流 + 上行 event（指标/事件/告警/主机/DB） |
 | pull | 平台 → agent `:9100`（gRPC 明文/可选 TLS） | `bridge.go:164-200`，`main.go:207-220` | **无** watcher/指标/事件/配额推送（注释与代码一致：pull 分支 `return`，推送协程只在 push 分支启动） |
 
 pull 模式平台侧 channel 是 `grpc.insecure_channel(url)`（`executor_client.py:399-405`），令牌走 metadata `authorization: Bearer <token>`（`executor_client.py:409-410`）→ **token 明文过网**（详见 AGT-10）。
@@ -75,16 +75,16 @@ pull 模式平台侧 channel 是 `grpc.insecure_channel(url)`（`executor_client
 | 环节 | 实现 | 证据 |
 |---|---|---|
 | agent 发起 | 建流后第一帧 `{type:"register", cluster_id, token, version, capabilities}` | `main.go:261` |
-| 平台校验 | `sha256(token)` 与 `clusters.agent_token_hash` 比对；空哈希视为已吊销 | `agent_gateway.py:47-49` |
-| 校验通过 | `agent_status="connected"`、`agent_last_seen_at=now()`、`agent_version`、`agent_capabilities`(JSON) 落 `clusters` | `agent_gateway.py:50-55` |
-| 校验失败 | `context.abort(UNAUTHENTICATED, err)` 直接断流，**不做失败计数/封禁/告警升级** | `agent_gateway.py:270-273` |
-| 注册成功 | 回 `register_ack`，连接放入**进程内** `_agents[cluster_id]` | `agent_gateway.py:274-281` |
-| 注册后动作 | 立即 `_push_config()` 下发告警策略 JSON（8s 超时，失败仅 warn） | `agent_gateway.py:225-240` |
-| 注册后动作 | 若 `rbac_mode=="off"` → 异步 `rbac_service.setup_cluster_rbac()` | `agent_gateway.py:56-59,65-72` |
+| 平台校验 | `sha256(token)` 与 `clusters.agent_token_hash` 比对；空哈希视为已吊销 | `hub.py:47-49` |
+| 校验通过 | `agent_status="connected"`、`agent_last_seen_at=now()`、`agent_version`、`agent_capabilities`(JSON) 落 `clusters` | `hub.py:50-55` |
+| 校验失败 | `context.abort(UNAUTHENTICATED, err)` 直接断流，**不做失败计数/封禁/告警升级** | `hub.py:270-273` |
+| 注册成功 | 回 `register_ack`，连接放入**进程内** `_agents[cluster_id]` | `hub.py:274-281` |
+| 注册后动作 | 立即 `_push_config()` 下发告警策略 JSON（8s 超时，失败仅 warn） | `hub.py:225-240` |
+| 注册后动作 | 若 `rbac_mode=="off"` → 异步 `rbac_service.setup_cluster_rbac()` | `hub.py:56-59,65-72` |
 
-- **注册信息存哪**：全部落在 `clusters` 单表（`agent_status`/`agent_last_seen_at`/`agent_version`/`agent_capabilities`/`agent_namespace`/`agent_image`）；**连接对象本身只在 api-server（或 agent-gateway）进程内存里**（`agent_gateway.py:26` `_agents: dict[int, _AgentConn]`），无 Redis/DB 记录 → 多副本/重启即全丢。
+- **注册信息存哪**：全部落在 `clusters` 单表（`agent_status`/`agent_last_seen_at`/`agent_version`/`agent_capabilities`/`agent_namespace`/`agent_image`）；**连接对象本身只在 api-server（或 agent-gateway）进程内存里**（`hub.py:26` `_agents: dict[int, _AgentConn]`），无 Redis/DB 记录 → 多副本/重启即全丢。
 - token 生成：`secrets.token_urlsafe(199)`（266 字符，`clusters.py:200-206`），强度足够；只在 `clusters.agent_token_hash` 存 sha256，**明文 token 只在创建响应与安装命令里出现一次**（`clusters.py:254-256`）——但随后被写进 Deployment args（`clusters.py:427`），等于永久留在集群里（AGT-02）。
-- 注册校验**不看证书主体**：`_verify_and_mark` 只接收 `cluster_id/token/version/capabilities`（`agent_gateway.py:32`），TLS 层只做 CA 链校验（`agent_gateway.py:396-398`）→ 一张「集群 A 的证书」可以监听/注册「集群 B」（只要知道 B 的 token）。
+- 注册校验**不看证书主体**：`_verify_and_mark` 只接收 `cluster_id/token/version/capabilities`（`hub.py:32`），TLS 层只做 CA 链校验（`hub.py:396-398`）→ 一张「集群 A 的证书」可以监听/注册「集群 B」（只要知道 B 的 token）。
 
 ---
 
@@ -97,12 +97,12 @@ pull 模式平台侧 channel 是 `grpc.insecure_channel(url)`（`executor_client
 | CA 算法/年限 | ECDSA P-256 自签，`BasicConstraints(ca=True, path_length=0)`，10 年 | `agent_pki.py:40-78` |
 | CA 私钥位置 | `data/agent-ca/ca.key`（相对仓库根解析），`chmod 0600`，**无口令、无 KMS、无加密** | `agent_pki.py:19-27,34-37,73-74`；`config.py:93` |
 | K8s 形态 | 挂 RWO PVC `autohealops-agent-ca` 到 `/var/lib/autohealops/agent-ca` | `k8s/deployments.yaml:113-115,136-140`；`k8s/pvc-agent-ca.yaml` |
-| 网关服务端证书 | `ensure_server_cert(hosts)`，SAN 取自 `AGENT_GATEWAY_PUBLIC_ADDR` + `PLATFORM_PUBLIC_URL` host，730 天 | `agent_gateway.py:375-390`；`agent_pki.py:81-131` |
+| 网关服务端证书 | `ensure_server_cert(hosts)`，SAN 取自 `AGENT_GATEWAY_PUBLIC_ADDR` + `PLATFORM_PUBLIC_URL` host，730 天 | `hub.py:375-390`；`agent_pki.py:81-131` |
 | 客户端证书 | `CN=autohealops-agent-<cluster_id>`，`EKU=CLIENT_AUTH`，**1825 天** | `agent_pki.py:140-169` |
-| mTLS 强制 | `ssl_server_credentials(..., root_certificates=ca, require_client_auth=True)` | `agent_gateway.py:396-398` |
-| 明文降级 | `AGENT_TLS_ENABLED=false` → `add_insecure_port`，只打 warning | `agent_gateway.py:405-411`；`config.py:89` |
+| mTLS 强制 | `ssl_server_credentials(..., root_certificates=ca, require_client_auth=True)` | `hub.py:396-398` |
+| 明文降级 | `AGENT_TLS_ENABLED=false` → `add_insecure_port`，只打 warning | `hub.py:405-411`；`config.py:89` |
 | 签发入口 A（inproc） | `GET /api/v1/clusters/{id}/agent/install.yaml?token=...` → 现场签发并内联进 Secret，**接口本身不要求登录** | `clusters.py:259-292,340-360` |
-| 签发入口 B（remote） | 内部 gRPC `:9096 IssueClientCert(cluster_id, days)`，**无任何鉴权** | `agent_gateway_service.py:65-75` |
+| 签发入口 B（remote） | 内部 gRPC `:9096 IssueClientCert(cluster_id, days)`，**无任何鉴权** | `hub_service.py:65-75` |
 | 吊销 | `POST /clusters/{id}/agent/revoke` → `agent_token_hash=""`、`agent_status="revoked"`；**不动证书、不踢连接** | `clusters.py:648-659` |
 | 到期/轮换 | 无 CRL、无 OCSP、无证书到期巡检、无轮换流程；每次拉 install.yaml 重新签一张 | `agent_pki.py` 全文无吊销相关代码；`clusters.py:356` |
 
@@ -110,7 +110,7 @@ pull 模式平台侧 channel 是 `grpc.insecure_channel(url)`（`executor_client
 
 1. **证书 ≠ 集群身份**：mTLS 只证明「持有 CA 签发的任意一张客户端证书」。真实身份判定 100% 依赖 register 帧里的 token。
 2. **吊销不闭环**：`revoke` 后，
-   - 已建立的隧道**不会被断开**（`agent_gateway.py` 无任何按 cluster 主动踢线的入口，只有 `stop_server()` 全量踢，`agent_gateway.py:426-434`）；
+   - 已建立的隧道**不会被断开**（`hub.py` 无任何按 cluster 主动踢线的入口，只有 `stop_server()` 全量踢，`hub.py:426-434`）；
    - 已下发的证书**仍然有效**（下次只要 token 再泄露/未清库即可复用；或直接走 AGT-01 的 9096 通道签发新证书）。
 3. **签发面过大**：`install.yaml` 用「query string 里的 token」当唯一凭证，该 URL 会进 nginx access log、浏览器历史、CI 日志（`clusters.py:254` `install_command` 直接把 token 拼进命令行）。
 
@@ -120,10 +120,10 @@ pull 模式平台侧 channel 是 `grpc.insecure_channel(url)`（`executor_client
 
 | 维度 | 协议定义 | 实际实现 |
 |---|---|---|
-| 应用层心跳 | `type` 注释含 `ping`/`pong`（`agent.proto:16`） | 平台**从不发 ping**（`agent_gateway.py` 无 `type="ping"` 的构造）；只处理收到的 `pong` 且 `pass`（`agent_gateway.py:318-319`）；agent 侧「收 ping 回 pong」（`main.go:352-353`）是死代码 |
-| 传输层保活 | — | gRPC keepalive：agent `Time=30s, Timeout=10s, PermitWithoutStream=true`（`main.go:195-199`）；网关 `keepalive_time_ms=30000 / timeout=10000 / permit_without_calls=1 / max_pings_without_data=0 / min_time_between_pings_ms=10000`（`agent_gateway.py:361-370`） |
-| `last_seen` 更新 | — | **只在注册那一刻写一次**（`agent_gateway.py:51`）；之后无任何更新点（全仓 grep `agent_last_seen_at` 仅此一处写） |
-| 掉线判定 | — | ①`is_connected()` 看 `_agents` 里对象 `alive`（`agent_gateway.py:106-110`）；②隧道 `finally` 里 `alive=False` + 从字典摘除 + `_mark_disconnected()`（`agent_gateway.py:338-348`）；③后台 `_agent_cluster_health_loop` 每 60s 经隧道 `HealthCheck`，**连续 2 次失败**才写 `status=unreachable`（`main.py:181-231`，判定在 212-217） |
+| 应用层心跳 | `type` 注释含 `ping`/`pong`（`agent.proto:16`） | 平台**从不发 ping**（`hub.py` 无 `type="ping"` 的构造）；只处理收到的 `pong` 且 `pass`（`hub.py:318-319`）；agent 侧「收 ping 回 pong」（`main.go:352-353`）是死代码 |
+| 传输层保活 | — | gRPC keepalive：agent `Time=30s, Timeout=10s, PermitWithoutStream=true`（`main.go:195-199`）；网关 `keepalive_time_ms=30000 / timeout=10000 / permit_without_calls=1 / max_pings_without_data=0 / min_time_between_pings_ms=10000`（`hub.py:361-370`） |
+| `last_seen` 更新 | — | **只在注册那一刻写一次**（`hub.py:51`）；之后无任何更新点（全仓 grep `agent_last_seen_at` 仅此一处写） |
+| 掉线判定 | — | ①`is_connected()` 看 `_agents` 里对象 `alive`（`hub.py:106-110`）；②隧道 `finally` 里 `alive=False` + 从字典摘除 + `_mark_disconnected()`（`hub.py:338-348`）；③后台 `_agent_cluster_health_loop` 每 60s 经隧道 `HealthCheck`，**连续 2 次失败**才写 `status=unreachable`（`main.py:181-231`，判定在 212-217） |
 | 半开连接 | 代码注释记录了历史故障 | 2026-11-23 加 keepalive 前「平台显示已接入但所有 RPC 不通，只能重启 agent Pod」（`main.go:189-194` 注释） |
 
 **判定口径问题**：`_mark_disconnected` 会把 `agent_status` 改成 `disconnected`，但**不写 `agent_last_seen_at`**，也不记录「最后断线时间」→ 前端「最后在线时间」字段语义模糊（实际是最后注册时间，见 ARCH-14）。另外健康检查只筛 `agent_status=="connected"`（`main.py:200`），一旦被标成 `disconnected` 就再也不会被健康检查探活，只能等 agent 自己重连 —— 若 agent 侧重连逻辑卡死（例如 keepalive 未触发），**该集群会永久停留在 disconnected 且无人探活**。
@@ -141,9 +141,9 @@ pull 模式平台侧 channel 是 `grpc.insecure_channel(url)`（`executor_client
       └─ executor_client.acall(executor_client.delete_workload, ...)
           └─ _grpc_semaphore(8) + asyncio.to_thread         # executor_client.py:24-32
               └─ _TunnelAwareStub.__getattr__("DeleteResource")._call(req)
-                  ├─ _gateway_is_connected(cid)             # inproc: agent_gateway.is_connected
+                  ├─ _gateway_is_connected(cid)             # inproc: hub.is_connected
                   ├─ _gateway_call(cid, "DeleteResource", req.SerializeToString(), timeout=30)
-                  │    └─ agent_gateway.call()              # agent_gateway.py:135-153
+                  │    └─ hub.call()              # hub.py:135-153
                   │        ├─ req_id = uuid4().hex
                   │        ├─ a.pending[req_id] = {event, payload, error}
                   │        ├─ a.out.put(AgentFrame(type="request", req_id, method, payload))
@@ -158,7 +158,7 @@ agent 侧：
                     └─ internal/grpc.Server.DeleteResource → executor.Executor → client-go → k8s API
     └─ send(AgentFrame(type="response", req_id, payload))    # main.go:363-366
 平台侧 reader 线程：
-  agent_gateway.py:303-310  slot = a.pending[req_id]; payload/error; event.set()
+  hub.py:303-310  slot = a.pending[req_id]; payload/error; event.set()
 ```
 
 ### 6.2 失败与超时处理（逐层）
@@ -167,10 +167,10 @@ agent 侧：
 |---|---|---|---|
 | 前端 axios | 30s 全局 | 直接报网络错误，后端仍在跑 | `api.ts:10-11`（见 04 报告 ARCH-16） |
 | api-server 信号量 | `Semaphore(8)` 排队 | 排队期间占用调用方协程 | `executor_client.py:24-32` |
-| 隧道 unary | `call(timeout=30)` 默认，调用方可覆盖 | `TimeoutError("agent 隧道超时（method）")`，**pending 摘除、响应丢弃、不发 cancel** | `agent_gateway.py:147-152` |
-| 隧道流式 | `stream_call(timeout=300)` / `bidi_call(timeout=None)` | 超时抛 `TimeoutError`，`streams.pop()`；agent 侧 goroutine 仍继续跑 | `agent_gateway.py:159-183,186-222` |
+| 隧道 unary | `call(timeout=30)` 默认，调用方可覆盖 | `TimeoutError("agent 隧道超时（method）")`，**pending 摘除、响应丢弃、不发 cancel** | `hub.py:147-152` |
+| 隧道流式 | `stream_call(timeout=300)` / `bidi_call(timeout=None)` | 超时抛 `TimeoutError`，`streams.pop()`；agent 侧 goroutine 仍继续跑 | `hub.py:159-183,186-222` |
 | agent→本地 executor | `Call` 默认 60s（仅当 ctx 无 deadline） | 返回 gRPC 错误字符串给平台 | `bridge.go:265-271` |
-| 隧道断开 | — | `a.alive=False`；`fail_streams("agent 隧道断开")` 把异常塞进所有流式队列；unary 的 `pending` **不被唤醒** → 只能各自等到超时 | `agent_gateway.py:338-340,101-104` |
+| 隧道断开 | — | `a.alive=False`；`fail_streams("agent 隧道断开")` 把异常塞进所有流式队列；unary 的 `pending` **不被唤醒** → 只能各自等到超时 | `hub.py:338-340,101-104` |
 | 执行计划 | `execute_plan(timeout=600)` | 逐条 yield，遇错中止 | `executor_client.py:624-646` |
 
 **关键缺陷**：①**无取消通道** —— 平台超时/用户断开后，agent 仍会把破坏性操作执行完（`DeleteResource`/`ScaleWorkload`/`DropDatabase`/`RunScript`），平台侧拿不到结果，用户看到「失败」但集群已被改；②**无幂等/去重** —— 用户重试即二次执行；③**流式与 unary 混用同一条连接**，一个 600s 的 `ExecutePlan` 会把该 agent 上所有 unary 请求排队（因为 agent 主循环同步处理 `request`，只有 `stream_open` 才 `go func`，`main.go:421-427`）。
@@ -183,12 +183,12 @@ agent 侧：
 |---|---|---|
 | 断线重连 | 已实现：外层 `for ctx.Err()==nil` 循环 + 固定 3s 退避（无指数退避/抖动） | `main.go:229-239` |
 | 重连后重建状态 | 重新 `register` → 重新拉起 5 个上报协程（`runTunnel` 每次全量重建） | `main.go:248-300` |
-| 滚动升级双隧道 | 已处理：新连接覆盖 `_agents[cluster_id]`，旧连接 finally 里比对 `_agents.get(cid) is not a` 才标离线 | `agent_gateway.py:341-348` |
-| 任务幂等键 | **完全无**。`req_id` 只用于关联响应，不跨请求去重；agent 侧无任何缓存/去重表 | `agent_gateway.py:141`；`main.go:455-589` |
+| 滚动升级双隧道 | 已处理：新连接覆盖 `_agents[cluster_id]`，旧连接 finally 里比对 `_agents.get(cid) is not a` 才标离线 | `hub.py:341-348` |
+| 任务幂等键 | **完全无**。`req_id` 只用于关联响应，不跨请求去重；agent 侧无任何缓存/去重表 | `hub.py:141`；`main.go:455-589` |
 | 每 agent 并发上限 | **隐式 = 1**（`case "request"` 同步执行，`main.go:362-365`）；流式不受此限（`go func`，`main.go:421`） | 无显式限流代码 |
-| 平台侧每 agent 队列 | 无界 `queue.Queue()`（`agent_gateway.py:92`），**无长度上限、无背压、无 per-agent 配额** | 同上 |
-| 全局并发 | gateway `ThreadPoolExecutor(20)` → 最多 20 条并发隧道（每条隧道长期占用 1 个 worker 线程）；api-server 侧 `Semaphore(8)` 限所有 executor 调用 | `agent_gateway.py:361-362`；`executor_client.py:24` |
-| 任务排队可见性 | 无队列深度/等待时长指标；只有 `logger.info("隧道下发 cluster=%s method=%s")` | `agent_gateway.py:142` |
+| 平台侧每 agent 队列 | 无界 `queue.Queue()`（`hub.py:92`），**无长度上限、无背压、无 per-agent 配额** | 同上 |
+| 全局并发 | gateway `ThreadPoolExecutor(20)` → 最多 20 条并发隧道（每条隧道长期占用 1 个 worker 线程）；api-server 侧 `Semaphore(8)` 限所有 executor 调用 | `hub.py:361-362`；`executor_client.py:24` |
+| 任务排队可见性 | 无队列深度/等待时长指标；只有 `logger.info("隧道下发 cluster=%s method=%s")` | `hub.py:142` |
 
 ---
 
@@ -254,11 +254,11 @@ async def build_impersonation_groups(user: User) -> list[str]:
 
 | 风险 | 是否成立 | 关键证据 | 影响 |
 |---|---|---|---|
-| **任意命令执行（无需用户身份）** | ✅ | `agent_gateway_service.py:25-57`（9096 `TunnelCall` 无鉴权）+ `main.go:585`（任意 method 转发）+ `ExecInPod/ExecPodStream/RunScript` | 内网任一 Pod 可对任意在线 agent 执行任意 k8s 操作/容器命令 |
-| **证书私钥泄露面** | ✅ | 匿名 `install.yaml`（`clusters.py:259-292`）返回 `tls.key`；9096 `IssueClientCert` 匿名可调（`agent_gateway_service.py:65-75`）；CA 私钥明文 0600（`agent_pki.py:73-74`） | 任何能触达 9096 的主体拿到 CA 签发证书；CA 私钥泄露 = 可签任意证书 |
-| **token 重放 / 隧道劫持** | ✅ | token 写在 Deployment args（`clusters.py:427`）+ 证书与 cluster 不绑定（`agent_gateway.py:47-49`）+ 新连接覆盖 `_agents`（`agent_gateway.py:278-279`） | 集群内 `get pods` 权限者 → 拉 install.yaml 得证书 → 顶替 agent 注册 → 劫持该集群全部隧道（伪造返回、截获平台下发的所有命令） |
+| **任意命令执行（无需用户身份）** | ✅ | `hub_service.py:25-57`（9096 `TunnelCall` 无鉴权）+ `main.go:585`（任意 method 转发）+ `ExecInPod/ExecPodStream/RunScript` | 内网任一 Pod 可对任意在线 agent 执行任意 k8s 操作/容器命令 |
+| **证书私钥泄露面** | ✅ | 匿名 `install.yaml`（`clusters.py:259-292`）返回 `tls.key`；9096 `IssueClientCert` 匿名可调（`hub_service.py:65-75`）；CA 私钥明文 0600（`agent_pki.py:73-74`） | 任何能触达 9096 的主体拿到 CA 签发证书；CA 私钥泄露 = 可签任意证书 |
+| **token 重放 / 隧道劫持** | ✅ | token 写在 Deployment args（`clusters.py:427`）+ 证书与 cluster 不绑定（`hub.py:47-49`）+ 新连接覆盖 `_agents`（`hub.py:278-279`） | 集群内 `get pods` 权限者 → 拉 install.yaml 得证书 → 顶替 agent 注册 → 劫持该集群全部隧道（伪造返回、截获平台下发的所有命令） |
 | **注册接口未鉴权** | 部分（install.yaml 用 token 当凭证，属有意设计但过宽） | `clusters.py:259-292` 注释明确「不需要登录」 | 泄露面 = 一张 CA 证书 + 可枚举集群 id |
-| **破坏性操作无审批/无审计** | ✅ | `resources.py:1150` `exec_pod` 无 `audit_service` 调用；隧道日志只有 cluster/method（`agent_gateway.py:142`） | 无法追溯「谁在哪个集群执行了什么」 |
+| **破坏性操作无审批/无审计** | ✅ | `resources.py:1150` `exec_pod` 无 `audit_service` 调用；隧道日志只有 cluster/method（`hub.py:142`） | 无法追溯「谁在哪个集群执行了什么」 |
 | **pull 模式明文** | ✅ | `executor_client.py:399-405` `insecure_channel` + `executor_client.py:409-410` Bearer token | 同网段嗅探 → 直连 agent 的完整能力 |
 | **CA 单点** | ✅ | RWO PVC + 单副本 Recreate（`deployments.yaml:86-90,136-140`） | CA 丢失 → 全部 agent 需重装 |
 
@@ -270,7 +270,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
 2) curl "http://<platform>/api/v1/clusters/<id>/agent/install.yaml?token=<token>"
    → 无需登录，返回 tls.crt/tls.key（CA 现场签发）                                    [clusters.py:259-292,356]
 3) 用该证书 + token 连 platform:9095，发 register 帧
-   → 网关不校验证书 CN，直接接受，覆盖 _agents[cluster_id]                            [agent_gateway.py:259-281]
+   → 网关不校验证书 CN，直接接受，覆盖 _agents[cluster_id]                            [hub.py:259-281]
 4) 之后平台对该集群的每一次 Read/Exec/Delete 都发给攻击者；
    攻击者可返回伪造的 Pod/Secret 列表、把用户的删除命令吞掉、或把真实 agent 踢出路由。
 ```
@@ -283,26 +283,26 @@ async def build_impersonation_groups(user: User) -> list[str]:
 
 | 功能 | 状态 | 证据文件:行 | 备注 |
 |---|---|---|---|
-| gRPC 双向隧道（push） | 已实现（有代码依据） | `agent.proto:11-13`；`agent_gateway.py:252-348`；`main.go:242-453` | 单连接、单 RPC |
+| gRPC 双向隧道（push） | 已实现（有代码依据） | `agent.proto:11-13`；`hub.py:252-348`；`main.go:242-453` | 单连接、单 RPC |
 | pull 模式（平台直连 agent） | 部分实现 | `bridge.go:164-200`；`main.go:207-220` | 推送类能力不启用；平台侧明文 channel |
-| 令牌注册（sha256） | 已实现（有代码依据） | `agent_gateway.py:32-62` | 无失败计数/封禁 |
-| mTLS（CA 签发 + 双向校验） | 已实现（有代码依据） | `agent_gateway.py:372-404`；`agent_pki.py:140-169` | 证书不与 cluster 绑定 |
+| 令牌注册（sha256） | 已实现（有代码依据） | `hub.py:32-62` | 无失败计数/封禁 |
+| mTLS（CA 签发 + 双向校验） | 已实现（有代码依据） | `hub.py:372-404`；`agent_pki.py:140-169` | 证书不与 cluster 绑定 |
 | 证书吊销 / CRL / 轮换 | 完全未实现 | `agent_pki.py` 全文；`clusters.py:648-659` | 只有 token 吊销 |
-| 应用层心跳（ping/pong） | 完全未实现（死代码） | `agent_gateway.py:318-319`；`main.go:352-353` | 实为 keepalive |
-| `last_seen` 持续更新 | 完全未实现 | `agent_gateway.py:51`（唯一写点） | 语义 = 最后注册时间 |
-| 掉线判定 | 已实现（有代码依据） | `agent_gateway.py:338-348`；`main.go:181-231` | disconnected 后不再探活 |
+| 应用层心跳（ping/pong） | 完全未实现（死代码） | `hub.py:318-319`；`main.go:352-353` | 实为 keepalive |
+| `last_seen` 持续更新 | 完全未实现 | `hub.py:51`（唯一写点） | 语义 = 最后注册时间 |
+| 掉线判定 | 已实现（有代码依据） | `hub.py:338-348`；`main.go:181-231` | disconnected 后不再探活 |
 | 断线重连（3s 固定） | 已实现（有代码依据） | `main.go:229-239` | 无退避抖动 |
-| 任务下发 / 结果回传 | 已实现（有代码依据） | `agent_gateway.py:135-153,303-310` | req_id 关联 |
-| 任务取消 / 超时后中止 | 完全未实现 | `agent_gateway.py:147-150` | 超时不通知 agent |
+| 任务下发 / 结果回传 | 已实现（有代码依据） | `hub.py:135-153,303-310` | req_id 关联 |
+| 任务取消 / 超时后中止 | 完全未实现 | `hub.py:147-150` | 超时不通知 agent |
 | 幂等 / 去重 | 完全未实现 | 全链路无幂等键 | 重试即重复执行 |
 | 每 agent 并发控制 | 完全未实现（隐式串行） | `main.go:362-365` | 慢调用阻塞后续 |
-| 队列上限 / 背压 | 完全未实现 | `agent_gateway.py:92` 无界 Queue | 内存增长风险 |
+| 队列上限 / 背压 | 完全未实现 | `hub.py:92` 无界 Queue | 内存增长风险 |
 | 能力协商（R59） | 部分实现 | `executor_client.py:183-233`；`main.go:52-66` | remote 模式返回 None（`executor_client.py:186-189`） |
 | 平台侧集群/命名空间授权 | 已实现（有代码依据） | `user_permission_service.py:47-88`；`resources.py:31-35` | 仅在 API 层 |
 | agent/executor 侧授权 | 完全未实现 | `grpc/server.go:60-79`；`bridge.go:108-113` | 直达即绕过 |
 | 云原生 impersonation 运行链 | 完全未实现（死代码） | `rbac_service.py:40-56`；`manager.go:161-175` | UI 显示「已接入」误导 |
 | agent 版本/升级 | 已实现（有代码依据） | `clusters.py:516-646` | 走隧道改 Deployment 镜像 |
-| 操作审计（谁执行了什么） | 完全未实现 | `agent_gateway.py:142` 仅 cluster+method | 无 user_id |
+| 操作审计（谁执行了什么） | 完全未实现 | `hub.py:142` 仅 cluster+method | 无 user_id |
 
 ---
 
@@ -324,14 +324,14 @@ async def build_impersonation_groups(user: User) -> list[str]:
   与 CA 公钥；②可直接 TunnelCall(cluster_id, "DeleteResource"/"ExecPodStream"/"DropDatabase")
   对已注册 agent 执行任意操作，且不经过 api-server 的任何权限校验与审计。
 代码位置：
-  api/app/agent_gateway_service.py:65-75（IssueClientCert 无鉴权）
-  api/app/agent_gateway_service.py:25-57（TunnelCall 无鉴权）
-  api/app/agent_gateway_service.py:78-87（add_insecure_port(9096)）
+  api/app/hub_service.py:65-75（IssueClientCert 无鉴权）
+  api/app/hub_service.py:25-57（TunnelCall 无鉴权）
+  api/app/hub_service.py:78-87（add_insecure_port(9096)）
   k8s/services.yaml:84-97（ClusterIP 9096 对全集群可达）
 涉及函数或类：AgentGatewayInternalServicer.TunnelCall / TunnelStreamCall / IssueClientCert
 调用链：
   集群内任意 Pod → :9096 IssueClientCert → 得到 tls.crt/tls.key
-  集群内任意 Pod → :9096 TunnelCall(cid, "DeleteResource", payload) → agent_gateway.call
+  集群内任意 Pod → :9096 TunnelCall(cid, "DeleteResource", payload) → hub.call
     → agent handleRequest → bridge.Call → 本地 executor → k8s API 删除资源
 根本原因：内部网关按「集群内可信网络」设计，未做服务间认证（与 ARCH-07/ARCH-09 同源）
 可能影响：集群内提权为「平台对全部被管集群的完全控制权」；可签发任意证书；可静默执行破坏性操作；
@@ -360,7 +360,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
   api/app/api/clusters.py:427（"-token={token}" 写入 args）
   api/app/api/clusters.py:259-292（install.yaml 匿名 + token 校验）
   api/app/api/clusters.py:340-360（现场 issue_client_cert）
-  api/app/agent_gateway.py:278-281（新连接直接覆盖 _agents 条目）
+  api/app/hub.py:278-281（新连接直接覆盖 _agents 条目）
 涉及函数或类：agent_install_yaml、agent_onboard、_Servicer.Tunnel（register 分支）
 调用链：
   get deploy -o yaml → args.token → GET install.yaml?token= → tls.key
@@ -390,8 +390,8 @@ async def build_impersonation_groups(user: User) -> list[str]:
   并把状态置 revoked，既不吊销证书，也不断开已建立的隧道（网关没有按 cluster 踢线的入口）。
   另外每次拉 install.yaml 都新签一张证书（含私钥），证书只增不减、无法回收。
 代码位置：
-  api/app/agent_gateway.py:396-398（require_client_auth，仅链校验）
-  api/app/agent_gateway.py:32-62（校验函数不接收证书主体）
+  api/app/hub.py:396-398（require_client_auth，仅链校验）
+  api/app/hub.py:32-62（校验函数不接收证书主体）
   api/app/services/agent_pki.py:140-169（1825 天、无序列号登记）
   api/app/api/clusters.py:648-659（revoke 只清 token）
   api/app/api/clusters.py:356（每次安装新签证书）
@@ -420,10 +420,10 @@ async def build_impersonation_groups(user: User) -> list[str]:
   ScaleWorkload / RunScript / DropDatabase 这类操作在平台报「超时失败」后仍会在集群内完成，
   用户无从得知，重试则二次执行。
 代码位置：
-  api/app/agent_gateway.py:147-150（只 pop pending）
-  api/app/agent_gateway.py:145（下发帧无 deadline/cancel 语义）
+  api/app/hub.py:147-150（只 pop pending）
+  api/app/hub.py:145（下发帧无 deadline/cancel 语义）
   executor/cmd/agent/main.go:362-365（request 同步执行，无 ctx 取消通道）
-涉及函数或类：agent_gateway.call、handleRequest、bridge.Call
+涉及函数或类：hub.call、handleRequest、bridge.Call
 调用链：acall(timeout=30) → call() wait 超时 → raise → 前端 500；agent 仍继续 → k8s 变更生效
 根本原因：协议只有 request/response，没有 cancel 帧；req_id 不承载截止时间
 可能影响：状态漂移（平台显示失败、集群已变更）；重复执行破坏性操作；排障误导
@@ -449,8 +449,8 @@ async def build_impersonation_groups(user: User) -> list[str]:
 代码位置：
   executor/cmd/agent/main.go:362-365
   executor/internal/agentbridge/bridge.go:260-285（Invoke 同步阻塞）
-  api/app/agent_gateway.py:92（无界 queue.Queue）
-  api/app/agent_gateway.py:361-362（网关 20 线程 = 最多 20 条隧道）
+  api/app/hub.py:92（无界 queue.Queue）
+  api/app/hub.py:361-362（网关 20 线程 = 最多 20 条隧道）
 涉及函数或类：runTunnel（recv 循环）、handleRequest、Bridge.Call、_AgentConn
 调用链：多用户并发 → 同一 cluster 请求在 out 队列排队 → agent 逐个执行 → 后面的超时
 根本原因：隧道只有一条流，agent 侧没有 per-request 并发池
@@ -536,13 +536,13 @@ async def build_impersonation_groups(user: User) -> list[str]:
   POST /clusters/{id}/namespaces/{ns}/pods/{pod}/exec（容器内执行任意命令）在 resources.py
   里没有任何 audit_service 调用；DeleteResource / ApplyWorkloadYaml / ApplyPodYaml 等写操作
   也只有部分节点变更类走了 _audit_node_change。隧道侧日志只有 "隧道下发 cluster=%s method=%s"，
-  没有 user_id、没有 trace_id（executor_client 传了 trace-id metadata，但 agent_gateway.call
+  没有 user_id、没有 trace_id（executor_client 传了 trace-id metadata，但 hub.call
   没记录）。因此 agent 集群里发生的删除/执行无法归因到人。
 代码位置：
   api/app/api/resources.py:1150-1163（exec_pod 无审计）
-  api/app/agent_gateway.py:142（日志仅 cluster+method）
+  api/app/hub.py:142（日志仅 cluster+method）
   api/app/api/resources.py:431-433,1424-1430（对照组：有审计的少数接口）
-涉及函数或类：exec_pod、agent_gateway.call、delete_object/apply_object_yaml
+涉及函数或类：exec_pod、hub.call、delete_object/apply_object_yaml
 调用链：用户 → exec_pod → 隧道 → agent → 容器内命令 → 无任何记录落库
 根本原因：审计是按接口逐个补的，没有统一中间件；隧道层不知道调用者
 可能影响：容器内任意命令不可追溯；合规审计（等保/SOC2）不通过；事后取证无数据
@@ -594,7 +594,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
 代码位置：
   api/app/services/agent_pki.py:73-74（NoEncryption 私钥）
   api/app/services/agent_pki.py:34-37（chmod 0600）
-  api/app/agent_gateway.py:386-390（CA 新建只打 ERROR 继续跑）
+  api/app/hub.py:386-390（CA 新建只打 ERROR 继续跑）
   k8s/pvc-agent-ca.yaml:1-20
 涉及函数或类：_load_or_create_ca、start_server
 调用链：PVC → 备份/快照 → ca.key → 伪造任意 agent 证书
@@ -620,8 +620,8 @@ async def build_impersonation_groups(user: User) -> list[str]:
 代码位置：
   executor/proto/agent.proto:16
   executor/cmd/agent/main.go:352-353（pong 应答，永不到达）
-  api/app/agent_gateway.py:318-319（只 pass）
-  api/app/agent_gateway.py:51（last_seen 唯一写入点）
+  api/app/hub.py:318-319（只 pass）
+  api/app/hub.py:51（last_seen 唯一写入点）
 涉及函数或类：_Servicer.Tunnel、runTunnel
 调用链：无
 根本原因：功能预留未落地，注释与实现不同步
@@ -696,7 +696,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
   重新注册（例如 keepalive 未触发半开检测、平台 IP 变更后 agent 仍连旧地址、token 被清），
   平台侧不会再有任何主动探测或告警，集群永久停在 disconnected。
 代码位置：
-  api/app/agent_gateway.py:75-86
+  api/app/hub.py:75-86
   api/app/main.py:198-201（只筛 connected）
 涉及函数或类：_mark_disconnected、_agent_cluster_health_loop
 调用链：隧道断开 → disconnected → 健康循环跳过 → 无告警
@@ -721,7 +721,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
   unary 请求没有背压。超大响应会在网关/agent 两侧同时占用内存。
 代码位置：
   executor/proto/agent/agent.proto:21（bytes payload 无限制）
-  api/app/agent_gateway.py:92（无界队列）
+  api/app/hub.py:92（无界队列）
   executor/cmd/agent/main.go:368-373（stream 缓冲 64）
 涉及函数或类：AgentFrame、_AgentConn.out、runTunnel
 调用链：ListMiscResources 大集群 → 单响应数十 MB → 网关内存上涨
@@ -787,8 +787,8 @@ async def build_impersonation_groups(user: User) -> list[str]:
 - `executor/internal/agentbridge/bridge.go`（407 行，全文）
 - `executor/internal/executor/execute.go`（白名单/黑名单/分发，1-340）
 - `executor/internal/script/runner.go`（119 行）
-- `api/app/agent_gateway.py`（440 行，全文）
-- `api/app/agent_gateway_main.py`、`agent_gateway_service.py`（全文）
+- `api/app/hub.py`（440 行，全文）
+- `api/app/hub_main.py`、`hub_service.py`（全文）
 - `api/app/services/agent_pki.py`（169 行，全文）
 - `api/app/services/agent_session_store.py`（1-125）
 - `api/app/api/clusters.py:180-700`（agent 接入/安装/升级/吊销）

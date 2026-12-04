@@ -21,7 +21,7 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.proto import agent_pb2, agent_pb2_grpc
 
-logger = get_logger("api-server.agent_gateway")
+logger = get_logger("api-server.hub")
 
 _agents: dict[int, "_AgentConn"] = {}
 _agents_lock = threading.Lock()

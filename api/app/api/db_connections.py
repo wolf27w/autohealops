@@ -435,9 +435,9 @@ async def _run_sql(c: DBConnection, sql: str, limit: int = 200, allow_write: boo
         from app.utils.sql_guard import assert_readonly
         assert_readonly(sql)
     if (getattr(c, "source", "direct") or "direct") == "agent":
-        from app import agent_gateway
+        from app import hub
         raw = await asyncio.to_thread(
-            agent_gateway.call, int(c.cluster_id), "QueryDatabaseByKey",
+            hub.call, int(c.cluster_id), "QueryDatabaseByKey",
             json.dumps({"key": c.agent_db_key, "sql": sql, "limit": limit, "allow_write": allow_write}).encode(),
             timeout,
         )
@@ -459,10 +459,10 @@ async def _agent_call(cluster_id: int, method: str, payload: dict, timeout: floa
     - err: 失败原因（字符串；成功为空）
     - unsupported: True 表示 agent 版本过低不支持该 method（需升级 agent）
     """
-    from app import agent_gateway
+    from app import hub
     try:
         raw = await asyncio.to_thread(
-            agent_gateway.call, int(cluster_id), method,
+            hub.call, int(cluster_id), method,
             json.dumps(payload, ensure_ascii=False).encode(), timeout,
         )
         if not raw:
@@ -524,9 +524,9 @@ async def get_schema(conn_id: int, user=Depends(require_any_user)):
 
     try:
         if (getattr(c, "source", "direct") or "direct") == "agent":
-            from app import agent_gateway
+            from app import hub
             raw = await asyncio.to_thread(
-                agent_gateway.call, int(c.cluster_id), "DbSchemaByKey",
+                hub.call, int(c.cluster_id), "DbSchemaByKey",
                 json.dumps({"key": c.agent_db_key}).encode(), 30.0,
             )
             data = json.loads(raw)
@@ -556,9 +556,9 @@ async def get_object_ddl(conn_id: int, kind: str, name: str, db: str = "",
         return {"code": 400, "message": why, "data": None}
     try:
         if (getattr(c, "source", "direct") or "direct") == "agent":
-            from app import agent_gateway
+            from app import hub
             raw = await asyncio.to_thread(
-                agent_gateway.call, int(c.cluster_id), "DbObjectDDL",
+                hub.call, int(c.cluster_id), "DbObjectDDL",
                 json.dumps({"key": c.agent_db_key, "kind": kind, "db": db or c.database, "name": name}).encode(),
                 30.0,
             )
@@ -903,9 +903,9 @@ async def import_objects(conn_id: int, payload: dict, user=Depends(require_admin
     result, err = {}, ""
     try:
         if (getattr(c, "source", "direct") or "direct") == "agent":
-            from app import agent_gateway
+            from app import hub
             raw = await asyncio.to_thread(
-                agent_gateway.call, int(c.cluster_id), "DbImport",
+                hub.call, int(c.cluster_id), "DbImport",
                 json.dumps({"key": c.agent_db_key, "db": (payload.get("db") or c.database),
                             "table": table, "format": fmt, "content": content}).encode(),
                 180.0,

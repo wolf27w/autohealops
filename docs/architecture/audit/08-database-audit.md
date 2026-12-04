@@ -66,7 +66,7 @@
   ├─ 导入   → POST /import | /import-sql | /import-chunk
   └─ 结构   → POST /table-alter | /databases/{n}/alter | POST/DELETE /databases
                      ↓
-        _run_sql()  ── agent 库 ──→ agent_gateway.call(cluster, "QueryDatabaseByKey", {key,sql,limit,allow_write})
+        _run_sql()  ── agent 库 ──→ hub.call(cluster, "QueryDatabaseByKey", {key,sql,limit,allow_write})
                      │                                        ↓ 集群内 agent → agentdb.QueryByKey → HandleQuery
                      └─ 直连库 ──→ db_direct_service → dialects.{mysql,pg,oracle}.query/exec_sql
                      ↓
@@ -537,7 +537,7 @@
 1. **`WITH ... DELETE/UPDATE`、`EXPLAIN ANALYZE` 的具体版本行为**：属 MySQL/PG 服务端语义，不在本仓库代码内。报告中按「首词为 with/explain 即放行」的代码事实定性；实际能否写成功取决于目标库版本与权限（MySQL 8.0 起支持 CTE 修饰 DELETE/UPDATE；PG 的 EXPLAIN ANALYZE 会执行语句）。需在测试实例实测确认版本边界。
 2. **生产实际只读账号配置率**：代码允许只填主账号；是否所有生产连接都配了 `readonly_username` 无法从源码判断（需查 `db_connections` 表的 `readonly_password_encrypted` 非空比例，属运行数据，本次未连库）。
 3. **aiomysql 缓冲游标的内存上限实测值**：结论基于 pymysql/aiomysql 默认 Cursor 语义（execute 时 `_do_get_result()` 读取全部行），仓库未改用 SSCursor。具体 OOM 阈值依赖单行大小与行数，未做压测。
-4. **`agent_gateway.call` 的 timeout 是否真能中断底层线程**：`asyncio.to_thread(..., timeout)` 只放弃等待，不保证终止正在执行的 gRPC 调用；实际是否会在 agent 侧继续执行完，需要看 `agent_gateway.py` 与 gRPC 取消传播（本次未展开审计第 5 章之外的隧道实现）。
+4. **`hub.call` 的 timeout 是否真能中断底层线程**：`asyncio.to_thread(..., timeout)` 只放弃等待，不保证终止正在执行的 gRPC 调用；实际是否会在 agent 侧继续执行完，需要看 `hub.py` 与 gRPC 取消传播（本次未展开审计第 5 章之外的隧道实现）。
 5. **SMTP 外发是否受出口管控**：sql_task 通过平台全局 SMTP 发信，是否部署侧限制外域邮箱无法从源码确认。
 6. **`db_approval_requests` 是否还有其它写入方**（如告警自动处理链路创建 DB 审核单）：本次仅审了 DB 相关文件，未全仓追踪 create_request 的调用者。
 
@@ -558,7 +558,7 @@
 **未读 / 未覆盖**：
 
 - `db_alert_service.py`（313 行）、`db_anomaly_service.py` 的阈值判定主体、`db_slow_tag_service.py`、`db_diagnose_batch_service.py` 主体、`db_collector.py` 中 MySQL/PG/Oracle 健康采集的具体 SQL 全文（只读了入口与少数字段）——这些偏「监控展示」逻辑，与执行/权限链路无关，按风险优先级跳过。
-- `agent_gateway.py`（隧道实现）、`api/host_terminal.py` 其余逻辑：属 04 报告的范围。
+- `hub.py`（隧道实现）、`api/host_terminal.py` 其余逻辑：属 04 报告的范围。
 - 未运行任何代码/测试，未连库，未做动态验证；所有「可绕过」结论来自代码路径推导 + 数据库服务端语义（已标注）。
 
 **统计命令（可复现）**：

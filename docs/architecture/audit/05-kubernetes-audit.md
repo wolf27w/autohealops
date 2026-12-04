@@ -50,7 +50,7 @@ def _call(req, timeout=None, metadata=None, **kwargs):
     return fn(req, timeout=timeout, metadata=metadata, **kwargs)  # ③ 直连 executor
 ```
 
-- 在线判定：`inproc` 模式读进程内 `_agents` 字典（`agent_gateway.py:106-110`），`remote` 模式走 9096 `IsConnected`（`executor_client.py:82-91`）。
+- 在线判定：`inproc` 模式读进程内 `_agents` 字典（`hub.py:106-110`），`remote` 模式走 9096 `IsConnected`（`executor_client.py:82-91`）。
 - 回退语义：agent 集群掉线后会落到本机 executor，报 `no configuration has been provided`，被改写为中文提示（`executor_client.py:286-296`）。
 - `in-cluster` 分支在 Go 侧：`manager.MarkInCluster(clusterID)` 后 `GetClient` 走 `rest.InClusterConfig()`（`manager.go:216-232`）。
 
@@ -72,7 +72,7 @@ def _call(req, timeout=None, metadata=None, **kwargs):
 
 **支持，且两条子模式都真实可用。**
 
-- **push（默认）**：agent 在集群内起 gRPC 客户端，连平台 9095（mTLS），建流后第一帧 `register` 上报 `cluster_id`/`token`/版本/能力（`cmd/agent/main.go:261`）。平台校验 `sha256(token)==clusters.agent_token_hash`（`agent_gateway.py:44-58`，`Tunnel` 在 `:253-350`）。
+- **push（默认）**：agent 在集群内起 gRPC 客户端，连平台 9095（mTLS），建流后第一帧 `register` 上报 `cluster_id`/`token`/版本/能力（`cmd/agent/main.go:261`）。平台校验 `sha256(token)==clusters.agent_token_hash`（`hub.py:44-58`，`Tunnel` 在 `:253-350`）。
 - **agent 侧执行真实 K8s API**：agent 进程内用 `rest.InClusterConfig()`（或传入 kubeconfig）+ `kubernetes.Clientset`，并在 `127.0.0.1:0` 起一个**真实的 ExecutorService gRPC server**（raw codec），隧道请求按「方法名 + 原始 protobuf 字节」转发进去（`internal/agentbridge/bridge.go:104-140`）→ 因此 49 个 RPC 全量可用，不需要逐个写 switch。
 - **平台侧路由**：`_TunnelAwareStub` 按 `req.cluster_id` 判断在线（见 2.1），流式方法另有 `ExecutePlan`/`BatchExecute`（服务端流）与 `ExecPodStream`（双向流，先窥探首帧取 cluster_id）的特化实现（`executor_client.py:301-371`）。
 - **pull 模式**：平台 `_PULL_TARGETS` 进程内表（30s 刷新，`main.py:299-338`），直连 agent `:9100`，`authorization: Bearer <pull_token>`（`executor_client.py:399-464`）；agent 侧 `bridge.ServePull`（`cmd/agent/main.go:212-220`）。
@@ -186,7 +186,7 @@ def _call(req, timeout=None, metadata=None, **kwargs):
 | 1 | kubeconfig 直连接入（含多 context 批量） | 已实现（有代码依据） | `clusters.py:149-205,660-718` | 幂等键 = apiserver server URL |
 | 2 | kubeconfig 加密存储 | 已实现（有代码依据） | `security.py:18-31`；`k8sclient/crypto.go:22-56` | AES-256-GCM，单密钥 |
 | 3 | kubeconfig 回显/下载 | 完全未实现 | `clusters.py:787-806` | 有意为之（安全正向） |
-| 4 | agent push 接入（隧道 + mTLS） | 已实现（有代码依据） | `clusters.py:212-500`；`agent_gateway.py:253-350` | — |
+| 4 | agent push 接入（隧道 + mTLS） | 已实现（有代码依据） | `clusters.py:212-500`；`hub.py:253-350` | — |
 | 5 | agent pull 接入 | 部分实现 | `executor_client.py:378-464`；`cmd/agent/main.go:207-220` | 推送类能力（watcher/指标/事件）不启用 |
 | 6 | in-cluster 自动接入 | 部分实现 | `bootstrap/incluster.go:33-106` | `k8s/` 无平台自身 RBAC → 权限不足 |
 | 7 | 集群健康检查 | 已实现（有代码依据） | `health/checker.go:44-58` | 仅 `ServerVersion`，权限不足时仍 healthy |
@@ -339,33 +339,33 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   agent-gateway 的内部 gRPC（9096，明文）没有任何鉴权（无 token、无 mTLS、无来源校验），
   暴露 4 个方法：TunnelCall / TunnelStreamCall / IsConnected / IssueClientCert。
   ① 主风险：TunnelCall(cluster_id=N, method, payload) 会把 payload 原样转给**已在线**的
-    N 号 agent 并同步回包（agent_gateway.call → 该连接的出站队列 → agent 本地
+    N 号 agent 并同步回包（hub.call → 该连接的出站队列 → agent 本地
     ExecutorService）。也就是说，集群内任意 Pod 只要能连 9096，就能对任意 agent 集群
     执行 DeleteResource（支持删 namespace/deployment/pod/PVC/webhook…）、ExecInPod
     （任意命令）、ApplyWorkloadYaml——**完整绕过平台的 JWT 鉴权、命名空间授权与审批**。
   ② 次风险：IssueClientCert(cluster_id=N, days=1825) 无鉴权即可为任意集群签发客户端证书
     （CA 私钥就在网关 PVC 上）。单独持有证书仍不能注册（注册还要 agent token，
-    agent_gateway.py:44-58），但它把「token 泄露」直接放大为「可长期冒充该 agent」，
+    hub.py:44-58），但它把「token 泄露」直接放大为「可长期冒充该 agent」，
     且能给尚无 agent 的集群预置证书。
   而 agent 的 ClusterRole 是 apiGroups:["*"] resources:["*"] + impersonate，
   等于被管集群 cluster-admin。此外 k8s/networkpolicy.yaml 只保护 k8s-executor 与
   ai-service，**没有给 agent-gateway 加任何 NetworkPolicy**，9096 是 ClusterIP，
   集群内任意 Pod 可达（平台集群一旦有业务 Pod 被入侵，即等于拿到所有被管集群的写权限）。
 代码位置：
-  api/app/agent_gateway_service.py:23-70（TunnelCall/TunnelStreamCall 无鉴权）
-  api/app/agent_gateway_service.py:71-86（IssueClientCert：cluster_id 来者不拒）
-  api/app/agent_gateway_service.py:95-104（add_insecure_port，明文）
-  api/app/agent_gateway.py:135-157（call：按 cluster_id 找在线连接并阻塞等回包）
-  api/app/agent_gateway.py:44-58（注册校验 token —— 证书单独不足，需 token）
+  api/app/hub_service.py:23-70（TunnelCall/TunnelStreamCall 无鉴权）
+  api/app/hub_service.py:71-86（IssueClientCert：cluster_id 来者不拒）
+  api/app/hub_service.py:95-104（add_insecure_port，明文）
+  api/app/hub.py:135-157（call：按 cluster_id 找在线连接并阻塞等回包）
+  api/app/hub.py:44-58（注册校验 token —— 证书单独不足，需 token）
   api/app/api/clusters.py:441-467（agent ClusterRole: ["*"]/["*"] + impersonate）
   k8s/networkpolicy.yaml:1-16（只覆盖 executor 与 ai-service）
   k8s/services.yaml:84-99（agent-gateway 9096 ClusterIP）
 涉及函数或类：AgentGatewayInternalServicer.TunnelCall / TunnelStreamCall / IssueClientCert、
-  agent_gateway.call、agent_pki.issue_client_cert
+  hub.call、agent_pki.issue_client_cert
 调用链：
   集群内任意 Pod → grpc.insecure_channel("agent-gateway:9096")
   → TunnelCall(cluster_id=1, method="DeleteResource", payload=DeleteResourceRequest)
-  → agent_gateway.call → 1 号 agent 出站队列 → agent 本地 ExecutorService
+  → hub.call → 1 号 agent 出站队列 → agent 本地 ExecutorService
   → 以 agent 的 */* SA 删除目标资源 → 回包
 根本原因：内部网关按「内网即可信」设计，且把「签发证书」这种高权操作与「转发调用」放在同一无鉴权端口
 可能影响：被管集群完全失守（删任意资源、exec 任意 Pod、改任意工作负载）；
@@ -834,7 +834,7 @@ def _call(req, timeout=None, metadata=None, **kwargs):
 **精读（全文或主体）**
 
 - `api/app/api/clusters.py`（979 行全文）、`resources.py`（2883 行：路由表 + 鉴权前缀 + Pod/日志/exec/工作负载/HPA/节点/drain/下载等关键段全文）、`workload_logs.py`（309 行全文）、`logs.py`（关键段）、`terminal.py`（全文）、`alerts.py:60-120`、`monitoring.py:55-160`、`service_accounts.py`（全文）、`jvm.py`（路由与产物段）
-- `api/app/clients/executor_client.py`（1-470 行逐行 + 各方法超时/签名扫描）、`core/security.py`（全文）、`core/config.py`（相关项）、`services/user_permission_service.py`（全文）、`services/cluster_credential_service.py`（全文）、`services/rbac_service.py:1-160`、`agent_gateway_service.py`（全文）、`middleware/permission.py`（全文）
+- `api/app/clients/executor_client.py`（1-470 行逐行 + 各方法超时/签名扫描）、`core/security.py`（全文）、`core/config.py`（相关项）、`services/user_permission_service.py`（全文）、`services/cluster_credential_service.py`（全文）、`services/rbac_service.py:1-160`、`hub_service.py`（全文）、`middleware/permission.py`（全文）
 - `executor/internal/k8sclient/{manager.go, crypto.go, retry.go}`（全文）
 - `executor/internal/executor/{execute.go, exec_in_pod.go, exec_stream.go, pod_ops.go, pod_restart.go, workload_ops.go, rollback.go, gray_release.go, circuit_breaker.go, namespaces.go, misc_resources.go（1-200）, pod_list_events.go（DeleteResource/GetWorkloadYaml/revealSecretData/GetPodEvents/workloadGVR）}`
 - `executor/internal/grpc/server.go`（路由方法清单 + 1-230 + 585-720 + ExecPodStream 993-1126）
