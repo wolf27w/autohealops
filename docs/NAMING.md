@@ -81,6 +81,30 @@
 - 不允许 `edge` 承载 Agent gRPC 业务逻辑；最多做 L4 透传。
 - `hub` 不暴露用户 API；`edge` 不暴露 Agent 内部 RPC。
 
+### 3.1 协议边界（重要）
+
+| 链路 | 协议 | 说明 |
+|---|---|---|
+| console/cli → edge | HTTPS（HTTP/1.1）+ WebSocket | 用户/API 客户端，JWT |
+| edge → api | HTTP（容器内） | REST，`/api/v1/**`、`/mcp` |
+| edge → console 静态资源 | HTTP（容器内） | 反向代理 |
+| agent → hub | gRPC（HTTP/2）over TLS/TCP，mTLS | Agent 主动出站，长连接/双向流 |
+| edge → hub（可选） | TCP L4 透传 | 仅当 edge 兼任 Agent 入口；推荐去掉 |
+| api → executor | gRPC（HTTP/2）over TCP | 内部，带 `x-internal-token` |
+| api → ai | HTTP（容器内） | 内部 REST |
+
+**结论**：
+- `edge` 与平台（api/console）之间是 **HTTP**，不是必须 TCP。
+- 只有 **Agent → hub** 这段是 **TCP 透传**；应用层仍是 gRPC/HTTP2，不是自定义裸 TCP 协议。
+- 推荐目标：`edge` 只做客户端 HTTP；`hub` 直接暴露 9095（TCP/mTLS），`edge` 不再代理 Agent 流量。
+
+**为什么 Agent 段不用 HTTP 反向代理**：
+1. mTLS 客户端证书要端到端，edge 终止 TLS 会破坏 Agent 身份校验；
+2. gRPC 长连接/双向流，HTTP 反向代理需 gRPC-aware 配置；
+3. L4 透传最简单，且与客户端面解耦。
+
+> 理论上可用 nginx `grpc_pass`/Envoy 做 gRPC-aware 代理，但不是当前设计，也没必要。
+
 ---
 
 ## 4. 部署命名约定
