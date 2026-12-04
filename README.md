@@ -200,6 +200,7 @@ make crypto-test
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 架构与业务全景（愿景/现状/业务逻辑/最终架构/路线图/加固 Backlog）
 - [docs/DEVELOPMENT-REQUIREMENTS.md](docs/DEVELOPMENT-REQUIREMENTS.md) — 开发需求、任务拆解、依赖与开发顺序
+- [docs/REQUIREMENTS-CHECKLIST.md](docs/REQUIREMENTS-CHECKLIST.md) — 可执行需求清单（状态/优先级/依赖/下一步）
 - [docs/PHASE1-IMPLEMENTATION-SPEC.md](docs/PHASE1-IMPLEMENTATION-SPEC.md) — Phase 1 实现级规格（迁移/API/状态机/测试用例）
 - [docs/PHASE2-IMPLEMENTATION-SPEC.md](docs/PHASE2-IMPLEMENTATION-SPEC.md) — Phase 2 实现级规格（A1/B1-B3/E1-E2/C2-C3）
 - [docs/PHASE3-5-IMPLEMENTATION-SPEC.md](docs/PHASE3-5-IMPLEMENTATION-SPEC.md) — Phase 3–5 实现级规格（D/F2/E3/F1/H/G/F3）
