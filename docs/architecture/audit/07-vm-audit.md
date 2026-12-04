@@ -73,7 +73,7 @@
 ### 3.1 存储与算法
 
 ```python
-# api-server/app/core/security.py:20-27
+# api/app/core/security.py:20-27
 def encrypt_aes256_gcm(plaintext: str) -> str:
     key = settings.ENCRYPTION_KEY.encode("utf-8")
     iv = secrets.token_bytes(12)          # 随机 12B IV
@@ -322,7 +322,7 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
 | Web 交互终端 | 已实现（有代码依据） | `host_terminal.py:143-330` | 单用户 5 并发、10min 空闲超时、踢下线 |
 | 会话录制（DB chunks） | 已实现（有代码依据） | `host_session_service.py` | 可被 `record=0` 关闭 |
 | 会话录制（cast 文件） | 已实现（有代码依据） | `host_session_record_service.py` | 无双写校验、无篡改检测 |
-| 回放（前端） | 已实现（有代码依据） | `frontend/src/pages/HostSessionReplay.tsx`（197 行） | 仅 admin |
+| 回放（前端） | 已实现（有代码依据） | `console/src/pages/HostSessionReplay.tsx`（197 行） | 仅 admin |
 | 命令审计（行级） | 部分实现 | `host_terminal.py:246-267`；`host_audits.py` | 无 exit_code、可被历史回溯绕过 |
 | 危险命令拦截 | 部分实现 | `command_guard.py:18-56` | 黑名单，多种绕过 |
 | 命令审计导出 CSV | 已实现（有代码依据） | `host_audits.py:103-134` | 仅 admin |
@@ -349,10 +349,10 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   改成任意内网 IP，把 credential_id 改成另一个团队托管的 root 私钥，再开 Web 终端/
   SFTP，即可以别人身份登录任意可达机器，且审计记录显示的是「自己操作自己那台主机」。
 代码位置：
-  api-server/app/api/hosts.py:212-283（update_host）
-  api-server/app/api/hosts.py:218-219（仅校验 operate）
-  api-server/app/api/hosts.py:235-239（address/port 直接覆盖）
-  api-server/app/api/hosts.py:252-259（credential_id 只校验存在）
+  api/app/api/hosts.py:212-283（update_host）
+  api/app/api/hosts.py:218-219（仅校验 operate）
+  api/app/api/hosts.py:235-239（address/port 直接覆盖）
+  api/app/api/hosts.py:252-259（credential_id 只校验存在）
 涉及函数或类：update_host、hgs.host_access、hgs.can_access_group
 调用链：
   PUT /hosts/7 {address:"10.0.0.9", credential_id:3}
@@ -381,9 +381,9 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   直接 sftp_read("/home/deploy/.ssh/id_rsa")（≤1MB 在线读）或 sftp_download 拿走私钥，
   再用该私钥横向到其他机器（且私钥内容进入浏览器/本地，平台无感知）。
 代码位置：
-  api-server/app/api/host_terminal.py:508-514（默认白/黑名单）
-  api-server/app/api/host_terminal.py:716-734（sftp_read，1MB 明文返回）
-  api-server/app/api/host_terminal.py:738-760（sftp_write，可覆盖 .ssh/authorized_keys）
+  api/app/api/host_terminal.py:508-514（默认白/黑名单）
+  api/app/api/host_terminal.py:716-734（sftp_read，1MB 明文返回）
+  api/app/api/host_terminal.py:738-760（sftp_write，可覆盖 .ssh/authorized_keys）
 涉及函数或类：_sftp_guard、_path_allowed、sftp_read、sftp_write
 调用链：GET /hosts/{id}/sftp/read?path=/home/deploy/.ssh/id_rsa → 返回私钥 PEM
 根本原因：按「目录」做黑白名单，没有按「敏感文件类型」限制（.ssh/id_*、.aws/credentials、
@@ -412,10 +412,10 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   echo b > /proc/sysrq-trigger、换行拆分（rm -rf \ + 回车 + /）、进 python/vi/mysql
   REPL 后执行等，全部不命中 12 条正则。
 代码位置：
-  api-server/app/services/command_guard.py:18-39（12 条黑名单）
-  api-server/app/services/command_guard.py:80-82,118-131（CSI/SS3 整段吞掉）
-  api-server/app/services/command_guard.py:144-148（空缓冲不产生命令）
-  api-server/app/api/host_terminal.py:250-262（只有 feed 出的行才 check+审计）
+  api/app/services/command_guard.py:18-39（12 条黑名单）
+  api/app/services/command_guard.py:80-82,118-131（CSI/SS3 整段吞掉）
+  api/app/services/command_guard.py:144-148（空缓冲不产生命令）
+  api/app/api/host_terminal.py:250-262（只有 feed 出的行才 check+审计）
 涉及函数或类：LineAssembler.feed、check_command
 调用链：↑(ESC[A) → feed 返回 [] → 无 check_command → 无审计 → Enter 直接写 stdin
 根本原因：以「终端输入行」为拦截单元，而真实执行语义在远端 shell（还包含历史展开、
@@ -444,11 +444,11 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   ③存活 ≤2s 且无输入的空会话会被物理删除（含元信息）；
   ④录像文件 30 天清理，chunk 有独立清理，两者时间轴不一致。
 代码位置：
-  api-server/app/api/host_terminal.py:165（record 参数）
-  api-server/app/api/host_terminal.py:179-181（recorded=False 则不建 recorder）
-  api-server/app/services/host_session_record_service.py:43-96（cast 明文写盘）
-  api-server/app/services/host_session_record_service.py:163-180（record_bytes 仅取文件大小）
-  api-server/app/api/host_terminal.py:318-330（空会话删除）
+  api/app/api/host_terminal.py:165（record 参数）
+  api/app/api/host_terminal.py:179-181（recorded=False 则不建 recorder）
+  api/app/services/host_session_record_service.py:43-96（cast 明文写盘）
+  api/app/services/host_session_record_service.py:163-180（record_bytes 仅取文件大小）
+  api/app/api/host_terminal.py:318-330（空会话删除）
 涉及函数或类：ws_host_terminal、CastRecorder、SessionRecorder
 调用链：ws URL 带 record=0 → recorded False → 无录制 → 事后无任何证据
 根本原因：录制作「功能」而非「合规控制」，缺少强制与完整性设计
@@ -473,8 +473,8 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   也无法把审计行与回放定位对齐（只有 session_id）。另外非交互动作（SFTP、采集、临时凭据
   登录）完全不在该表。
 代码位置：
-  api-server/app/models/host_command_audit.py:17-31（无 exit_code 字段）
-  api-server/app/api/host_terminal.py:246-262（只写 command/risk/action/reason）
+  api/app/models/host_command_audit.py:17-31（无 exit_code 字段）
+  api/app/api/host_terminal.py:246-262（只写 command/risk/action/reason）
 涉及函数或类：HostCommandAudit、_audit_command
 调用链：终端回车 → _audit_command(...) → 无结果信息
 根本原因：数据模型按「输入审计」设计，未考虑「执行结果审计」
@@ -497,9 +497,9 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   ssh.InsecureIgnoreHostKey()。两条链路都不验证目标主机身份 → 同网段 ARP/DNS 欺骗即可
   冒充被管主机，接收密码/私钥认证握手，并返回伪造的 ps 结果（掩盖故障）。
 代码位置：
-  api-server/app/services/host_ssh.py:64（known_hosts=None）
-  api-server/app/api/host_terminal.py:197（临时凭据连接同样 known_hosts=None）
-  k8s-executor/internal/hostagent/hostagent.go:127
+  api/app/services/host_ssh.py:64（known_hosts=None）
+  api/app/api/host_terminal.py:197（临时凭据连接同样 known_hosts=None）
+  executor/internal/hostagent/hostagent.go:127
 涉及函数或类：resolve_credentials、hostagent.collectOne
 调用链：connect(address) → 无 host key 校验 → 中间人可接管
 根本原因：为「开箱即用」放弃 host key 校验，且无 TOFU 记录表
@@ -522,9 +522,9 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   不对照任何策略/白名单，不记录「使用了哪个账号」，不落库。可对目标机本地账号做口令喷洒，
   成功后所有命令审计的 username 仍是平台用户名，无法区分「谁以什么系统身份操作」。
 代码位置：
-  api-server/app/api/host_terminal.py:167-176（等 auth 帧）
-  api-server/app/api/host_terminal.py:193-199（直接用临时用户名/密码连接）
-  api-server/app/models/host_session.py:17-40（无 login_user 字段）
+  api/app/api/host_terminal.py:167-176（等 auth 帧）
+  api/app/api/host_terminal.py:193-199（直接用临时用户名/密码连接）
+  api/app/models/host_session.py:17-40（无 login_user 字段）
 涉及函数或类：ws_host_terminal、_wait_auth_frame
 调用链：ws → auth 帧 → asyncssh.connect(username=..., password=...)
 根本原因：为「运维临时登录」放开，未纳入凭据治理
@@ -548,9 +548,9 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   为 String(2000)，AES-GCM base64 后约 1.33 倍膨胀 → 明文私钥上限约 1.4KB，
   常见 RSA-4096 PEM（约 3.2KB）无法存入凭据库（会截断/报错），只能走 Host 内联字段。
 代码位置：
-  api-server/app/core/security.py:20-37
-  api-server/app/core/config.py:31
-  api-server/app/models/host_credential.py:23-24
+  api/app/core/security.py:20-37
+  api/app/core/config.py:31
+  api/app/models/host_credential.py:23-24
 涉及函数或类：encrypt_aes256_gcm / decrypt_aes256_gcm
 调用链：create_credential → encrypt(secret) → INSERT（超长则失败/截断）
 根本原因：单密钥体系 + 字段长度按旧用例设定
@@ -574,9 +574,9 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   （同命名空间 RBAC 过宽、etcd 备份泄露），即获得该网段全部 VM 的 root 通道，
   且完全绕过平台审计（平台只收到指标）。
 代码位置：
-  k8s-executor/internal/hostagent/hostagent.go:79-103（单 signer）
-  k8s-executor/internal/hostagent/hostagent.go:124-131（InsecureIgnoreHostKey）
-  k8s-executor/internal/hostagent/hostagent.go:63-76（hosts.json 明文加载）
+  executor/internal/hostagent/hostagent.go:79-103（单 signer）
+  executor/internal/hostagent/hostagent.go:124-131（InsecureIgnoreHostKey）
+  executor/internal/hostagent/hostagent.go:63-76（hosts.json 明文加载）
 涉及函数或类：loadSigner、collectOne、LoadHosts
 调用链：Pod Secret → id_rsa → ssh.Dial → ps
 根本原因：以「简单」优先，未做 per-host 凭据与主机指纹
@@ -600,10 +600,10 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   100 台时一轮必然超过 60s，形成堆积；只采 ps 一个维度，无 CPU/内存/磁盘/网络/负载；
   直连路径不写 hosts.last_metrics（仅 agent 路径写），前端「最近指标」对直连主机恒为空。
 代码位置：
-  api-server/app/services/host_monitor_service.py:163-187（串行 + 60s 周期）
-  api-server/app/services/host_monitor_service.py:33-60（只 ps）
-  api-server/app/services/agent_alert_service.py:324（唯一写 last_metrics 的地方）
-  api-server/app/api/hosts.py:56（读 last_metrics）
+  api/app/services/host_monitor_service.py:163-187（串行 + 60s 周期）
+  api/app/services/host_monitor_service.py:33-60（只 ps）
+  api/app/services/agent_alert_service.py:324（唯一写 last_metrics 的地方）
+  api/app/api/hosts.py:56（读 last_metrics）
 涉及函数或类：background_loop、check_host、handle_host_metrics
 调用链：每 60s 串行 N 台 → 总耗时随 N 线性增长
 根本原因：无并发池、无采集器抽象（direct/agent 两套实现）
@@ -626,9 +626,9 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   所有运维动作只能靠交互式终端手敲（且受黑名单与审计绕过问题影响）。这与「主机运维平台」
   的产品定位有差距，也会把用户推向「用终端裸操作」的路径。
 代码位置：
-  api-server/app/api/hosts.py（仅 CRUD + check）
-  api-server/app/api/host_terminal.py（仅 WS 终端 + SFTP）
-  api-server/app/services/host_monitor_service.py（仅 ps）
+  api/app/api/hosts.py（仅 CRUD + check）
+  api/app/api/host_terminal.py（仅 WS 终端 + SFTP）
+  api/app/services/host_monitor_service.py（仅 ps）
 涉及函数或类：—
 调用链：—
 根本原因：功能按迭代补齐，服务/日志域未开工
@@ -651,9 +651,9 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   nginx/网关 access log 会记录完整 URL；前端把 JWT 存在 localStorage
   （`hostConsoleApi.ts:51`）。令牌 24h 有效、无刷新、无绑定 IP/UA → 日志泄露即会话劫持。
 代码位置：
-  frontend/src/services/hostConsoleApi.ts:48-54（拼 URL）
-  api-server/app/api/host_terminal.py:144-146（从 query 取 token）
-  api-server/app/api/terminal.py:26-36（同样从 query 取）
+  console/src/services/hostConsoleApi.ts:48-54（拼 URL）
+  api/app/api/host_terminal.py:144-146（从 query 取 token）
+  api/app/api/terminal.py:26-36（同样从 query 取）
 涉及函数或类：buildHostTerminalWsUrl、_resolve_user
 调用链：浏览器 → wss://.../terminal?token=JWT → nginx log 记录 JWT
 根本原因：WS 无 header 认证，未采用「短期一次性 ticket」方案
@@ -676,9 +676,9 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   自己组的审计（连自己的操作记录都看不到）。这会导致「组管理员无法自查」，运维只能找
   平台管理员，实践中容易被绕过（例如私下导出 CSV 传播）。
 代码位置：
-  api-server/app/api/host_audits.py:85-87,113-114
-  api-server/app/api/host_sessions.py:78-80,121-122
-  api-server/app/api/host_terminal.py:413-414,455-457
+  api/app/api/host_audits.py:85-87,113-114
+  api/app/api/host_sessions.py:78-80,121-122
+  api/app/api/host_terminal.py:413-414,455-457
 涉及函数或类：list_host_command_audits、list_host_sessions、replay_host_session
 调用链：—
 根本原因：权限口径按「最小可见」设定，未区分「审计查看」与「录像下载」
@@ -700,9 +700,9 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
   `DELETE /hosts/{id}` 直接删除主机（不级联清理 host_sessions/audits，形成孤儿数据）。
   两者都只写一条 audit 摘要，无「先展示将删除的清单」步骤。
 代码位置：
-  api-server/app/api/hosts.py:285-300
-  api-server/app/api/hosts.py:302-315
-  api-server/app/models/host_session.py:17-21（host_id 无外键）
+  api/app/api/hosts.py:285-300
+  api/app/api/hosts.py:302-315
+  api/app/models/host_session.py:17-21（host_id 无外键）
 涉及函数或类：clear_ungrouped_hosts、delete_host
 调用链：—
 根本原因：缺少危险操作的确认协议
@@ -721,7 +721,7 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
 
 | 事项 | 卡点 |
 |---|---|
-| `host_session_chunks` 的实际保留天数 | 清理逻辑在 `api-server/app/main.py` 的后台循环族里（04 报告 §5.2 第 16 项），本次未逐行定位到具体保留参数 |
+| `host_session_chunks` 的实际保留天数 | 清理逻辑在 `api/app/main.py` 的后台循环族里（04 报告 §5.2 第 16 项），本次未逐行定位到具体保留参数 |
 | 生产是否设置 `sftp_allow_paths` / `sftp_deny_paths` / `terminal_security` 覆盖默认值 | 存储在 `system_settings` 表，未连库 |
 | 生产主机数量与采集轮次实际耗时 | 需运行数据，静态分析只能证明「串行 + 固定 60s」 |
 | agent 侧 `hosts.json` 与 SSH 私钥的实际挂载方式（Secret 还是 ConfigMap） | install.yaml 模板未包含 host-config/ssh-key 参数（`clusters.py:470-505` 只给平台直连/代采开关），实际部署由运维手工挂载，仓库内无清单 |
@@ -734,27 +734,27 @@ User ──(host_group_members.role: admin|operator|viewer)──► HostGroup �
 ## 13. 审计方法与覆盖范围
 
 **精读（全文）**
-- `api-server/app/api/host_terminal.py`（761 行，全文）
-- `api-server/app/api/hosts.py`（362 行，全文）
-- `api-server/app/api/host_credentials.py`（65 行）、`host_audits.py`（134 行）
-- `api-server/app/api/host_groups.py`（187 行，重点段）、`host_sessions.py`（141 行）
-- `api-server/app/api/terminal.py`（134 行，对照组）
-- `api-server/app/services/host_ssh.py`（124 行，全文）
-- `api-server/app/services/host_credential_service.py`（135 行，全文）
-- `api-server/app/services/host_group_service.py`（71 行，全文）
-- `api-server/app/services/host_monitor_service.py`（187 行，全文）
-- `api-server/app/services/command_guard.py`（148 行，全文）
-- `api-server/app/services/host_session_service.py`（1-120）、`host_session_record_service.py`（257 行，全文）
-- `api-server/app/services/host_import_service.py`（1-120，字段/校验段）
-- `api-server/app/models/host.py`、`host_credential.py`、`host_session.py`、`host_command_audit.py`（全文）
-- `api-server/app/core/security.py:1-50`、`core/config.py:1-60`
-- `k8s-executor/internal/hostagent/hostagent.go`（203 行，全文）
-- `k8s-executor/internal/script/runner.go`（119 行，全文，作为「脚本执行」对照）
+- `api/app/api/host_terminal.py`（761 行，全文）
+- `api/app/api/hosts.py`（362 行，全文）
+- `api/app/api/host_credentials.py`（65 行）、`host_audits.py`（134 行）
+- `api/app/api/host_groups.py`（187 行，重点段）、`host_sessions.py`（141 行）
+- `api/app/api/terminal.py`（134 行，对照组）
+- `api/app/services/host_ssh.py`（124 行，全文）
+- `api/app/services/host_credential_service.py`（135 行，全文）
+- `api/app/services/host_group_service.py`（71 行，全文）
+- `api/app/services/host_monitor_service.py`（187 行，全文）
+- `api/app/services/command_guard.py`（148 行，全文）
+- `api/app/services/host_session_service.py`（1-120）、`host_session_record_service.py`（257 行，全文）
+- `api/app/services/host_import_service.py`（1-120，字段/校验段）
+- `api/app/models/host.py`、`host_credential.py`、`host_session.py`、`host_command_audit.py`（全文）
+- `api/app/core/security.py:1-50`、`core/config.py:1-60`
+- `executor/internal/hostagent/hostagent.go`（203 行，全文）
+- `executor/internal/script/runner.go`（119 行，全文，作为「脚本执行」对照）
 
 **扫描式阅读**
-- `frontend/src/pages/HostManagement.tsx`（Tab 结构、列定义、表单字段）
-- `frontend/src/pages/WebTerminal.tsx`、`HostSessionReplay.tsx`、`SqlTerminal.tsx`（存在性/结构）
-- `frontend/src/services/hostConsoleApi.ts`（WS URL 构造、SFTP/会话 API 封装）
+- `console/src/pages/HostManagement.tsx`（Tab 结构、列定义、表单字段）
+- `console/src/pages/WebTerminal.tsx`、`HostSessionReplay.tsx`、`SqlTerminal.tsx`（存在性/结构）
+- `console/src/services/hostConsoleApi.ts`（WS URL 构造、SFTP/会话 API 封装）
 - `grep systemctl|journalctl|/var/log` → 无命中（证明服务/日志查询未实现）
 - `grep last_metrics` → 仅 agent 路径写（证明直连不写）
 - `agent_alert_service.py:268-331`（HostMetrics 落库链路）

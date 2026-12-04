@@ -17,7 +17,7 @@
 6. **密钥分离与轮换**：用户身份密钥（JWT）、内部服务密钥（独立 token/mTLS）、数据加密密钥（DEK）三者彻底分离，均可轮换，拒绝复用（对应 AUTH-01/ARCH-09/SEC-04）。
 7. **纵深防御**：网络层（NetworkPolicy/egress 白名单）+ 传输层（mTLS/TLS）+ 应用层（授权判定点）三层叠加，任何一层失效不导致整体沦陷（对应 K8S-04/SEC-01）。
 8. **可扩展三阶段**：第一阶段「安全止血 + 单体模块化」，第二阶段「代码/CI 接入 + 发布」，第三阶段「扫描编排 + 供应链」，每阶段可独立交付、不互相阻塞（详见 22 号）。
-9. **契约先行**：跨服务（api-server/executor/agent/ai）的接口与 schema 用 proto/response_model 契约约束，拒绝「JSON 旁路 + dict 透传」（对应 ARCH-11/12、MOD-03）。
+9. **契约先行**：跨服务（api/executor/agent/ai）的接口与 schema 用 proto/response_model 契约约束，拒绝「JSON 旁路 + dict 透传」（对应 ARCH-11/12、MOD-03）。
 
 ---
 

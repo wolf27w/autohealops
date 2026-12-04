@@ -61,8 +61,8 @@ KubeSphere：`编辑信息` / `编辑 YAML` / `编辑设置` / `删除`
 
 ## 四、文件边界
 
-- `frontend/src/components/ConfigObjectCreateModal.tsx`（新建，两步向导，含右上「编辑 YAML」）
-- `frontend/src/components/ConfigObjectDataModal.tsx`（改：拆成「编辑设置」纯数据 + 密钥类型只读）
-- `frontend/src/components/ConfigObjectMetaModal.tsx`（新建，编辑信息：别名/描述）
-- `frontend/src/pages/cluster/StorageConfig.tsx`（改：行操作、列名、创建入口指向新向导）
+- `console/src/components/ConfigObjectCreateModal.tsx`（新建，两步向导，含右上「编辑 YAML」）
+- `console/src/components/ConfigObjectDataModal.tsx`（改：拆成「编辑设置」纯数据 + 密钥类型只读）
+- `console/src/components/ConfigObjectMetaModal.tsx`（新建，编辑信息：别名/描述）
+- `console/src/pages/cluster/StorageConfig.tsx`（改：行操作、列名、创建入口指向新向导）
 - 复用 `KeyValueList`（`components/KeyValueEditor.tsx`）做键值对

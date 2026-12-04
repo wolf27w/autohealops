@@ -10,11 +10,11 @@
 ## 1. 结论摘要
 
 1. **锁定情况总体合格**：Python 两个 `requirements.txt` 全部 `==` 精确锁定（api 18 项、ai 12 项）；Go 有 `go.sum`（208 行）；前端有 `package-lock.json`（v3，331 个包，330 条 integrity）——**无 `*`、无 `latest`、无版本范围依赖**（除 package.json 的 `^` 语义版本，已被 lock 固定）。
-2. **但有一个 P1 级漏声明**：`api-server/requirements.txt` **缺 `ldap3`、`dingtalk-stream`、`lark-oapi`** 三个实际被代码 import 的包。它们恰好是「LDAP 登录」和「钉钉/飞书长连接审批闭环」的依赖 —— 按 requirements 构建的生产镜像里，这两个能力会**静默降级**（代码有 try/except 兜底，只打一条 warning）。
-3. **Go 构建版本自相矛盾（P1）**：`k8s-executor/go.mod:3` 是 `go 1.26.6`，而 `k8s-executor/Dockerfile:2` 是 `golang:1.22-alpine`、CI 是 `go-version: '1.22'`。多阶段构建要成功只能靠 `GOTOOLCHAIN=auto` 在构建时**联网下载 1.26.6 工具链**；离线/受限网络构建直接失败。同仓库 `agent/Dockerfile` 用的是 `golang:1.26-alpine` 且显式 `ENV GOTOOLCHAIN=auto`——说明这是漏改。
+2. **但有一个 P1 级漏声明**：`api/requirements.txt` **缺 `ldap3`、`dingtalk-stream`、`lark-oapi`** 三个实际被代码 import 的包。它们恰好是「LDAP 登录」和「钉钉/飞书长连接审批闭环」的依赖 —— 按 requirements 构建的生产镜像里，这两个能力会**静默降级**（代码有 try/except 兜底，只打一条 warning）。
+3. **Go 构建版本自相矛盾（P1）**：`executor/go.mod:3` 是 `go 1.26.6`，而 `executor/Dockerfile:2` 是 `golang:1.22-alpine`、CI 是 `go-version: '1.22'`。多阶段构建要成功只能靠 `GOTOOLCHAIN=auto` 在构建时**联网下载 1.26.6 工具链**；离线/受限网络构建直接失败。同仓库 `agent/Dockerfile` 用的是 `golang:1.26-alpine` 且显式 `ENV GOTOOLCHAIN=auto`——说明这是漏改。
 4. **4 个容器镜像全部以 root 运行**：`api-server`、`ai-service`、`frontend`、`k8s-executor` 的 Dockerfile 均无 `USER`，k8s 清单里也**无任何 `securityContext`**（`grep securityContext k8s/*.yaml` → 0）。仅 `agent/Dockerfile:53` 用了 `USER 1001`（做得对）。
 5. **镜像不可复现（P2）**：k8s 清单里 6 个自建镜像全是 `:latest`；基础镜像 `nginx:alpine`、`alpine:latest` 浮动标签，全部无 digest 固定。
-6. **前端镜像构建绕过了 lockfile（P2）**：`frontend/Dockerfile` 只 `COPY package.json ./` 然后 `npm install`，**没拷 `package-lock.json`** → 每次构建按 `^` 范围重新解析，可能装到未经测试的新版本（与本地 `npm ci` 行为不同）。
+6. **前端镜像构建绕过了 lockfile（P2）**：`console/Dockerfile` 只 `COPY package.json ./` 然后 `npm install`，**没拷 `package-lock.json`** → 每次构建按 `^` 范围重新解析，可能装到未经测试的新版本（与本地 `npm ci` 行为不同）。
 7. **离线可确认的漏洞 4 项**：`python-jose 3.3.0`（CVE-2024-33663 / CVE-2024-33664，修复版 3.4.0）、其传递依赖 `ecdsa 0.19.2`（CVE-2024-23342，上游明确不修）、`starlette 0.38.6`（CVE-2024-47874，修复版 0.40.0）、前端 `esbuild 0.21.5`（GHSA-67mh-4wv8-2f99，仅 dev server 受影响）。均为 P2/P3，非「立刻可被利用的 RCE」。
 8. **密钥卫生良好**：`.env` / `.env.bak-*` / `k8s/generated/` / `data/agent-ca/` 全部在 `.gitignore` 且**未被 git 跟踪**（`git ls-files | grep env` 只有两个 `.example`）；全仓高熵/`PRIVATE KEY`/AK-SK 扫描**零命中**；`secret.example.yaml` 只有占位符；无 `postinstall`/`preinstall` 脚本。
 
@@ -32,7 +32,7 @@
 
 ## 3. 依赖清单
 
-### 3.1 api-server（Python，`api-server/requirements.txt`）
+### 3.1 api-server（Python，`api/requirements.txt`）
 
 | 依赖 | 声明版本 | venv 实际 | 用途 | 备注 |
 |---|---|---|---|---|
@@ -65,7 +65,7 @@
 
 > 这三个是**功能级缺失**而不是崩溃：代码都做了容错。但「按 requirements 部署的生产环境里，IM 审批闭环是关着的」这件事没有任何告警，只在日志里一行 warning。
 
-### 3.2 ai-service（Python，`ai-service/requirements.txt`）
+### 3.2 ai-service（Python，`ai/requirements.txt`）
 
 | 依赖 | 声明 | venv 实际（漂移） |
 |---|---|---|
@@ -83,7 +83,7 @@
 
 ⚠️ 两个问题：(a) venv 与 requirements 全面不符（详见报告 16 TST-05）；(b) **同一仓库内 cryptography 有两个主版本**（api 50.0.2 / ai 43.0.1），跨服务传递的加密约定（kubeconfig、凭据）依赖 crypto 行为一致，版本分裂是长期隐患。
 
-### 3.3 k8s-executor（Go，`k8s-executor/go.mod`）
+### 3.3 k8s-executor（Go，`executor/go.mod`）
 
 直接依赖 17 个：
 
@@ -161,7 +161,7 @@ lock 完整性：`"integrity"` 出现 330 次 / 331 个包（根 package 无 int
 
 | 依赖 | 疑点 | 怎么核实 |
 |---|---|---|
-| `cryptography 43.0.1`（ai-service） | 43.x 系列内置 OpenSSL 3.3.x，2025 年有若干 OpenSSL 层 CVE（如 RFC7250 相关）；需确认 43.0.1 是否受影响、修复在 44.x | `pip-audit -r ai-service/requirements.txt` 或查 NVD |
+| `cryptography 43.0.1`（ai-service） | 43.x 系列内置 OpenSSL 3.3.x，2025 年有若干 OpenSSL 层 CVE（如 RFC7250 相关）；需确认 43.0.1 是否受影响、修复在 44.x | `pip-audit -r ai/requirements.txt` 或查 NVD |
 | `grpcio 1.66.2` | gRPC C-core 1.66 系列是否有已知 CVE（HTTP/2 相关） | `pip-audit` |
 | `oracledb 4.0.2` | 是否随附可被利用的 Oracle 客户端库问题 | 厂商公告 |
 | `k8s.io/client-go v0.36.3` | 与 kube-apiserver 的兼容性 + 是否有 CVE（client-go 常有 SSRF/DoS 类） | `govulncheck ./...` |
@@ -170,7 +170,7 @@ lock 完整性：`"integrity"` 出现 330 次 / 331 个包（根 package 无 int
 | `vite 5.4.21` | 5.4 线在 2025 年连续修了 4 个 dev-server 文件读取 CVE，需确认 5.4.21 之后是否还有 | `npm audit` |
 
 > 说明：本机禁止联网，上表**均未核实**。建议在允许联网的环境执行一次：
-> `pip-audit -r api-server/requirements.txt`、`pip-audit -r ai-service/requirements.txt`、`cd frontend && npm audit --omit=dev`、`cd k8s-executor && govulncheck ./...`。
+> `pip-audit -r api/requirements.txt`、`pip-audit -r ai/requirements.txt`、`cd console && npm audit --omit=dev`、`cd executor && govulncheck ./...`。
 
 ---
 
@@ -213,8 +213,8 @@ grep -rn "securityContext\|runAsNonRoot\|readOnlyRootFilesystem\|allowPrivilegeE
 |---|---|---|
 | pip 源 | 未自定义（Dockerfile/CI 均用默认 PyPI） | ⚠️ 无内网镜像、无 `--require-hashes` |
 | npm registry | 无 `.npmrc`，默认 registry.npmjs.org | ⚠️ 锁文件有 integrity，风险可控 |
-| Go proxy | `k8s-executor/Dockerfile:6 ENV GOPROXY=https://goproxy.cn,direct`；`agent/Dockerfile` 默认同；CI 用默认 | ⚠️ 第三方中转（国内镜像），`direct` 兜底；CI 与镜像构建走的源不同 → 行为可能不一致 |
-| postinstall 脚本 | `grep postinstall\|preinstall\|prepare frontend/package.json` → **0** | ✅ |
+| Go proxy | `executor/Dockerfile:6 ENV GOPROXY=https://goproxy.cn,direct`；`agent/Dockerfile` 默认同；CI 用默认 | ⚠️ 第三方中转（国内镜像），`direct` 兜底；CI 与镜像构建走的源不同 → 行为可能不一致 |
+| postinstall 脚本 | `grep postinstall\|preinstall\|prepare console/package.json` → **0** | ✅ |
 | 依赖数量 | 331 个 npm 包、52 个 Go 间接依赖、18+12 Python 直接依赖 | 中等，可接受 |
 | 传递依赖审计 | 无 SBOM、无 `pip freeze` 快照入库、无 Renovate/Dependabot 配置 | ❌（`.github/` 下只有 ci.yml） |
 
@@ -255,12 +255,12 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 | 3 | 4 个镜像 root 运行 + k8s 无 securityContext | P2 | 4 个 Dockerfile 无 USER；`grep securityContext` = 0 | 容器逃逸/横向移动的放大面；合规检查必挂 |
 | 4 | `python-jose 3.3.0`（CVE-2024-33663/33664） | P2 | requirements:12 | DoS 实际可用；算法混淆因固定 HS256 而受限 |
 | 5 | 镜像 tag `:latest` + 基础镜像浮动 + 无 digest | P2 | `k8s/deployments.yaml` 6 处 `:latest` | 回滚不可靠、环境间不一致、无法追溯「线上跑的是哪次提交」 |
-| 6 | 前端镜像 `npm install` 且未 copy lockfile | P2 | `frontend/Dockerfile:4-5` | 构建时可能装上未经测试的新版本（axios/vite 都在 `^` 范围） |
+| 6 | 前端镜像 `npm install` 且未 copy lockfile | P2 | `console/Dockerfile:4-5` | 构建时可能装上未经测试的新版本（axios/vite 都在 `^` 范围） |
 | 7 | `starlette 0.38.6`（CVE-2024-47874） | P2 | 传递依赖 | 当前无 multipart 端点 → 暂不可达；加文件上传即暴露 |
 | 8 | `cryptography` 跨服务版本分裂（50.0.2 / 43.0.1） | P2 | 两个 requirements | 加密行为/API 差异；43.0.1 是否含已修 CVE 需联网核实 |
 | 9 | `golang:1.22`/`alpine:latest`/`nginx:alpine` 浮动基础镜像 | P2 | 各 Dockerfile | 同 tag 内容随时间变化 |
 | 10 | `esbuild 0.21.5`（GHSA-67mh-4wv8-2f99） | P3 | lock | 仅 dev server |
-| 11 | `grpc_health_probe` wget 无 checksum | P3 | `k8s-executor/Dockerfile:16-17` | 供应链投毒面（虽走 HTTPS） |
+| 11 | `grpc_health_probe` wget 无 checksum | P3 | `executor/Dockerfile:16-17` | 供应链投毒面（虽走 HTTPS） |
 | 12 | pip 无 hash / 无内网源 / 无 SBOM / 无自动升级机器人 | P3 | 全仓 | 长期维护风险 |
 | 13 | `grpcio-tools` 进生产镜像 | P3 | requirements:16 | 体积与攻击面 |
 
@@ -272,8 +272,8 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 
 | 动作 | 具体改动 | 收益 |
 |---|---|---|
-| 补 3 个漏声明依赖 | `api-server/requirements.txt` 追加 `ldap3==2.9.1`、`dingtalk-stream==0.24.3`、`lark-oapi==1.7.3` | 修复 P1 功能静默缺失 |
-| 修 Go 构建版本 | `k8s-executor/Dockerfile` 改 `FROM golang:1.26-alpine`（对齐 `agent/Dockerfile`），并显式 `ENV GOTOOLCHAIN=local`；CI `go-version: '1.26'` | 消除「靠联网拉工具链」的隐式依赖 |
+| 补 3 个漏声明依赖 | `api/requirements.txt` 追加 `ldap3==2.9.1`、`dingtalk-stream==0.24.3`、`lark-oapi==1.7.3` | 修复 P1 功能静默缺失 |
+| 修 Go 构建版本 | `executor/Dockerfile` 改 `FROM golang:1.26-alpine`（对齐 `agent/Dockerfile`），并显式 `ENV GOTOOLCHAIN=local`；CI `go-version: '1.26'` | 消除「靠联网拉工具链」的隐式依赖 |
 | 前端镜像用 lock | `COPY package.json package-lock.json ./` + `RUN npm ci --no-audit --no-fund` | 构建可复现 |
 | 镜像 tag 去 latest | 部署改 `:${GIT_SHA}` 或语义版本；`nginx:alpine` → `nginx:1.27-alpine`、`alpine:latest` → `alpine:3.20` | 可回滚、可追溯 |
 | python-jose 升 3.4.0 | 3.4.0 修复 CVE-2024-33663/33664，API 兼容 | 消除 DoS |
@@ -299,13 +299,13 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题等级：P1
 所属模块：构建/交付
 问题描述：go.mod 声明 go 1.26.6，Dockerfile 用 golang:1.22-alpine 且未设 GOTOOLCHAIN，CI 用 go-version 1.22；构建成功依赖 GOTOOLCHAIN=auto 联网下载新工具链，离线/内网构建必失败。同仓 agent/Dockerfile 已正确用 1.26 且显式 GOTOOLCHAIN=auto，说明 executor 侧漏改。
-代码位置：k8s-executor/Dockerfile:2；.github/workflows/ci.yml:28；k8s-executor/go.mod:3；对比 agent/Dockerfile:16-21
+代码位置：executor/Dockerfile:2；.github/workflows/ci.yml:28；executor/go.mod:3；对比 agent/Dockerfile:16-21
 涉及函数或类：—
 调用链：docker build → go mod download → go build ./cmd/executor
 根本原因：升级 go.mod 时未同步 Dockerfile 与 CI
 可能影响：内网 Harbor 构建流水线随机失败；CI 与本地行为不一致；构建时间不可控
 修改建议：Dockerfile 改 golang:1.26-alpine 并显式 GOTOOLCHAIN=local（锁死，避免隐式下载）；CI go-version 改 1.26
-验证方法：断网构建 docker build ./k8s-executor 应成功；CI go build 步骤不再依赖网络拉工具链
+验证方法：断网构建 docker build ./executor 应成功；CI go build 步骤不再依赖网络拉工具链
 是否需要立即处理：是
 ```
 
@@ -315,7 +315,7 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题等级：P1
 所属模块：api-server 依赖
 问题描述：三个包在 venv 中存在且被代码 import，但 requirements.txt 未列出；代码用懒加载 + try/except 兜底，导致生产环境 LDAP 登录返回 501、钉钉/飞书长连接审批不启动，只有一行 warning。
-代码位置：api-server/requirements.txt:1-18；api-server/app/api/auth.py:88；api-server/app/services/long_conn_client.py:28,109；api-server/app/main.py:342-347
+代码位置：api/requirements.txt:1-18；api/app/api/auth.py:88；api/app/services/long_conn_client.py:28,109；api/app/main.py:342-347
 涉及函数或类：_ldap_login、_start_dingtalk_stream、start_feishu_long_conn_global
 调用链：启动 lifespan → long_conn_client.start_* → import lark_oapi / dingtalk_stream
 根本原因：新增可选依赖时只在本机 pip install，未回写 requirements
@@ -331,7 +331,7 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题等级：P2
 所属模块：认证
 问题描述：3.3.0 受算法混淆（CVE-2024-33663）与 JWT 解压炸弹 DoS（CVE-2024-33664）影响，修复版 3.4.0。本项目固定 algorithms=["HS256"]，混淆利用受限，但 DoS 不受此限制。
-代码位置：api-server/requirements.txt:12；api-server/app/core/security.py:62
+代码位置：api/requirements.txt:12；api/app/core/security.py:62
 涉及函数或类：decode_jwt
 调用链：任意带 Bearer token 的请求 → decode_jwt → jose.jwt.decode
 根本原因：依赖长期未升级
@@ -346,8 +346,8 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题名称：4 个服务镜像以 root 运行，k8s 清单无 securityContext
 问题等级：P2
 所属模块：容器安全
-问题描述：api-server/ai-service/frontend/k8s-executor 的 Dockerfile 均无 USER；k8s/*.yaml 中 securityContext/runAsNonRoot/readOnlyRootFilesystem 命中数为 0。
-代码位置：api-server/Dockerfile:1-18、ai-service/Dockerfile:1-14、frontend/Dockerfile:1-12、k8s-executor/Dockerfile:1-24；k8s/deployments.yaml
+问题描述：api/ai/console/k8s-executor 的 Dockerfile 均无 USER；k8s/*.yaml 中 securityContext/runAsNonRoot/readOnlyRootFilesystem 命中数为 0。
+代码位置：api/Dockerfile:1-18、ai/Dockerfile:1-14、console/Dockerfile:1-12、executor/Dockerfile:1-24；k8s/deployments.yaml
 涉及函数或类：—
 调用链：kubelet 启动容器 → 以镜像默认用户（root）运行
 根本原因：早期为省事未加 USER
@@ -378,8 +378,8 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题名称：前端镜像构建忽略 lockfile，构建结果不可复现且可能引入未测版本
 问题等级：P2
 所属模块：前端交付
-问题描述：frontend/Dockerfile 只 COPY package.json 后 `npm install`，未拷 package-lock.json，也未用 `npm ci`；而 package.json 全部是 `^` 范围。
-代码位置：frontend/Dockerfile:3-6
+问题描述：console/Dockerfile 只 COPY package.json 后 `npm install`，未拷 package-lock.json，也未用 `npm ci`；而 package.json 全部是 `^` 范围。
+代码位置：console/Dockerfile:3-6
 涉及函数或类：—
 调用链：docker build → npm install（重新解析 ^ 范围）
 根本原因：早期写 Dockerfile 时 lockfile 尚未提交
@@ -395,7 +395,7 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题等级：P2
 所属模块：Web 框架
 问题描述：fastapi 0.115.0 锁定的 starlette 0.38.6 存在 multipart 解析无上限导致的内存 DoS；修复版 0.40.0。当前代码无文件上传端点，暂不可利用，但属于「加个上传功能就中招」的定时炸弹。
-代码位置：api-server/requirements.txt:2（传递依赖，venv 实测 starlette 0.38.6）
+代码位置：api/requirements.txt:2（传递依赖，venv 实测 starlette 0.38.6）
 涉及函数或类：—
 调用链：uvicorn → starlette Request.form()
 根本原因：fastapi 版本较旧
@@ -411,7 +411,7 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题等级：P2
 所属模块：依赖一致性
 问题描述：同一平台两个 Python 服务锁定不同的 cryptography 主版本；加解密约定（kubeconfig、凭据、token）依赖 crypto 行为一致。
-代码位置：api-server/requirements.txt:13（50.0.2）；ai-service/requirements.txt:9（43.0.1）
+代码位置：api/requirements.txt:13（50.0.2）；ai/requirements.txt:9（43.0.1）
 涉及函数或类：app/core/security.py、ai-service 相关解密
 调用链：api-server AES-GCM 加密 → ai-service（若解密）
 根本原因：两个服务 requirements 各自演进
@@ -426,8 +426,8 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题名称：Go 代理走第三方中转 goproxy.cn，且与 CI 使用的源不一致
 问题等级：P3
 所属模块：供应链
-问题描述：k8s-executor/agent 的 Dockerfile 设 GOPROXY=https://goproxy.cn,direct；CI 未设置（走默认 proxy.golang.org）。两条构建路径拉包源不同，且 goproxy.cn 是第三方中转。
-代码位置：k8s-executor/Dockerfile:6；agent/Dockerfile:19
+问题描述：executor/agent 的 Dockerfile 设 GOPROXY=https://goproxy.cn,direct；CI 未设置（走默认 proxy.golang.org）。两条构建路径拉包源不同，且 goproxy.cn 是第三方中转。
+代码位置：executor/Dockerfile:6；agent/Dockerfile:19
 涉及函数或类：—
 调用链：docker build → go mod download
 根本原因：国内网络加速
@@ -443,7 +443,7 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题等级：P3
 所属模块：容器供应链
 问题描述：executor 运行镜像构建时从 GitHub release wget 二进制并 chmod +x，无 sha256 校验。
-代码位置：k8s-executor/Dockerfile:16-17
+代码位置：executor/Dockerfile:16-17
 涉及函数或类：—
 调用链：docker build → wget → chmod
 根本原因：图方便
@@ -459,7 +459,7 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题等级：P3
 所属模块：前端开发依赖
 问题描述：vite 5.4.21 依赖 esbuild 0.21.5，dev server 允许任意网站读取响应；修复版 0.25.0（vite 6+ 才默认带）。
-代码位置：frontend/package-lock.json（node_modules/esbuild 0.21.5）
+代码位置：console/package-lock.json（node_modules/esbuild 0.21.5）
 涉及函数或类：—
 调用链：npm run dev → esbuild transform API
 根本原因：vite 5 依赖线
@@ -474,8 +474,8 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题名称：agent 镜像固定 GOARCH=amd64；与 executor 镜像 Go 版本不一致
 问题等级：P3
 所属模块：agent 交付
-问题描述：agent/Dockerfile 构建时 `GOOS=linux GOARCH=amd64` 写死；同仓 k8s-executor/Dockerfile 用 1.22 而 agent 用 1.26。
-代码位置：agent/Dockerfile:33-35；k8s-executor/Dockerfile:2
+问题描述：agent/Dockerfile 构建时 `GOOS=linux GOARCH=amd64` 写死；同仓 executor/Dockerfile 用 1.22 而 agent 用 1.26。
+代码位置：agent/Dockerfile:33-35；executor/Dockerfile:2
 涉及函数或类：—
 调用链：docker build → go build ./cmd/agent
 根本原因：为简化构建
@@ -491,7 +491,7 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题等级：P3
 所属模块：镜像精简/启动流程
 问题描述：requirements.txt 含 grpcio-tools（仅代码生成需要，stub 已入库）；api-server 容器 CMD 为 `alembic upgrade head && uvicorn ...`，迁移在应用进程前以 root 执行。
-代码位置：api-server/requirements.txt:16；api-server/Dockerfile:17
+代码位置：api/requirements.txt:16；api/Dockerfile:17
 涉及函数或类：—
 调用链：docker run → alembic upgrade head → uvicorn
 根本原因：单镜像兼顾迁移与运行
@@ -507,13 +507,13 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 
 1. 所有「需联网核实」的 CVE（§5.2）——本机禁止联网且无审计工具，**未核实**。
 2. `go.mod` 中 `k8s.io/* v0.36.3`、`golang.org/x/crypto v0.58.0` 等版本号高于我在训练数据中见过的公开版本，无法判断是否为私有 fork 或未来版本 → 需 `go version -m` 与 `govulncheck`。
-3. `frontend/package-lock.json` 的 330 条 integrity 是否与 npm registry 当前内容一致（是否被本地篡改）→ 需 `npm ci --dry-run` + 联网。
+3. `console/package-lock.json` 的 330 条 integrity 是否与 npm registry 当前内容一致（是否被本地篡改）→ 需 `npm ci --dry-run` + 联网。
 4. `k8s/generated/` 目录在本机是否存在真实密钥文件（目录被忽略但可能在磁盘上）→ 本次只确认「未被 git 跟踪」，未列目录内容（避免读取真实密钥）。
 
 ---
 
 ## 13. 审计覆盖范围
 
-**已读全文**：`api-server/requirements.txt`、`ai-service/requirements.txt`、`k8s-executor/go.mod`（含间接依赖）、`frontend/package.json`、`frontend/package-lock.json`（脚本解析 331 个包）、5 个 Dockerfile（api/ai/frontend/executor/agent）、`.dockerignore`、`docker-compose.yml`、`.github/workflows/ci.yml`、`k8s/deployments.yaml`（镜像/env/资源段）、`k8s/secret.example.yaml` 头部、`k8s/networkpolicy.yaml` 头部、`.gitignore`。
+**已读全文**：`api/requirements.txt`、`ai/requirements.txt`、`executor/go.mod`（含间接依赖）、`console/package.json`、`console/package-lock.json`（脚本解析 331 个包）、5 个 Dockerfile（api/ai/console/executor/agent）、`.dockerignore`、`docker-compose.yml`、`.github/workflows/ci.yml`、`k8s/deployments.yaml`（镜像/env/资源段）、`k8s/secret.example.yaml` 头部、`k8s/networkpolicy.yaml` 头部、`.gitignore`。
 **已执行**：`pip list`（两个 venv）、`pip show`（版本比对）、`go.sum` 行数、`git ls-files`/`git check-ignore`、密钥 grep 扫描（高熵 + 前缀模式）、`grep securityContext/USER/FROM/PROXY`。
 **未执行**：`pip-audit`、`npm audit`、`govulncheck`、`syft`/`trivy`（均未安装且不允许安装）、任何在线 CVE 库查询、镜像实际拉取与扫描（无 docker 操作授权）。

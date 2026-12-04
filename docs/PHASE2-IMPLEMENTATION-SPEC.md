@@ -26,8 +26,8 @@
 ## 1. A1 网关路由清单去环
 
 ### 1.1 现状
-- `gateway/routes.go`：从 `GATEWAY_MANIFEST_URL` 拉取；失败重试 30 次；未加载时 `allowed()` 返回 true（前缀放行）。
-- `gateway/main.go`：`ManifestEnabled` 控制；每 60s 刷新。
+- `edge/routes.go`：从 `GATEWAY_MANIFEST_URL` 拉取；失败重试 30 次；未加载时 `allowed()` 返回 true（前缀放行）。
+- `edge/main.go`：`ManifestEnabled` 控制；每 60s 刷新。
 
 ### 1.2 变更
 
@@ -76,7 +76,7 @@
 - AC-A1-4：method 不匹配 404。
 
 ### 1.5 影响文件
-`gateway/routes.go`、`gateway/main.go`、`scripts/gen_gateway_routes.py`（新增）、`gateway/Dockerfile`、`docker-compose.yml`、`k8s/edge.yaml`。
+`edge/routes.go`、`edge/main.go`、`scripts/gen_gateway_routes.py`（新增）、`edge/Dockerfile`、`docker-compose.yml`、`k8s/edge.yaml`。
 
 ---
 
@@ -276,7 +276,7 @@ WantedBy=multi-user.target
 ## 4. B3 Agent runtime 抽象
 
 ### 4.1 现状
-`k8s-executor/cmd/agent/main.go` 只做 K8s：构建 clientset、agentbridge、watcher、hostagent。
+`executor/cmd/agent/main.go` 只做 K8s：构建 clientset、agentbridge、watcher、hostagent。
 
 ### 4.2 设计
 
@@ -505,10 +505,10 @@ type Adapter interface {
 
 | 需求 | 允许文件 |
 |---|---|
-| A1 | `gateway/routes.go`、`gateway/main.go`、`scripts/gen_gateway_routes.py`、部署文件 |
+| A1 | `edge/routes.go`、`edge/main.go`、`scripts/gen_gateway_routes.py`、部署文件 |
 | B1 | `models/agent_endpoint.py`、`api/agent_endpoints.py`、迁移 |
 | B2 | `services/agent_onboard_service.py`、`api/agent_endpoints.py`、前端向导 |
-| B3 | `k8s-executor/cmd/agent/**`、`internal/runtime/**`、Dockerfile |
+| B3 | `executor/cmd/agent/**`、`internal/runtime/**`、Dockerfile |
 | E1 | `internal/runtime/docker/**`、`api/docker.py`、前端 |
 | E2 | `internal/runtime/host/**`、`api/hosts.py`、`api/applications.py`、前端 |
 | C2 | `api/resources.py`、前端 `ResourceCenter.tsx`/`ApplicationCenter.tsx` |

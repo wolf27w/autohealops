@@ -8,7 +8,7 @@
 
 ## 一、需求背景
 
-当前集群管理页（`frontend/src/pages/ClusterDetail.tsx`）交互较简陋：
+当前集群管理页（`console/src/pages/ClusterDetail.tsx`）交互较简陋：
 
 1. **层级扁平**：`无状态 / 有状态 / 定时任务 / 容器 / Pod` 五个 Tab 平级，Pod 不是工作负载的子级。
 2. **日志简陋**：日志抽屉只有「容器名 + 刷新」，无时间戳、无搜索、无自动刷新等开关。

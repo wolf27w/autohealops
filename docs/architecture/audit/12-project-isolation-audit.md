@@ -2,7 +2,7 @@
 
 > 审计类型：**只读**静态审计。未修改代码/配置/依赖，未装依赖，未连生产库，未发真实请求，未执行 git 写操作。
 > 仓库：`/Users/wolf/Documents/project/autohealops`　分支：`main`　审计时点：2026-11-27
-> 覆盖：`models/project.py`、`models/permission.py`、`models/host.py`、`services/user_permission_service.py`、`services/ticket_service.py`、`services/trace_service.py`、`services/notification_service.py`、`services/rbac_service.py`、`services/db_approval_service.py`、`api/projects.py`、`api/permissions.py`、`api/clusters.py`、`api/resources.py`、`api/alerts.py`、`alert_actions.py`、`repair_records.py`、`executions.py`、`tasks.py`、`tickets.py`、`approvals.py`、`audit.py`、`fault_diagnosis.py`、`diagnostic.py`、`db_connections.py`、`db_approvals.py`、`db_diagnosis.py`、`hosts.py`、`host_terminal.py`、`stats.py`、`release.py`、`monitoring.py`、`logs.py`、`inspections.py`、`api-server/app/api/ai_proxy.py` + `ai-service/app/api/aux_api.py`、`frontend/src/pages/ProjectManagement.tsx`、`frontend/src/pages/ApprovalList.tsx`。
+> 覆盖：`models/project.py`、`models/permission.py`、`models/host.py`、`services/user_permission_service.py`、`services/ticket_service.py`、`services/trace_service.py`、`services/notification_service.py`、`services/rbac_service.py`、`services/db_approval_service.py`、`api/projects.py`、`api/permissions.py`、`api/clusters.py`、`api/resources.py`、`api/alerts.py`、`alert_actions.py`、`repair_records.py`、`executions.py`、`tasks.py`、`tickets.py`、`approvals.py`、`audit.py`、`fault_diagnosis.py`、`diagnostic.py`、`db_connections.py`、`db_approvals.py`、`db_diagnosis.py`、`hosts.py`、`host_terminal.py`、`stats.py`、`release.py`、`monitoring.py`、`logs.py`、`inspections.py`、`api/app/api/ai_proxy.py` + `ai/app/api/aux_api.py`、`console/src/pages/ProjectManagement.tsx`、`console/src/pages/ApprovalList.tsx`。
 
 ---
 
@@ -19,7 +19,7 @@
    - **ISO-04** 任意登录用户可读任意数据库连接的 **DDL/建表语句**、**定时 SQL 与收件邮箱**（`db_connections.py:543,1442`，这两个端点漏了 `check_db_permission`）。
 6. **读接口漏校验比写接口多**：47 条 DB 路由里 44 条有 `check_db_permission`，漏的 3 条都是读或探测类（`object-ddl`、`sql-tasks` 列表、`test`）；79 条 K8s 路由只有 2 条漏（`registry/tags`、`registry/parse`，属镜像仓库解析，与集群无关）。
 7. **namespace 维度的写绕过**：`PUT /clusters/{id}/objects/{kind}/yaml` 用**逐行文本扫描**找 `namespace:`（`resources.py:754-760`），flow-style YAML 或 JSON 正文（`{"metadata":{"namespace":"prod"}}`）不会被识别 → `ns=""` → 授权按「集群级」放行 → 写入落到 YAML 里写的任意 namespace（ISO-07）。
-8. **跨租户日志读取**：`POST /api/v1/ai/logs/search` 经 `ai_proxy` 转发到 ai-service，直接按 `namespace`/`pod` 查 ES（`ai-service/app/api/aux_api.py:421-428`），**没有 cluster_id 概念、没有权限校验**——一个项目的用户可捞另一个项目的日志（ISO-06）。
+8. **跨租户日志读取**：`POST /api/v1/ai/logs/search` 经 `ai_proxy` 转发到 ai-service，直接按 `namespace`/`pod` 查 ES（`ai/app/api/aux_api.py:421-428`），**没有 cluster_id 概念、没有权限校验**——一个项目的用户可捞另一个项目的日志（ISO-06）。
 9. **前端确实把 `project_id` 当普通筛选参数传**（`ApprovalList.tsx:219`、`ProjectManagement.tsx:134-136`），后端 `stats.dashboard` 也直接收 `project_id`/`cluster_id` 做聚合（`stats.py:1424-1435`，`_user` 参数未使用）→ 手工构造请求即可看别的项目/集群的聚合指标（ISO-11，影响限于统计口径而非明细）。
 10. **与未来目标（LDAP + 多项目多角色 + 项目管理员管成员）的差距是「权限模型层」的，不是「补几个 where」能解决的**：缺少 `project_id` 列、缺少「项目管理员」授权中间件、缺少「资源→项目」的反查索引；告警/工单/审批/知识库/告警策略/日志源这些**全局对象**在当前模型里根本无法归属项目（ISO-09）。
 
@@ -30,7 +30,7 @@
 ### 2.1 表结构
 
 ```python
-# api-server/app/models/project.py:16-70（节选）
+# api/app/models/project.py:16-70（节选）
 class Project(Base):                       # id, name(unique), description,
     notify_config_id / approval_flow_id     # 通知配置、审批流（按项目路由）
     created_by, created_at
@@ -301,7 +301,7 @@ metadata: {name: evil, namespace: prod}
 
 | 分类 | 数量 | 说明 |
 |---|---:|---|
-| ORM 模型类（`class X(Base)`） | **87** | `api-server/app/models/*.py` |
+| ORM 模型类（`class X(Base)`） | **87** | `api/app/models/*.py` |
 | 含 `project_id` | **3** | `ProjectClusterNS`、`ProjectDBConnection`、`UserProjectPermission`（全是关联表） |
 | 含 `cluster_id` | **26** | Alert、Ticket、Host、DBConnection、DiagnosisSession、CustomTask、ReleaseMapping/Build、PodMetric、K8sEvent、ResourceSnapshot、QuotaSnapshot、ResourceAlertRule、ResourceGovernance、SelfHealRule、LogAlertRule、MonitorSource、UserClusterPermission、AlertSubscription、AlertInhibition、BatchOperationItem、DiagnosticTask/Report、DiagnosisFailure、DBConnection… |
 | 两者都没有 | **58** | 其中 **28 张可经父表 join 推导**（有 `alert_id`/`plan_id`/`ticket_id`/`task_id`/`conn_id`/`host_id`/`session_id`） |
@@ -355,11 +355,11 @@ metadata: {name: evil, namespace: prod}
           更严重的是告警处置台（alert_actions.py）与批量操作（batch.py）在 require_operator 之后
           直接按 alert_id/cluster_ids 执行变更，没有 check_cluster_permission，
           任意 operator 可对**不属于自己项目**的集群发起重启/扩容/回滚等写操作。
-代码位置：api-server/app/api/alerts.py:61（list_alerts）、80-131（conditions 无 user 条件）、199-210（返回 cluster_name 等）
-          api-server/app/api/alerts.py:226（get_alert）、502（comments）、570（diagnosis）、641（describe）
-          api-server/app/api/alert_actions.py:14-45（三个处置端点，全文件无 check_cluster_permission import）
-          api-server/app/api/repair_records.py:37-44（select(Alert) 全表）
-          api-server/app/api/batch.py:14-31（cluster_ids 由 body 指定）
+代码位置：api/app/api/alerts.py:61（list_alerts）、80-131（conditions 无 user 条件）、199-210（返回 cluster_name 等）
+          api/app/api/alerts.py:226（get_alert）、502（comments）、570（diagnosis）、641（describe）
+          api/app/api/alert_actions.py:14-45（三个处置端点，全文件无 check_cluster_permission import）
+          api/app/api/repair_records.py:37-44（select(Alert) 全表）
+          api/app/api/batch.py:14-31（cluster_ids 由 body 指定）
 涉及函数或类：list_alerts / get_alert / dispatch_action / dispatch_specific_action / list_records / create_batch / execute_batch
 调用链（写）：
   ① operator 登录 → GET /api/v1/alerts?status=all 拿到全平台 alert_id 与 cluster_id
@@ -388,11 +388,11 @@ metadata: {name: evil, namespace: prod}
           于是只要用户在该集群有**任意一个** namespace 的授权，集群级判断即通过。
           而 resources.py 中有 5+ 个端点把 namespace 定义为可选参数（缺省 ""，语义=全部 namespace），
           并在调用 _deny_cluster 时原样传入空串 → 授权退化为「集群级」。
-代码位置：api-server/app/services/user_permission_service.py:47-70（第 67、81 行是关键分支）
-          api-server/app/api/resources.py:31-34（_deny_cluster）
-          api-server/app/api/resources.py:605-611（cluster_pods，namespace 可选）
-          api-server/app/api/resources.py:706-720（misc_resources：services/ingresses/configmaps/secrets/pvcs）
-          api-server/app/api/resources.py:269-272（workload_events）、1247-1250（list_workloads）
+代码位置：api/app/services/user_permission_service.py:47-70（第 67、81 行是关键分支）
+          api/app/api/resources.py:31-34（_deny_cluster）
+          api/app/api/resources.py:605-611（cluster_pods，namespace 可选）
+          api/app/api/resources.py:706-720（misc_resources：services/ingresses/configmaps/secrets/pvcs）
+          api/app/api/resources.py:269-272（workload_events）、1247-1250（list_workloads）
 涉及函数或类：check_cluster_permission / _deny_cluster / cluster_pods / misc_resources / list_workloads
 调用链：
   授权：user_cluster_permissions(user=u, cluster=1, namespace="dev", permission="read")
@@ -418,7 +418,7 @@ metadata: {name: evil, namespace: prod}
 问题描述：GET /api/v1/executions/{plan_id} 与 POST /{plan_id}/rollback 都只按 plan_id 查库，
           前者无任何权限判定（require_any_user），后者只判 operator 角色，拿到 alert 后
           没有对 alert.cluster_id 做 check_cluster_permission，直接调 executor.RollbackPlan。
-代码位置：api-server/app/api/executions.py:33-56（读）、59-83（写，第 78 行取 cluster_id 后未校验）
+代码位置：api/app/api/executions.py:33-56（读）、59-83（写，第 78 行取 cluster_id 后未校验）
 涉及函数或类：get_execution / rollback_execution
 调用链（写）：
   operator → POST /api/v1/executions/1234/rollback
@@ -444,13 +444,13 @@ metadata: {name: evil, namespace: prod}
           ② GET /{conn_id}/sql-tasks（返回 SQL 全文 + cron + 收件邮箱）；
           ③ POST /{conn_id}/test（用平台凭据探测连通性并回显错误）。
           三者都是 require_any_user，任意登录用户可对任意 conn_id 调用。
-代码位置：api-server/app/api/db_connections.py:543-560（object-ddl）
-          api-server/app/api/db_connections.py:1442-1450（sql-tasks 列表）
-          api-server/app/api/db_connections.py:1614-1624（test）
+代码位置：api/app/api/db_connections.py:543-560（object-ddl）
+          api/app/api/db_connections.py:1442-1450（sql-tasks 列表）
+          api/app/api/db_connections.py:1614-1624（test）
           对照正确写法：:344-361（query）、:1627（anomalies）、:1640（slow-sql）
 涉及函数或类：get_object_ddl / list_sql_tasks / test_connection
 调用链：viewer → GET /api/v1/db-connections/7/object-ddl?kind=table&name=orders
-        → session.get(DBConnection, 7)（不判权限）→ agent_gateway/直连执行 SHOW CREATE TABLE → 返回表结构
+        → session.get(DBConnection, 7)（不判权限）→ agent_edge/直连执行 SHOW CREATE TABLE → 返回表结构
 根本原因：三个端点是不同时期补的，未走统一的 _deny_db 辅助（该文件有 29 处 check_db_permission 但无统一装饰器）。
 可能影响：数据库结构泄露（业务模型推断）、定时任务 SQL 与收件人泄露（社会工程）、纳管库可达性探测。
 修改建议：抽 `async def _deny_db(user, conn_id, required="read")` 并在这三处调用；或写成 APIRouter 级依赖。
@@ -466,9 +466,9 @@ metadata: {name: evil, namespace: prod}
 问题描述：GET /projects/{id}/users、/cluster-ns、/db 只 require_any_user，不判断「我是否该项目成员」，
          也不判断 admin。返回内容含成员用户名+项目角色、集群名+namespace、数据库实例名，
           且 cluster-ns/db 两个接口还会 select(Cluster)/select(DBConnection) 全表取名字。
-代码位置：api-server/app/api/projects.py:126-138（cluster-ns，:133 全表取集群名）
-          api-server/app/api/projects.py:185-197（db，:192 全表取库名）
-          api-server/app/api/projects.py:234-247（users，:241 全表取用户）
+代码位置：api/app/api/projects.py:126-138（cluster-ns，:133 全表取集群名）
+          api/app/api/projects.py:185-197（db，:192 全表取库名）
+          api/app/api/projects.py:234-247（users，:241 全表取用户）
           （对照：GET /projects 列表本身是收敛的，:55-63 —— 说明作者知道要收敛，只是详情忘了）
 涉及函数或类：list_project_cluster_ns / list_project_db / list_project_users
 调用链：任意登录账号 → for id in 1..N: GET /api/v1/projects/{id}/users → 全平台「人-项目-角色」矩阵
@@ -488,9 +488,9 @@ metadata: {name: evil, namespace: prod}
 问题描述：api_proxy 把 /api/v1/ai/** 全量转发（只校验登录），ai-service 的 /logs/search
           只接收 namespace/pod/tail，直接调 ESClient.search_logs，没有 cluster_id、没有用户上下文。
           不同集群的同名 namespace 在 ES 里混在一起，故即使传对 namespace 也会跨集群返回。
-代码位置：api-server/app/api/ai_proxy.py:27-28
-          ai-service/app/api/aux_api.py:421-428
-          ai-service/app/services/es_client.py（search_logs 实现）
+代码位置：api/app/api/ai_proxy.py:27-28
+          ai/app/api/aux_api.py:421-428
+          ai/app/services/es_client.py（search_logs 实现）
 涉及函数或类：ai_proxy / search_logs
 调用链：viewer → POST /api/v1/ai/logs/search {"namespace":"prod","tail":500} → 代理注入内部令牌
         → ai-service search_logs → ES 查询 → 返回其它项目/集群日志
@@ -511,7 +511,7 @@ metadata: {name: evil, namespace: prod}
 问题描述：apply_object_yaml 逐行找以 "namespace:" 开头的行来取 ns，取不到则为 ""，
           然后用空 namespace 调 _deny_cluster（在 ISO-02 的语义缺陷下 = 集群级放行），
           再把原始 yaml 交给 executor 按 YAML 内的真实 namespace 落盘。
-代码位置：api-server/app/api/resources.py:744-768（:754-760 是扫描逻辑）
+代码位置：api/app/api/resources.py:744-768（:754-760 是扫描逻辑）
 涉及函数或类：apply_object_yaml
 调用链：operator（仅有 ns=dev 的 operate）→ PUT /api/v1/resources/clusters/1/objects/configmap/yaml
         body: {"yaml": "{\"apiVersion\":\"v1\",\"kind\":\"ConfigMap\",\"metadata\":{\"name\":\"x\",\"namespace\":\"prod\"},\"data\":{}}"}
@@ -533,12 +533,12 @@ metadata: {name: evil, namespace: prod}
           GET /approvals（+ /approvals/{id} 带 plan 摘要）、GET /tasks（+ 详情时间线）、
           GET /audit/search（全平台操作与命令记录）、GET /diagnostic-reports（含 raw_output 前 2000 字）、
           GET /fault-diagnoses（故障台账 + AI 诊断结论）、GET /repair-records（含执行步骤与输出）。
-代码位置：api-server/app/api/approvals.py:32,45-52,158-173
-          api-server/app/api/tasks.py:21-35,39-56
-          api-server/app/api/audit.py:17-25
-          api-server/app/api/diagnostic.py:88-100
-          api-server/app/api/fault_diagnosis.py:102-150
-          api-server/app/api/repair_records.py:37-44
+代码位置：api/app/api/approvals.py:32,45-52,158-173
+          api/app/api/tasks.py:21-35,39-56
+          api/app/api/audit.py:17-25
+          api/app/api/diagnostic.py:88-100
+          api/app/api/fault_diagnosis.py:102-150
+          api/app/api/repair_records.py:37-44
 涉及函数或类：list_approvals / get_approval / list_tasks / search / list_reports / list_fault_diagnoses / list_records
 调用链：viewer → GET /api/v1/audit/search?page_size=200 → 全平台所有集群的 kubectl 命令与执行结果
 根本原因：与 ISO-01 同源（缺统一的「可见范围」注入）。
@@ -557,9 +557,9 @@ metadata: {name: evil, namespace: prod}
 问题描述：87 个 ORM 模型里只有 3 张（全是关联表）有 project_id；业务表最多只有 cluster_id。
           告警策略、告警静默、日志源（含凭据）、知识库、主机/主机组、DB 分组、审批流、报表订阅
           都是全局对象，无法表达「属于某个项目」。
-代码位置：api-server/app/models/（全目录）
-          api-server/app/models/project.py:32-70（只有三张关联表带 project_id）
-          api-server/app/models/host.py:18-50（Host 无 project_id）
+代码位置：api/app/models/（全目录）
+          api/app/models/project.py:32-70（只有三张关联表带 project_id）
+          api/app/models/host.py:18-50（Host 无 project_id）
           models/alert_policy.py、models/alert_silence.py、models/log_source.py、models/knowledge.py
 涉及函数或类：全部 ORM 模型
 调用链：不适用（这是模型能力缺口，不是单点漏洞）
@@ -582,9 +582,9 @@ metadata: {name: evil, namespace: prod}
 问题描述：project manager 在数据层已存在（read/operate/manager），但 projects.py 中
           members / cluster-ns / db 的写接口全部 require_admin，manager 无法加人、无法关联环境；
           现有 manager 能力只剩「审批第二人」和「DB 审核单可见范围」。
-代码位置：api-server/app/api/projects.py:142,201,251,276,320（全部 require_admin）
-          api-server/app/services/user_permission_service.py:123-142（resolve_project_managers）
-          api-server/app/services/db_approval_service.py:305-360
+代码位置：api/app/api/projects.py:142,201,251,276,320（全部 require_admin）
+          api/app/services/user_permission_service.py:123-142（resolve_project_managers）
+          api/app/services/db_approval_service.py:305-360
 涉及函数或类：add_project_cluster_ns / add_project_db / add_project_user / add_project_users_batch / delete_project_user
 调用原因：成员管理接口从「平台用户管理」直接复制，未做项目维度的权限下沉。
 可能影响：与「项目管理员管成员」目标相反；平台 admin 成为瓶颈；无法规模化。
@@ -603,8 +603,8 @@ metadata: {name: evil, namespace: prod}
           但 dashboard_cached/dashboard_data 都不接收 user（`_user` 参数声明了但未使用），
           且 core 区块（cluster_total、alert_trend 等）本身就是全表聚合。
           手工构造请求即可查看任意项目/集群的聚合指标（不含明细）。
-代码位置：api-server/app/api/stats.py:1424-1435（签名与调用）
-          api-server/app/api/stats.py:260-274（缓存键含 project_id）
+代码位置：api/app/api/stats.py:1424-1435（签名与调用）
+          api/app/api/stats.py:260-274（缓存键含 project_id）
 涉及函数或类：dashboard / dashboard_cached / dashboard_data
 调用链：viewer → GET /api/v1/stats/dashboard?project_id=3 → 返回该项目关联集群的健康分/告警趋势/DB 健康
 根本原因：统计层从「全局大屏」演化而来，未引入可见范围。
@@ -632,12 +632,12 @@ metadata: {name: evil, namespace: prod}
 - 模型：`models/project.py`、`permission.py`、`host.py`、`user.py`、`alert*.py`、`ticket.py`、`db_connection.py`、`audit.py`、`release.py`、`knowledge.py`、`log_source.py`（**全 87 个模型类做了 project_id/cluster_id 归属扫描**，不是抽样）。
 - 授权核心：`services/user_permission_service.py`（全文）、`ticket_service.py:221-253,1007-1050`、`trace_service.py:760-920`、`host_group_service.py:52-71`、`db_approval_service.py:300-360`、`notification_service.py:140-146`、`rbac_service.py:19-40`。
 - 接口：`api/projects.py`（全文）、`permissions.py`（全文）、`resources.py`（79 条路由逐条统计 + 关键 8 条细读）、`alerts.py`、`alert_actions.py`、`repair_records.py`、`executions.py`、`tasks.py`、`tickets.py`、`approvals.py`、`audit.py`、`fault_diagnosis.py`、`diagnostic.py`、`db_connections.py`（47 条逐条统计 + 5 条细读）、`db_approvals.py`、`hosts.py`、`host_terminal.py`、`stats.py:260-274,1380-1440`、`release.py`、`monitoring.py`、`logs.py`、`inspections.py`、`batch.py`、`ai_proxy.py`。
-- 跨服务：`ai-service/app/api/aux_api.py:415-440`。
+- 跨服务：`ai/app/api/aux_api.py:415-440`。
 - 前端：`ProjectManagement.tsx`、`ApprovalList.tsx`、`constants/nav.ts`。
 
 **统计命令（可复现）**：
 ```bash
-cd api-server
+cd api
 grep -rn "check_cluster_permission\|get_visible_cluster_ids\|check_db_permission" app/api/*.py | wc -l   # 80
 grep -rn "project_id" app/api/*.py | wc -l            # 81（其中 projects.py 占绝大多数）
 grep -rln "project_id" app/api/*.py                   # 仅 db_approvals/db_diagnosis/projects/stats 四个文件

@@ -26,11 +26,11 @@ ENV GOTOOLCHAIN=auto
 
 WORKDIR /src
 # 先只拷依赖清单，命中缓存
-COPY k8s-executor/go.mod k8s-executor/go.sum ./
+COPY executor/go.mod executor/go.sum ./
 RUN go mod download
 
 # 再拷源码（agent 与 executor 同模块，必须整份拷贝）
-COPY k8s-executor/ ./
+COPY executor/ ./
 
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \

@@ -19,7 +19,7 @@
 如需自动生成前端类型（需自行安装工具，非强制）：
 
 ```bash
-cd frontend && npx openapi-typescript ../docs/openapi.json -o src/generated/api-types.ts
+cd console && npx openapi-typescript ../docs/openapi.json -o src/generated/api-types.ts
 ```
 
 现状：前端类型目前手写在 `src/services/api.ts`（`http.get<T>` 泛型门面）。契约 + 漂移检查已能兜住「路径/方法/请求体结构」的变化；类型自动生成属进一步优化，可按需引入。

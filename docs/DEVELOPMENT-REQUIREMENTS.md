@@ -180,7 +180,7 @@ gateway 启动依赖 api-server `/internal/routes`；api-server 未启动时回�
 无。
 
 ### 影响文件
-`gateway/main.go`、`gateway/routes.go`、`scripts/gen_gateway_routes.py`（新增）、`api-server/app/main.py`、K8s/Compose 挂载/镜像。
+`edge/main.go`、`edge/routes.go`、`scripts/gen_gateway_routes.py`（新增）、`api/app/main.py`、K8s/Compose 挂载/镜像。
 
 ---
 
@@ -515,7 +515,7 @@ B1、B3。
 B1。
 
 ### 影响文件
-`k8s-executor/cmd/agent/**`、`internal/runtime/**`（新增）、Dockerfile、安装模板。
+`executor/cmd/agent/**`、`internal/runtime/**`（新增）、Dockerfile、安装模板。
 
 ---
 

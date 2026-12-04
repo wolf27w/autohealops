@@ -69,7 +69,7 @@
 
 ## 阶段 7 细化设计（2026-08-27 细化）
 
-> 依据现有代码：`api-server/app/services/tool_registry.py`（已实现注册表+护栏）、`decision_engine.py`（四维风险评分）、`k8s-executor/internal/executor/pod_status.go`（结构化 Pod 状态）。
+> 依据现有代码：`api/app/services/tool_registry.py`（已实现注册表+护栏）、`decision_engine.py`（四维风险评分）、`executor/internal/executor/pod_status.go`（结构化 Pod 状态）。
 > 原则：**诊断循环只调只读工具；operate 工具只由决策引擎触发，不暴露给 LLM。**
 
 ### 7.1 ReAct 决策循环

@@ -3,7 +3,7 @@
 > 目的：解决当前命名混用——`gateway` 同时接客户端和 Agent、`agent-tunnel` 实际是 Agent 连接枢纽、`k8s-executor` 里同时有 executor 和 agent、AI Agent 与部署 Agent 都叫 Agent。
 > 原则：**一个词只表示一个东西**；客户端面与 Agent 面分开命名、分端口、分证书、分鉴权。
 >
-> **实施状态（2026-12-04）**：docker-compose 与 k8s 已切换新名（edge/api/ai/hub/executor/executor-logs/console），旧名保留 Service/网络 alias；Go module、目录名、镜像仓库名暂未改。
+> **实施状态（2026-12-04）**：docker-compose 与 k8s 已切换新名（edge/api/ai/hub/executor/executor-logs/console），旧名保留 Service/网络 alias；本地目录已改为 `edge/ api/ ai/ executor/ console/`，Go module path 改为 `autohealops/edge`、`github.com/autohealops/executor`；镜像仓库名暂未改；Agent 客户端代码文件名最后改。
 
 ---
 
@@ -40,7 +40,7 @@
 | 现名 | 目标名 | 职责 | 对外 |
 |---|---|---|---|
 | `agent-tunnel` | **`hub`**（`agent-hub`） | Agent 连接枢纽：mTLS、CA、会话、心跳 | 是（9095，mTLS） |
-| `k8s-executor/cmd/agent` | **`agent`**（`runtime-agent`） | 部署在被管环境的 Agent；`--runtime k8s/docker/swarm/host` | 出站到 hub |
+| `executor/cmd/agent` | **`agent`**（`runtime-agent`） | 部署在被管环境的 Agent；`--runtime k8s/docker/swarm/host` | 出站到 hub |
 | `gateway`（TCP 9095 部分） | 由 **`hub`** 直接暴露，或 `edge` 只做 L4 转发 | Agent 入口 | 是（9095） |
 
 **Agent = 部署组件**，主动出站连 `hub`，用 Agent Token + mTLS；它不是“客户端”。
@@ -206,7 +206,7 @@ kubectl -n autohealops rollout status deploy/console
 kubectl -n autohealops delete deploy api-server agent-tunnel k8s-executor k8s-executor-logs ai-service frontend gateway --ignore-not-found
 ```
 
-> 旧名 Service（gateway/api-server/...）仍在 `services.yaml` 中作为 alias，指向新 Pod；确认无调用方后再删。
+> 旧名 Service（edge/api/...）仍在 `services.yaml` 中作为 alias，指向新 Pod；确认无调用方后再删。
 > 重点：**必须删旧 `k8s-executor` Deployment**，否则新旧两个 watcher 同时 watch 同一集群，告警会重复。
 
 ### 阶段 3：代码/仓库改名（Phase 2/3）

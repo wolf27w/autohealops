@@ -3,7 +3,7 @@
 - 审计对象：`/Users/wolf/Documents/project/autohealops`
 - 审计方式：**只读**源码审计。未修改任何业务代码/配置/YAML/依赖，未安装依赖，**未执行任何 kubectl**，未连接任何集群或生产环境，未做 git 写操作（本报告为唯一新增文件）。
 - 审计口径：所有结论带 `文件:行`；每条能力给出「已实现 / 部分实现 / 仅前端 / 仅后端接口 / 逻辑不完整 / 未实现」状态标签。
-- 覆盖：api-server K8s 相关 API 与客户端层、k8s-executor（Go）全部 executor/k8sclient/grpc/watcher 关键文件、`k8s/` 部署与 RBAC、`frontend/src/pages/cluster/*` 与 `services/api.ts`。
+- 覆盖：api-server K8s 相关 API 与客户端层、k8s-executor（Go）全部 executor/k8sclient/grpc/watcher 关键文件、`k8s/` 部署与 RBAC、`console/src/pages/cluster/*` 与 `services/api.ts`。
 
 ---
 
@@ -25,7 +25,7 @@
 
 ### 2.1 集群接入方式与代码分支判断逻辑
 
-**三种接入方式，由 `clusters.source` 字段区分**（`api-server/app/models/cluster.py`，写入点：`clusters.py:186,687`（kubeconfig）、`:235`（agent）、`k8s-executor/internal/bootstrap/incluster.go:57-64`（in-cluster））。
+**三种接入方式，由 `clusters.source` 字段区分**（`api/app/models/cluster.py`，写入点：`clusters.py:186,687`（kubeconfig）、`:235`（agent）、`executor/internal/bootstrap/incluster.go:57-64`（in-cluster））。
 
 | 方式 | 建立入口 | kubeconfig | 执行路径 |
 |---|---|---|---|
@@ -37,7 +37,7 @@
 **判定逻辑（这是关键，因为一次调用到底走哪条路只能运行时才知道）**：
 
 ```python
-# api-server/app/clients/executor_client.py:263-296
+# api/app/clients/executor_client.py:263-296
 def _call(req, timeout=None, metadata=None, **kwargs):
     cid = int(getattr(req, "cluster_id", 0) or 0)
     if cid:
@@ -144,7 +144,7 @@ def _call(req, timeout=None, metadata=None, **kwargs):
 - **流式**：`ExecutePlan` 每步 `notify` 推一帧（`step_index/success/output/message/finished/circuit_triggered/rollback_command`），结束时再推 `finished=true`（`server.go:141-165`）；`BatchExecute` 逐集群继续（部分失败不中断，`:206-224`）。
 - **部分失败**：灰度执行器「第一步失败即整体中止」并写 `execution_logs`（`gray_release.go:88-99`）；`RollbackPlan` 逆序执行、遇错即停并返回已执行列表（`rollback.go:35-62`）。
 - **超时分层（实测值）**：默认 `TIMEOUT=30s`（`executor_client.py:547`）；`exec_in_pod` gRPC 侧 120s（`:742`），Go 侧内部还有 90s `context.WithTimeout`（`exec_in_pod.go:79-84`）；`jvm_diagnose` 90s（`:604`）；`rollback/apply/recreate` 120s；`execute_plan` 600s（`:624-646`）；`query_prometheus` 60s；Prometheus range 60s。
-- **已知缺口**：① 前端 axios 全局 30s（`frontend/src/services/api.ts:10-11`）与后端 120/600s 不匹配；② 全局 `asyncio.Semaphore(8)` 把后台循环与用户请求混在一起（`executor_client.py:23-32`），长任务可把交互请求排队到前端超时；③ gRPC 未设消息上限，大响应直接 `RESOURCE_EXHAUSTED`（见 K8S-12）。
+- **已知缺口**：① 前端 axios 全局 30s（`console/src/services/api.ts:10-11`）与后端 120/600s 不匹配；② 全局 `asyncio.Semaphore(8)` 把后台循环与用户请求混在一起（`executor_client.py:23-32`），长任务可把交互请求排队到前端超时；③ gRPC 未设消息上限，大响应直接 `RESOURCE_EXHAUSTED`（见 K8S-12）。
 
 ### 2.8 危险操作清单与防护
 
@@ -162,7 +162,7 @@ def _call(req, timeout=None, metadata=None, **kwargs):
 
 ### 2.9 前端有但后端没有的能力（逐个核对）
 
-**核对方法**：把 `frontend/src/services/api.ts` 中所有含 `cluster/resource/pod/workload/node/object` 的 URL 模板抽出（约 70 条），与 `resources.py`（79 路由）+ `clusters.py`（21）+ `service_accounts.py`/`monitoring.py`/`jvm.py`/`workload_logs.py`/`logs.py`/`terminal.py` 的路由逐一对照。
+**核对方法**：把 `console/src/services/api.ts` 中所有含 `cluster/resource/pod/workload/node/object` 的 URL 模板抽出（约 70 条），与 `resources.py`（79 路由）+ `clusters.py`（21）+ `service_accounts.py`/`monitoring.py`/`jvm.py`/`workload_logs.py`/`logs.py`/`terminal.py` 的路由逐一对照。
 
 **结论：没有发现「前端调用了但后端完全没有实现」的 K8s 能力。** 逐项说明：
 
@@ -233,12 +233,12 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   apply_object_yaml 的命名空间还是靠「逐行扫 namespace:」提取，JSON 风格 YAML
   （{"metadata":{"namespace":"b"}}）根本提取不到 → ns 为空 → 校验退化为「任意 ns 有权限即可」。
 代码位置：
-  api-server/app/api/resources.py:590-603   （apply_pod_yaml：只按路径 ns 鉴权）
-  api-server/app/api/resources.py:744-768   （apply_object_yaml：逐行扫 namespace:，可绕过）
-  api-server/app/api/resources.py:912-936   （object_apply：取 object.metadata.namespace 鉴权，但 Go 侧仍以 YAML 为准）
-  api-server/app/api/resources.py:1002-1022 （apply_workload：payload.namespace 鉴权）
-  k8s-executor/internal/executor/pod_ops.go:97-102      （if ns := obj.GetNamespace(); ns != "" { namespace = ns }）
-  k8s-executor/internal/executor/pod_list_events.go:461-472（同上，工作负载/配置对象）
+  api/app/api/resources.py:590-603   （apply_pod_yaml：只按路径 ns 鉴权）
+  api/app/api/resources.py:744-768   （apply_object_yaml：逐行扫 namespace:，可绕过）
+  api/app/api/resources.py:912-936   （object_apply：取 object.metadata.namespace 鉴权，但 Go 侧仍以 YAML 为准）
+  api/app/api/resources.py:1002-1022 （apply_workload：payload.namespace 鉴权）
+  executor/internal/executor/pod_ops.go:97-102      （if ns := obj.GetNamespace(); ns != "" { namespace = ns }）
+  executor/internal/executor/pod_list_events.go:461-472（同上，工作负载/配置对象）
 涉及函数或类：apply_pod_yaml、apply_object_yaml、object_apply、apply_workload、
   Executor.ApplyPodYaml、Executor.ApplyWorkloadYaml
 调用链：
@@ -272,12 +272,12 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   即：只被授权 qa-eft 一个命名空间的用户，能看到生产命名空间的 Pod 名/IP/节点、全部
   Deployment、全部 Secret/ConfigMap 名称与数据项数、StorageClass、节点清单。
 代码位置：
-  api-server/app/services/user_permission_service.py:56-58（语义定义与实现）
-  api-server/app/api/resources.py:604-613（cluster_pods，namespace 默认 ""）
-  api-server/app/api/resources.py:1246-1268（list_workloads，namespace 默认 ""）
-  api-server/app/api/resources.py:705-730（misc_resources，namespace 默认 ""）
-  api-server/app/api/resources.py:181-243（namespaces / namespace-list）
-  api-server/app/api/service_accounts.py:23-31（service-accounts，namespace 默认 ""）
+  api/app/services/user_permission_service.py:56-58（语义定义与实现）
+  api/app/api/resources.py:604-613（cluster_pods，namespace 默认 ""）
+  api/app/api/resources.py:1246-1268（list_workloads，namespace 默认 ""）
+  api/app/api/resources.py:705-730（misc_resources，namespace 默认 ""）
+  api/app/api/resources.py:181-243（namespaces / namespace-list）
+  api/app/api/service_accounts.py:23-31（service-accounts，namespace 默认 ""）
 涉及函数或类：check_cluster_permission、_deny_cluster、cluster_pods、list_workloads、
   misc_resources、namespace_list、service_accounts
 调用链：
@@ -309,10 +309,10 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   这两个接口只需要 read 权限（require_any_user + _deny_cluster(..., "read")），
   没有二次确认、没有审批、没有审计、没有脱敏开关。
 代码位置：
-  k8s-executor/internal/executor/pod_list_events.go:439-441（GetWorkloadYaml 调 revealSecretData）
-  k8s-executor/internal/executor/pod_list_events.go:528-554（revealSecretData 实现与注释）
-  api-server/app/api/resources.py:731-742（GET objects/{kind}/{ns}/{name}/yaml，read 权限）
-  api-server/app/api/resources.py:785-817（object_detail，明确「Secret 为明文」）
+  executor/internal/executor/pod_list_events.go:439-441（GetWorkloadYaml 调 revealSecretData）
+  executor/internal/executor/pod_list_events.go:528-554（revealSecretData 实现与注释）
+  api/app/api/resources.py:731-742（GET objects/{kind}/{ns}/{name}/yaml，read 权限）
+  api/app/api/resources.py:785-817（object_detail，明确「Secret 为明文」）
 涉及函数或类：Executor.GetWorkloadYaml、revealSecretData、object_yaml、object_detail
 调用链：
   GET /api/v1/resources/clusters/1/objects/secret/prod/db-password/yaml
@@ -352,12 +352,12 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   ai-service，**没有给 agent-gateway 加任何 NetworkPolicy**，9096 是 ClusterIP，
   集群内任意 Pod 可达（平台集群一旦有业务 Pod 被入侵，即等于拿到所有被管集群的写权限）。
 代码位置：
-  api-server/app/agent_gateway_service.py:23-70（TunnelCall/TunnelStreamCall 无鉴权）
-  api-server/app/agent_gateway_service.py:71-86（IssueClientCert：cluster_id 来者不拒）
-  api-server/app/agent_gateway_service.py:95-104（add_insecure_port，明文）
-  api-server/app/agent_gateway.py:135-157（call：按 cluster_id 找在线连接并阻塞等回包）
-  api-server/app/agent_gateway.py:44-58（注册校验 token —— 证书单独不足，需 token）
-  api-server/app/api/clusters.py:441-467（agent ClusterRole: ["*"]/["*"] + impersonate）
+  api/app/agent_gateway_service.py:23-70（TunnelCall/TunnelStreamCall 无鉴权）
+  api/app/agent_gateway_service.py:71-86（IssueClientCert：cluster_id 来者不拒）
+  api/app/agent_gateway_service.py:95-104（add_insecure_port，明文）
+  api/app/agent_gateway.py:135-157（call：按 cluster_id 找在线连接并阻塞等回包）
+  api/app/agent_gateway.py:44-58（注册校验 token —— 证书单独不足，需 token）
+  api/app/api/clusters.py:441-467（agent ClusterRole: ["*"]/["*"] + impersonate）
   k8s/networkpolicy.yaml:1-16（只覆盖 executor 与 ai-service）
   k8s/services.yaml:84-99（agent-gateway 9096 ClusterIP）
 涉及函数或类：AgentGatewayInternalServicer.TunnelCall / TunnelStreamCall / IssueClientCert、
@@ -393,12 +393,12 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   _deny_cluster(user, cluster_id, required="operate")（namespace 为空）→ 只要用户在**任意一个**
   命名空间有 operate 权限就通过。
 代码位置：
-  api-server/app/api/resources.py:2453-2471（cordon/uncordon）
-  api-server/app/api/resources.py:2473-2501（批量 cordon/uncordon）
-  api-server/app/api/resources.py:2526-2583（节点标签）
-  api-server/app/api/resources.py:2584-2658（节点污点）
-  api-server/app/api/resources.py:2660-2738（节点隔离/解除）
-  api-server/app/api/resources.py:2815-2829（drain，仅 confirm=true）
+  api/app/api/resources.py:2453-2471（cordon/uncordon）
+  api/app/api/resources.py:2473-2501（批量 cordon/uncordon）
+  api/app/api/resources.py:2526-2583（节点标签）
+  api/app/api/resources.py:2584-2658（节点污点）
+  api/app/api/resources.py:2660-2738（节点隔离/解除）
+  api/app/api/resources.py:2815-2829（drain，仅 confirm=true）
 涉及函数或类：cordon_node、uncordon_node、batch_node_op、set_node_labels、set_node_taints、
   isolate_node、unisolate_node、node_drain
 调用链：
@@ -431,13 +431,13 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   都没有 audit_service 调用（resources.py 全文件 grep `audit` 仅 12 行命中，集中在
   import/辅助函数与上述 4 类操作）。
 代码位置：
-  api-server/app/api/resources.py:1137-1148（delete_workload，无审计）
-  api-server/app/api/resources.py:1269-1288（scale_workload，无审计）
-  api-server/app/api/resources.py:1487-1524（update_workload_image，无审计）
-  api-server/app/api/resources.py:590-603,744-768,1002-1022（apply 系列，无审计）
-  api-server/app/api/resources.py:1150-1170（exec_pod，无审计）
-  api-server/app/api/resources.py:1116（批量有审计，作为对照）
-  api-server/app/api/db_connections.py:425（DB 侧 428 审批，作为对照）
+  api/app/api/resources.py:1137-1148（delete_workload，无审计）
+  api/app/api/resources.py:1269-1288（scale_workload，无审计）
+  api/app/api/resources.py:1487-1524（update_workload_image，无审计）
+  api/app/api/resources.py:590-603,744-768,1002-1022（apply 系列，无审计）
+  api/app/api/resources.py:1150-1170（exec_pod，无审计）
+  api/app/api/resources.py:1116（批量有审计，作为对照）
+  api/app/api/db_connections.py:425（DB 侧 428 审批，作为对照）
 涉及函数或类：delete_workload、scale_workload、update_workload_image、exec_pod、
   audit_service.create_audit_record
 调用链：
@@ -467,10 +467,10 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   K8s 形态靠 NetworkPolicy（仅 app=api-server）兜底；但本地 start.sh 直接监听
   0.0.0.0:9099（config 默认 `:9099`），同网段任何人知道文件名即可下载。
 代码位置：
-  k8s-executor/internal/logstream/server.go:42-46（路由注册，无中间件）
-  k8s-executor/internal/logstream/server.go:71-89（handleFile：只防路径穿越，无鉴权）
-  k8s-executor/internal/jvm/jvm.go:23-29（ArtifactDir = os.TempDir()/autohealops-jvm，0644）
-  k8s-executor/internal/config/config.go:78-80（LogStreamAddr 默认 ":9099"）
+  executor/internal/logstream/server.go:42-46（路由注册，无中间件）
+  executor/internal/logstream/server.go:71-89（handleFile：只防路径穿越，无鉴权）
+  executor/internal/jvm/jvm.go:23-29（ArtifactDir = os.TempDir()/autohealops-jvm，0644）
+  executor/internal/config/config.go:78-80（LogStreamAddr 默认 ":9099"）
   k8s/networkpolicy.yaml:1-16（唯一防护，且只覆盖 9099 所在 Pod）
 涉及函数或类：logstream.Server.handleFile / handleLogs / handlePromRange、jvm.ArtifactDir
 调用链：
@@ -499,10 +499,10 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   全部集群、全部命名空间的告警（含 Pod 名、命名空间、错误消息、服务名）。
   clusters 列表做了过滤（clusters.py:753-761），说明过滤能力存在，只是告警链路没用。
 代码位置：
-  api-server/app/api/alerts.py:60-80（list_alerts 定义与查询构建）
-  api-server/app/api/alerts.py:79（select(Alert)，无条件追加可见性）
-  api-server/app/api/clusters.py:753-761（对照：clusters 列表有 visible_ids 过滤）
-  api-server/app/services/user_permission_service.py:24-49（get_visible_cluster_ids 已实现但此处未调用）
+  api/app/api/alerts.py:60-80（list_alerts 定义与查询构建）
+  api/app/api/alerts.py:79（select(Alert)，无条件追加可见性）
+  api/app/api/clusters.py:753-761（对照：clusters 列表有 visible_ids 过滤）
+  api/app/services/user_permission_service.py:24-49（get_visible_cluster_ids 已实现但此处未调用）
 涉及函数或类：list_alerts、get_visible_cluster_ids
 调用链：
   GET /api/v1/alerts?status=all&page_size=100 → select(Alert) 全表 → 返回
@@ -530,11 +530,11 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   直到 90s 超时 → 单请求可打爆 executor 内存（limit 1Gi）。
   exec 结果既不审计也不限长，前端还可能把整段 base64（如 tar 打包）当文本渲染。
 代码位置：
-  k8s-executor/internal/executor/exec_in_pod.go:22-39（blockedShellVerbs：只拦解释器）
-  k8s-executor/internal/executor/exec_in_pod.go:44-60（checkCommand：只拦 shell 元字符）
-  k8s-executor/internal/executor/exec_in_pod.go:75-87（bytes.Buffer 全量 + 90s 超时）
-  api-server/app/clients/executor_client.py:733-748（gRPC 侧 120s）
-  api-server/app/api/resources.py:1150-1170（注释「只读白名单」）
+  executor/internal/executor/exec_in_pod.go:22-39（blockedShellVerbs：只拦解释器）
+  executor/internal/executor/exec_in_pod.go:44-60（checkCommand：只拦 shell 元字符）
+  executor/internal/executor/exec_in_pod.go:75-87（bytes.Buffer 全量 + 90s 超时）
+  api/app/clients/executor_client.py:733-748（gRPC 侧 120s）
+  api/app/api/resources.py:1150-1170（注释「只读白名单」）
 涉及函数或类：Executor.ExecInPod、checkCommand、exec_pod、_pod_exec
 调用链：
   POST /resources/clusters/1/namespaces/prod/pods/x/exec {"command":"cat /var/run/secrets/..."}
@@ -571,12 +571,12 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   同一文件里 GET /{id}/inspection-reports 却加了权限校验（注释写着「P1 越权修复」），
   说明这是遗漏而不是设计。
 代码位置：
-  api-server/app/api/clusters.py:814-825（set_auto_heal，无 check）
-  api-server/app/api/clusters.py:926-941（health_check，无 check）
-  api-server/app/api/clusters.py:952-962（inspect_cluster，无 check）
-  api-server/app/api/clusters.py:965-970（inspect_progress，无 check）
-  api-server/app/api/clusters.py:578-616（agent_upgrade_command，无 check）
-  api-server/app/api/clusters.py:972-982（对照：inspection-reports 有 check）
+  api/app/api/clusters.py:814-825（set_auto_heal，无 check）
+  api/app/api/clusters.py:926-941（health_check，无 check）
+  api/app/api/clusters.py:952-962（inspect_cluster，无 check）
+  api/app/api/clusters.py:965-970（inspect_progress，无 check）
+  api/app/api/clusters.py:578-616（agent_upgrade_command，无 check）
+  api/app/api/clusters.py:972-982（对照：inspection-reports 有 check）
 涉及函数或类：set_auto_heal、health_check、inspect_cluster、inspect_progress、
   agent_upgrade_command
 调用链：
@@ -604,10 +604,10 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   所有请求都用平台自身的 kubeconfig/SA（agent 侧是 */* 的 SA）。
   也就是说：集群 RBAC 只是「摆在那里的策略」，平台真正判权仍靠 Python 查授权表。
 代码位置：
-  api-server/app/services/rbac_service.py:137-146（状态文案「impersonation 启用」）
-  k8s-executor/internal/k8sclient/manager.go:161-183（ImpersonatedClient，无调用方）
-  api-server/app/api/clusters.py:451-454（agent ClusterRole 给 impersonate 权限）
-  api-server/app/api/resources.py:31-35（实际鉴权：Python 查表）
+  api/app/services/rbac_service.py:137-146（状态文案「impersonation 启用」）
+  executor/internal/k8sclient/manager.go:161-183（ImpersonatedClient，无调用方）
+  api/app/api/clusters.py:451-454（agent ClusterRole 给 impersonate 权限）
+  api/app/api/resources.py:31-35（实际鉴权：Python 查表）
 涉及函数或类：rbac_service.setup_cluster_rbac、Manager.ImpersonatedClient、_deny_cluster
 调用链：
   setup_cluster_rbac → SetupRBAC + ReconcileRoleBindings（只下发）
@@ -637,9 +637,9 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   列表在对象多时容易触发 RESOURCE_EXHAUSTED，而错误被统一包成 dict，
   前端只看到「获取失败」，很难定位是大小限制。
 代码位置：
-  k8s-executor/cmd/executor/main.go:103-107（grpc.NewServer() 无选项）
-  k8s-executor/cmd/executor/main.go:113-120（net.Listen("tcp", ":"+GRPCPort)）
-  k8s-executor/internal/grpc/server.go:71-79（错误统一 Internal，无大小/超时治理）
+  executor/cmd/executor/main.go:103-107（grpc.NewServer() 无选项）
+  executor/cmd/executor/main.go:113-120（net.Listen("tcp", ":"+GRPCPort)）
+  executor/internal/grpc/server.go:71-79（错误统一 Internal，无大小/超时治理）
   k8s/networkpolicy.yaml:1-16（唯一防护）
 涉及函数或类：main、grpc.NewServer、Server.getExecutor
 调用链：
@@ -669,10 +669,10 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   发布链路是 Jenkins 触发（api/release.py），平台只负责「触发 + 记录 + 失败回滚」，
   不做流量编排。
 代码位置：
-  k8s-executor/internal/executor/gray_release.go:1-16,33-125（分批执行 + 熔断）
-  k8s-executor/internal/executor/circuit_breaker.go:68-93（熔断条件）
-  api-server/app/api/release.py:462-541（发布=Jenkins 触发）
-  api-server/app/api/release.py:543-606（回滚=rollout undo）
+  executor/internal/executor/gray_release.go:1-16,33-125（分批执行 + 熔断）
+  executor/internal/executor/circuit_breaker.go:68-93（熔断条件）
+  api/app/api/release.py:462-541（发布=Jenkins 触发）
+  api/app/api/release.py:543-606（回滚=rollout undo）
 涉及函数或类：GrayExecutor.ExecuteWithGrayStrategy、CircuitBreaker、trigger_release、rollback_release
 调用链：
   （无灰度入口）→ 若做发布，走 POST /api/v1/release/trigger → Jenkins → 集群自行滚动
@@ -701,11 +701,11 @@ def _call(req, timeout=None, metadata=None, **kwargs):
     线程池与 gRPC 配额，客户端不关就一直跑；
   ④ 日志 WS 转发用 httpx timeout=None，executor 侧不返回就一直挂着。
 代码位置：
-  api-server/app/clients/executor_client.py:23-32（Semaphore 8 + acall）
-  api-server/app/clients/executor_client.py:624-646（execute_plan timeout=600）
-  frontend/src/services/api.ts:10-11（axios 30s）
-  api-server/app/api/workload_logs.py:40-45,225-276（SSE 2s 轮询、无上限）
-  api-server/app/api/logs.py:119（httpx timeout=None）
+  api/app/clients/executor_client.py:23-32（Semaphore 8 + acall）
+  api/app/clients/executor_client.py:624-646（execute_plan timeout=600）
+  console/src/services/api.ts:10-11（axios 30s）
+  api/app/api/workload_logs.py:40-45,225-276（SSE 2s 轮询、无上限）
+  api/app/api/logs.py:119（httpx timeout=None）
 涉及函数或类：acall、execute_plan、_stream_events、_pump_logs
 调用链：
   10 个并发 execute_plan（各 600s）→ 占满 8 槽 → 普通资源接口排队 → 前端 30s 超时
@@ -733,8 +733,8 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   default SA 只有极小的权限：HealthCheck 调 Discovery().ServerVersion() 能过
   （/version 对认证用户开放）→ 集群显示 healthy；随后 list pods/delete/exec 全部 forbidden。
 代码位置：
-  k8s-executor/internal/bootstrap/incluster.go:33-106（自动登记）
-  k8s-executor/internal/health/checker.go:44-58（健康=ServerVersion）
+  executor/internal/bootstrap/incluster.go:33-106（自动登记）
+  executor/internal/health/checker.go:44-58（健康=ServerVersion）
   k8s/deployments.yaml（全文无 serviceAccountName / ClusterRole）
   k8s/README.md（无 RBAC 说明）
 涉及函数或类：bootstrap.EnsureInCluster、health.Checker.HealthCheck
@@ -764,8 +764,8 @@ def _call(req, timeout=None, metadata=None, **kwargs):
   明确要求「备份包必须与 ENCRYPTION_KEY 一起保存」，等于把密钥与密文放同一备份介质。
   同一 Secret 里还有 JWT_SECRET_KEY（同时是内部服务 token）。
 代码位置：
-  api-server/app/core/security.py:18-31
-  k8s-executor/internal/k8sclient/crypto.go:16-20
+  api/app/core/security.py:18-31
+  executor/internal/k8sclient/crypto.go:16-20
   k8s/secret.example.yaml:25-27
   k8s/backup-cronjob.yaml:3,11
 涉及函数或类：encrypt_aes256_gcm / decrypt_aes256_gcm、SetEncryptionKey
@@ -796,11 +796,11 @@ def _call(req, timeout=None, metadata=None, **kwargs):
     GET /clusters/{id}/agent-upgrade 后端有、前端未用（孤儿接口）；
   ④ resources.py 与 jvm.py 各有一套 JVM 诊断路由（/resources/.../jvm/diagnose 与 /jvm/.../diagnose）。
 代码位置：
-  k8s-executor/internal/executor/misc_resources.go:113（miscCacheTTL=15s）
-  k8s-executor/internal/executor/misc_resources.go:137-196（SWR 返回旧值 + 后台刷新）
-  k8s-executor/internal/executor/pod_list_events.go:361-363（截断 100）
-  frontend/src/services/api.ts:439-440（execPod 未被引用）
-  api-server/app/api/clusters.py:578-616（agent-upgrade 未被前端引用）
+  executor/internal/executor/misc_resources.go:113（miscCacheTTL=15s）
+  executor/internal/executor/misc_resources.go:137-196（SWR 返回旧值 + 后台刷新）
+  executor/internal/executor/pod_list_events.go:361-363（截断 100）
+  console/src/services/api.ts:439-440（execPod 未被引用）
+  api/app/api/clusters.py:578-616（agent-upgrade 未被前端引用）
 涉及函数或类：ListMiscResources、GetPodEvents、execPod、agent_upgrade_command
 调用链：—
 根本原因：性能优化引入缓存后未做写后失效；限值散落在代码里
@@ -833,14 +833,14 @@ def _call(req, timeout=None, metadata=None, **kwargs):
 
 **精读（全文或主体）**
 
-- `api-server/app/api/clusters.py`（979 行全文）、`resources.py`（2883 行：路由表 + 鉴权前缀 + Pod/日志/exec/工作负载/HPA/节点/drain/下载等关键段全文）、`workload_logs.py`（309 行全文）、`logs.py`（关键段）、`terminal.py`（全文）、`alerts.py:60-120`、`monitoring.py:55-160`、`service_accounts.py`（全文）、`jvm.py`（路由与产物段）
-- `api-server/app/clients/executor_client.py`（1-470 行逐行 + 各方法超时/签名扫描）、`core/security.py`（全文）、`core/config.py`（相关项）、`services/user_permission_service.py`（全文）、`services/cluster_credential_service.py`（全文）、`services/rbac_service.py:1-160`、`agent_gateway_service.py`（全文）、`middleware/permission.py`（全文）
-- `k8s-executor/internal/k8sclient/{manager.go, crypto.go, retry.go}`（全文）
-- `k8s-executor/internal/executor/{execute.go, exec_in_pod.go, exec_stream.go, pod_ops.go, pod_restart.go, workload_ops.go, rollback.go, gray_release.go, circuit_breaker.go, namespaces.go, misc_resources.go（1-200）, pod_list_events.go（DeleteResource/GetWorkloadYaml/revealSecretData/GetPodEvents/workloadGVR）}`
-- `k8s-executor/internal/grpc/server.go`（路由方法清单 + 1-230 + 585-720 + ExecPodStream 993-1126）
-- `k8s-executor/cmd/executor/main.go`（全文）、`internal/bootstrap/incluster.go`（全文）、`internal/health/checker.go:1-80`、`internal/config/config.go`（全文）、`internal/logstream/server.go`（全文）、`internal/watcher/{manager.go, pod_watcher.go(头部), node_watcher.go(头部)}`、`internal/agentbridge/bridge.go:1-140`、`internal/rbac/rbac.go:1-80`
+- `api/app/api/clusters.py`（979 行全文）、`resources.py`（2883 行：路由表 + 鉴权前缀 + Pod/日志/exec/工作负载/HPA/节点/drain/下载等关键段全文）、`workload_logs.py`（309 行全文）、`logs.py`（关键段）、`terminal.py`（全文）、`alerts.py:60-120`、`monitoring.py:55-160`、`service_accounts.py`（全文）、`jvm.py`（路由与产物段）
+- `api/app/clients/executor_client.py`（1-470 行逐行 + 各方法超时/签名扫描）、`core/security.py`（全文）、`core/config.py`（相关项）、`services/user_permission_service.py`（全文）、`services/cluster_credential_service.py`（全文）、`services/rbac_service.py:1-160`、`agent_gateway_service.py`（全文）、`middleware/permission.py`（全文）
+- `executor/internal/k8sclient/{manager.go, crypto.go, retry.go}`（全文）
+- `executor/internal/executor/{execute.go, exec_in_pod.go, exec_stream.go, pod_ops.go, pod_restart.go, workload_ops.go, rollback.go, gray_release.go, circuit_breaker.go, namespaces.go, misc_resources.go（1-200）, pod_list_events.go（DeleteResource/GetWorkloadYaml/revealSecretData/GetPodEvents/workloadGVR）}`
+- `executor/internal/grpc/server.go`（路由方法清单 + 1-230 + 585-720 + ExecPodStream 993-1126）
+- `executor/cmd/executor/main.go`（全文）、`internal/bootstrap/incluster.go`（全文）、`internal/health/checker.go:1-80`、`internal/config/config.go`（全文）、`internal/logstream/server.go`（全文）、`internal/watcher/{manager.go, pod_watcher.go(头部), node_watcher.go(头部)}`、`internal/agentbridge/bridge.go:1-140`、`internal/rbac/rbac.go:1-80`
 - `k8s/{deployments.yaml(关键段), services.yaml, networkpolicy.yaml, configmap.yaml(相关项), secret.example.yaml, backup-cronjob.yaml(头注释)}`
-- `frontend/src/services/api.ts`（K8s 相关全部 URL）、`pages/cluster/*.tsx`（按钮/操作入口扫描）、`components/TerminalModal.tsx`（入口）
+- `console/src/services/api.ts`（K8s 相关全部 URL）、`pages/cluster/*.tsx`（按钮/操作入口扫描）、`components/TerminalModal.tsx`（入口）
 
 **扫描式（grep 定点）**
 
@@ -848,13 +848,13 @@ def _call(req, timeout=None, metadata=None, **kwargs):
 - `grep -c "  rpc "` 统计 proto RPC（49）；`grep -c "^func (s \*Server)"`（50，含 getExecutor）
 - `grep "check_cluster_permission|visible_ids"` 全 api 目录（定位漏检接口）
 - `grep "decrypt_aes256_gcm|kubeconfig"`（确认无回显）
-- `grep "audit" api-server/app/api/resources.py`（确认审计覆盖面）
+- `grep "audit" api/app/api/resources.py`（确认审计覆盖面）
 - `grep "MaxRecvMsgSize|MaxCallRecvMsgSize"`（确认无配置）
 - `grep "428"`（确认 K8s 侧无审批）
 
 **未读/未做（说明原因）**
 
-- `k8s-executor/internal/{agentdb, hostagent, quota, metrics, eventstore, prometheus, script}` 的业务细节（属 DB 审计/指标链路范围，本次只看调度关系）
-- `api-server/app/services/inspection_service`、`resource_service`、`prometheus_service` 的完整实现（只确认调用入口与返回结构）
+- `executor/internal/{agentdb, hostagent, quota, metrics, eventstore, prometheus, script}` 的业务细节（属 DB 审计/指标链路范围，本次只看调度关系）
+- `api/app/services/inspection_service`、`resource_service`、`prometheus_service` 的完整实现（只确认调用入口与返回结构）
 - 前端页面组件逐个内部实现（只核对请求层与操作入口）
 - **未执行**：任何 kubectl / 集群连接 / 依赖安装 / 单元测试 / git 命令；未修改任何既有文件。

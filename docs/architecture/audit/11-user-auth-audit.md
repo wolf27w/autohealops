@@ -3,14 +3,14 @@
 > 审计类型：**只读**静态审计。未修改任何业务代码/配置/依赖，未安装依赖，未连接生产库，未发送真实请求，未执行 git 写操作。
 > 仓库：`/Users/wolf/Documents/project/autohealops`　分支：`main`
 > 审计时点：2026-11-27
-> 覆盖：`api-server/app/api/auth.py`、`middleware/auth.py`、`middleware/permission.py`、`core/security.py`、`core/config.py`、`models/user.py`、`models/permission.py`、`api/users.py`、`api/permissions.py`、`api/ai_proxy.py`、`api/mcp.py`、`api/external_access.py`、`api/webhooks.py`、`api/service_accounts.py`、`api/terminal.py`/`watch.py`/`logs.py`/`screens.py`/`stats.py`/`workload_logs.py`（WS/SSE 手写鉴权）、`ai-service/app/main.py`、`ai-service/app/api/aux_api.py`、`k8s-executor/internal/config/config.go`、`frontend/src/App.tsx`、`frontend/src/constants/nav.ts`、`frontend/src/pages/Login.tsx`、`frontend/src/services/api.ts`、`api-server/tests/test_permissions.py`、`install.sh`、`.env.example`。
+> 覆盖：`api/app/api/auth.py`、`middleware/auth.py`、`middleware/permission.py`、`core/security.py`、`core/config.py`、`models/user.py`、`models/permission.py`、`api/users.py`、`api/permissions.py`、`api/ai_proxy.py`、`api/mcp.py`、`api/external_access.py`、`api/webhooks.py`、`api/service_accounts.py`、`api/terminal.py`/`watch.py`/`logs.py`/`screens.py`/`stats.py`/`workload_logs.py`（WS/SSE 手写鉴权）、`ai/app/main.py`、`ai/app/api/aux_api.py`、`executor/internal/config/config.go`、`console/src/App.tsx`、`console/src/constants/nav.ts`、`console/src/pages/Login.tsx`、`console/src/services/api.ts`、`api/tests/test_permissions.py`、`install.sh`、`.env.example`。
 
 ---
 
 ## 1. 结论摘要
 
 1. **HTTP 路由 495 条全部有鉴权入口**（`Depends` 角色依赖 **483** 条、手写鉴权白名单 **11** 条、真正零鉴权 **2** 条：`/auth/login` 与 `GET /mcp` 探测信息）。含 4 条 WebSocket + 1 条 catch-all 代理，共 **500 个路由装饰器**。数字与 `tests/test_permissions.py:24-46` 的 `PUBLIC_ALLOWLIST`（16 项）自洽，但该测试**不覆盖 WebSocketRoute**，4 条 WS 靠人肉保证。
-2. **最严重的认证设计缺陷是「内部服务令牌 = JWT 签名密钥」**：`X-Internal-Token` 直接复用 `settings.JWT_SECRET_KEY`（`api-server/app/api/alerts.py:540`、`api-server/app/clients/ai_client.py:28`、`api-server/app/api/ai_proxy.py:23`、`ai-service/app/main.py:47`、`k8s-executor/internal/config/config.go:69`）。拿到任一处内部令牌 = 可直接离线伪造任意用户（含 admin）JWT，**认证体系整体失效**（AUTH-01）。
+2. **最严重的认证设计缺陷是「内部服务令牌 = JWT 签名密钥」**：`X-Internal-Token` 直接复用 `settings.JWT_SECRET_KEY`（`api/app/api/alerts.py:540`、`api/app/clients/ai_client.py:28`、`api/app/api/ai_proxy.py:23`、`ai/app/main.py:47`、`executor/internal/config/config.go:69`）。拿到任一处内部令牌 = 可直接离线伪造任意用户（含 admin）JWT，**认证体系整体失效**（AUTH-01）。
 3. **默认配置不安全且无启动校验**：`install.sh:100-103` 把 `.env.example` 原样复制成 `.env`，其中 `JWT_SECRET_KEY=change-me`（`.env.example:13`）。`app/core/config.py:26` 只要求该字段存在，**不校验长度/是否默认值**，无 `model_validator`。按默认流程部署 = HS256 密钥公开可猜，可伪造 admin（AUTH-02）。本机现有 `.env` 的密钥长度为 64 字符（已改），但代码层面没有任何拦截。
 4. **AI 代理是全平台最大的提权面**：`GET/POST/PUT/DELETE /api/v1/ai/{path}` 只校验「已登录」（`api_proxy.py:28` 用的是 `get_current_active_user`，**不是** `require_admin`），而 ai-service 的 30+ 路由（含 `POST /ai/models`、`DELETE /ai/models/{id}`、`POST /ai/rag/add`、`POST /ai/prompt-templates`、`POST /ai/logs/search`）全部信任内部令牌。结果：**viewer 可增删改 AI 模型配置（含 api_key）、投毒知识库、检索全平台 ES 日志**（AUTH-03 / ISO-06）。
 5. **登录防爆破只覆盖本地密码分支**：`auth.py:27-28` 在 `auth_type=="ldap"` 时**提前 return，完全绕过** 5 次/300s 限制（`auth.py:16-17,31-34`）；且计数键只有 `login_fail:{username}`，**无 IP 维度**——攻击者可用 5 次错误密码**锁死任意账号**（DoS），也可对 LDAP 无限撞库（AUTH-04）。
@@ -42,7 +42,7 @@
 ## 3. JWT 细节
 
 ```python
-# api-server/app/core/security.py:53-62
+# api/app/core/security.py:53-62
 def create_jwt(user_id: int, username: str, role: str) -> str:
     expire = datetime.now(timezone.utc) + timedelta(hours=settings.JWT_EXPIRE_HOURS)
     payload = {"sub": str(user_id), "username": username, "role": role, "exp": expire}
@@ -83,7 +83,7 @@ def decode_jwt(token: str) -> dict:
 ## 5. 登录防爆破
 
 ```python
-# api-server/app/api/auth.py:16-17, 27-34, 39-43
+# api/app/api/auth.py:16-17, 27-34, 39-43
 _LOGIN_FAIL_LIMIT = 5
 _LOGIN_FAIL_WINDOW_SECONDS = 300
 ...
@@ -131,11 +131,11 @@ _LOGIN_FAIL_WINDOW_SECONDS = 300
 
 ## 7. 端点级鉴权普查（全量，不抽样）
 
-**方法**：`ast` 解析 `api-server/app/api/*.py` 全部模块，对每个 `@router.<method>` / `@router.websocket` / `@router.api_route` 装饰的函数，收集 ①函数签名里的 `Depends(X)` ②装饰器 `dependencies=[...]` ③`APIRouter(dependencies=[...])`；`X ∈ {require_admin, require_operator, require_any_user, require_role, get_current_user, get_current_active_user, require_host_admin}` 计为「有鉴权」。
+**方法**：`ast` 解析 `api/app/api/*.py` 全部模块，对每个 `@router.<method>` / `@router.websocket` / `@router.api_route` 装饰的函数，收集 ①函数签名里的 `Depends(X)` ②装饰器 `dependencies=[...]` ③`APIRouter(dependencies=[...])`；`X ∈ {require_admin, require_operator, require_any_user, require_role, get_current_user, get_current_active_user, require_host_admin}` 计为「有鉴权」。
 
 ```bash
 # 复现命令（只读）
-cd api-server && python3 - <<'EOF'
+cd api && python3 - <<'EOF'
 import ast,glob
 AUTH={"require_admin","require_operator","require_any_user","require_role",
       "get_current_user","get_current_active_user","require_host_admin"}
@@ -244,7 +244,7 @@ EOF
 ### 8.1 前端守卫机制
 
 ```tsx
-// frontend/src/App.tsx:66-88
+// console/src/App.tsx:66-88
 function RequireAuth({ children }) { const token = localStorage.getItem('token'); return token ? children : <Navigate to="/login" replace /> }
 function RequireRole({ role, children }) { ... if (user.role !== role) return <Navigate to="/dashboard" replace /> }
 function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRole role="admin">{el}</RequireRole> : el }
@@ -281,8 +281,8 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
 
 | 排查项 | 命令 | 结果 |
 |---|---|---|
-| `X-User-Id` / `X-User` 类头部 | `grep -rn "X-User\|x_user" api-server/app` | **0 命中**。不存在「靠请求头声明身份」的后门 |
-| `trusted` / `internal` 白名单 | `grep -rn "trusted\|internal_only\|allow_internal" api-server/app` | 无「按源 IP 免鉴权」逻辑 |
+| `X-User-Id` / `X-User` 类头部 | `grep -rn "X-User\|x_user" api/app` | **0 命中**。不存在「靠请求头声明身份」的后门 |
+| `trusted` / `internal` 白名单 | `grep -rn "trusted\|internal_only\|allow_internal" api/app` | 无「按源 IP 免鉴权」逻辑 |
 | 内网豁免 | 无 `request.client.host` 判断鉴权的代码 | 无 |
 | 内部令牌 | `X-Internal-Token` 3 处（alerts×2、ai_proxy 出站） | 存在，且**等于 JWT 密钥**（AUTH-01） |
 | 伪 admin | `external_access.py:59` `SimpleNamespace(id=None, role="admin", username="external")` | 外部令牌调用时**伪造 admin 身份**进 service 层 → 全量可见工单（有意为之，但意味着外部令牌 = 平台管理员视图） |
@@ -349,11 +349,11 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
           ai-service 容器环境、一次中间人抓包拿到内网请求头）都可以离线签出 sub=1、role=admin 的 token，
           直接以管理员身份登录平台；反之 JWT 泄露也等于拿到内部回调权限。
           另外 alerts.py:540 用 `token != settings.JWT_SECRET_KEY` 明文比较，非常量时间。
-代码位置：api-server/app/api/alerts.py:539-540,553-554
-          api-server/app/clients/ai_client.py:28
-          api-server/app/api/ai_proxy.py:23
-          ai-service/app/main.py:46-47   ai-service/app/core/config.py:19-20
-          k8s-executor/internal/config/config.go:23,69
+代码位置：api/app/api/alerts.py:539-540,553-554
+          api/app/clients/ai_client.py:28
+          api/app/api/ai_proxy.py:23
+          ai/app/main.py:46-47   ai/app/core/config.py:19-20
+          executor/internal/config/config.go:23,69
           .env.example:53（注释明确写「X-Internal-Token 复用 JWT_SECRET_KEY」）
 涉及函数或类：auto_process_alert / recovery_notify_alert / _internal_headers / verify_internal（ai-service）
 调用链：k8s-executor watcher/notify.go:39 → POST /api/v1/alerts/{id}/auto-process（header X-Internal-Token=JWT_SECRET_KEY）
@@ -375,14 +375,14 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
 问题等级：P0（成立条件见下）
 所属模块：认证 / 配置
 问题描述：.env.example:13 写死 JWT_SECRET_KEY=change-me；install.sh:98-104 的 ensure_env() 在 .env 不存在时
-          **直接 cp .env.example .env**，并只提示「请填好」；api-server/app/core/config.py:26 只声明该字段必填，
+          **直接 cp .env.example .env**，并只提示「请填好」；api/app/core/config.py:26 只声明该字段必填，
           没有任何长度/默认值/熵校验（对比 main.py 已对管理员口令做随机化）。若按默认流程部署且运维不手改，
           HS256 签名密钥即公开字符串 `change-me`，攻击者可离线构造任意 sub/role 的 token，无需任何账号。
           ENCRYPTION_KEY（.env.example:18 = change-me-32bytes-key-change-me!!）同样未校验，
           该密钥用于 AES-GCM 加密 kubeconfig/数据库密码/SSH 私钥 → 泄露即全量凭据解密。
 代码位置：.env.example:13,18
           install.sh:98-104（ensure_env）
-          api-server/app/core/config.py:25-32
+          api/app/core/config.py:25-32
 涉及函数或类：Settings（pydantic-settings）
 调用链：install.sh install_local → ensure_env → cp .env.example .env → uvicorn 启动 → jwt.encode(payload, "change-me")
 根本原因：模板文件带可用的占位值 + 启动时不做安全校验（fail-fast 缺失）。
@@ -408,9 +408,9 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
           DELETE /ai/models/{id}、POST /ai/models/{id}/default、POST /ai/rag/add（知识库写入/投毒）、
           POST /ai/prompt-templates、PUT /ai/prompt-templates/{id}；敏感读：POST /ai/logs/search（按 namespace/pod 查 ES，无集群范围）、
           GET /ai/logs（模型调用日志）、GET /ai/logs/stats、GET /ai/models（含 base_url/模型名）。
-代码位置：api-server/app/api/ai_proxy.py:27-28（鉴权仅 get_current_active_user）
-          ai-service/app/main.py:44-49（内部令牌中间件）
-          ai-service/app/api/aux_api.py:17-172,422-440（models/rag/logs 路由，全部无角色概念）
+代码位置：api/app/api/ai_proxy.py:27-28（鉴权仅 get_current_active_user）
+          ai/app/main.py:44-49（内部令牌中间件）
+          ai/app/api/aux_api.py:17-172,422-440（models/rag/logs 路由，全部无角色概念）
 涉及函数或类：ai_proxy / verify_internal_token / create_model / delete_model / rag_add / search_logs
 调用链：登录用户（viewer）→ PUT /api/v1/ai/models/1 {base_url:"http://attacker"} → ai_proxy 剥 Authorization、
         注入 X-Internal-Token → ai-service PUT /models/1 → 改写全平台诊断所用模型端点（可导致全部诊断数据外流到攻击者服务器）。
@@ -436,7 +436,7 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
           另外 auth.py:32,40 的 redis 调用无 try：Redis 不可用时登录接口直接 500（fail-closed），
           与 middleware/auth.py 的 fail-open 策略不一致。
           返回体用 HTTP 200 + code:429，网关/WAF 无法按状态码限流。
-代码位置：api-server/app/api/auth.py:27-28（LDAP 绕过）、31-34（仅用户名维度）、32,40（无 try）、34（业务码 429）
+代码位置：api/app/api/auth.py:27-28（LDAP 绕过）、31-34（仅用户名维度）、32,40（无 try）、34（业务码 429）
 涉及函数或类：login / _ldap_login
 调用链：POST /auth/login {auth_type:"ldap", username:"a", password:"x"} → _ldap_login → ldap3 Connection(user_dn, pw)
         → 失败返回 401，**无计数**，可无限循环
@@ -460,10 +460,10 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
           结果：用户点「退出登录」后，HTTP 全部 401，但已建立的 WS（Pod exec 终端、日志跟随）不会断开，
           且可用同一 token 重新建立 WS，直到 24h 过期。
           同时 Redis 故障时 HTTP 侧「降级放行」（middleware/auth.py:34-35），黑名单整体失效。
-代码位置：api-server/app/api/terminal.py:19-31（无黑名单）
-          api-server/app/api/host_terminal.py:141（复用 _resolve_user）
-          api-server/app/api/watch.py:47、logs.py:153（复用）
-          api-server/app/middleware/auth.py:29-35（降级放行）
+代码位置：api/app/api/terminal.py:19-31（无黑名单）
+          api/app/api/host_terminal.py:141（复用 _resolve_user）
+          api/app/api/watch.py:47、logs.py:153（复用）
+          api/app/middleware/auth.py:29-35（降级放行）
 涉及函数或类：_resolve_user / get_current_user
 调用链：POST /auth/logout（token 进黑名单）→ 攻击者持有旧 token → WS /ws/clusters/1/.../pods/x/exec?token=旧token
         → _resolve_user 通过（没查黑名单）→ check_cluster_permission 通过 → 获得容器 shell
@@ -482,9 +482,9 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
 问题描述：users.py:83-91 生成 secrets.token_urlsafe(32) 写入 users.api_key，前端 services/api.ts:415 有「重新生成」入口；
           但全仓没有任何 X-API-Key 解析/校验代码（grep api_key 仅命中生成、模型配置、settings、trace 脱敏名单）。
           get_current_user 只认 Bearer JWT。故该功能对用户是「给了一个看起来能用的 key，实际任何地方都不认」。
-代码位置：api-server/app/api/users.py:83-91
-          api-server/app/models/user.py:22
-          frontend/src/services/api.ts:415
+代码位置：api/app/api/users.py:83-91
+          api/app/models/user.py:22
+          console/src/services/api.ts:415
 涉及函数或类：regenerate_api_key
 调用链：POST /users/{id}/api-key → 返回 api_key → 无任何消费方
 根本原因：接口先落地、鉴权链路未实现。
@@ -504,16 +504,16 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
           但全仓无 select(Role)、无角色 CRUD、无 permission JSON 解析。实际鉴权只比较 User.role 字符串
           （middleware/permission.py:13），合法值写在 api/users.py:29 的常量里。
           前端 Role 类型只有 admin/operator/viewer（constants/nav.ts:4），缺 developer。
-代码位置：api-server/app/models/user.py:34-42
-          api-server/app/middleware/permission.py:9-25
-          api-server/app/api/users.py:29
-          frontend/src/constants/nav.ts:4,22
+代码位置：api/app/models/user.py:34-42
+          api/app/middleware/permission.py:9-25
+          api/app/api/users.py:29
+          console/src/constants/nav.ts:4,22
 涉及函数或类：Role / require_role / VALID_ROLES / ROLE_RANK
 调用链：无（死表）
 根本原因：RBAC 从「字符串枚举」起步，预留表未接入。
 可能影响：无法表达「自定义角色/细粒度权限」；新增角色要改代码 + 改前端类型；表结构误导后续开发。
 修改建议：要么删表并在文档写明「角色=代码常量」，要么补齐 role_permissions + 依赖注入（工作量大，需单独立项）。
-验证方法：grep -rn "select(Role)" api-server/app → 0 命中。
+验证方法：grep -rn "select(Role)" api/app → 0 命中。
 是否需要立即处理：否
 ```
 
@@ -525,8 +525,8 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
 问题描述：users.py:32-52 create_user 直接 hash_password(payload.get("password",""))，无长度/复杂度校验，
           管理员误操作可建出 password_hash=bcrypt("") 的账号，该账号可用空密码登录成功（verify_password("", hash) == True）。
           settings.py:137-150 change-password 同样不校验新密码强度；改密后也不吊销其它在线 token。
-代码位置：api-server/app/api/users.py:40
-          api-server/app/api/settings.py:137-150
+代码位置：api/app/api/users.py:40
+          api/app/api/settings.py:137-150
 涉及函数或类：create_user / change_password / hash_password
 调用链：POST /users {username:"x", password:""} → 登录 {username:"x", password:""} → 200 + token
 根本原因：缺少统一的口令策略模块。
@@ -546,7 +546,7 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
           （exec_in_pod 等），文件头注释自认「如需审批控制，后续可在 tools/call 加拦截」。
           与 Web UI 路径（走 require_operator + 决策引擎 + 审批）相比，MCP 是绕过治理的旁路。
           同时 GET /mcp（mcp.py:122）无鉴权返回工具清单。
-代码位置：api-server/app/api/mcp.py:6-9,53,95-118,122
+代码位置：api/app/api/mcp.py:6-9,53,95-118,122
 涉及函数或类：mcp_endpoint / TOOL_REGISTRY
 调用链：POST /mcp {method:"tools/call", params:{name:"exec_in_pod", arguments:{cluster_id,namespace,pod_name,...}}}
         → td["handler"](args, context) → 直接在 Pod 内执行命令
@@ -565,8 +565,8 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
 所属模块：认证 / JWT
 问题描述：create_jwt 只写 sub/username/role/exp；decode 不校验 iss/aud；无 jti → 无法按会话吊销。
           黑名单 key 是完整 JWT（最长 ~300B），24h TTL，高频登出会累积内存；Redis 可读者可直接拿到有效 token 重放。
-代码位置：api-server/app/core/security.py:53-62
-          api-server/app/api/auth.py:164-170
+代码位置：api/app/core/security.py:53-62
+          api/app/api/auth.py:164-170
 涉及函数或类：create_jwt / decode_jwt / logout
 根本原因：JWT 实现最小化。
 可能影响：跨环境 token 混用（同密钥时）；会话管理粒度粗；Redis 侧凭据暴露。
@@ -583,9 +583,9 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
 问题描述：4 条 WS + 3 条 SSE 用 ?token=JWT；agent install.yaml 用 ?token=<agent token>。
           start.sh:98 与 k8s/deployments.yaml:46 的 uvicorn 启动命令没有 --no-access-log，
           uvicorn access log 格式包含完整 path+query → JWT 明文写入 logs/api-server.log（以及 k8s 下的容器日志）。
-代码位置：api-server/app/api/terminal.py:44、watch.py:47、logs.py:153、host_terminal.py:141
-          api-server/app/api/workload_logs.py:283、screens.py:27、stats.py:1440
-          api-server/app/api/clusters.py:253-256
+代码位置：api/app/api/terminal.py:44、watch.py:47、logs.py:153、host_terminal.py:141
+          api/app/api/workload_logs.py:283、screens.py:27、stats.py:1440
+          api/app/api/clusters.py:253-256
           start.sh:98、k8s/deployments.yaml:46
 涉及函数或类：各 WS/SSE 端点
 调用链：浏览器 EventSource/WebSocket → GET /api/v1/...?token=eyJ... → uvicorn access log 落盘
@@ -605,7 +605,7 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
 问题描述：app = FastAPI(...)（main.py:573）未设 docs_url/openapi_url=None → /docs、/redoc、/openapi.json 无需登录可访问，
           泄露全部 495 条接口与参数结构；全仓无 slowapi 等通用限流（只有登录失败计数），
           故 /api/v1/ai/** 代理、/auth/change-password 等可被高频打。
-代码位置：api-server/app/main.py:573
+代码位置：api/app/main.py:573
 涉及函数或类：FastAPI 实例
 调用链：GET /openapi.json（无需 token）→ 返回全量 schema
 根本原因：默认配置未收敛。
@@ -630,19 +630,19 @@ function guard(path, el) { return minRoleForPath(path) === 'admin' ? <RequireRol
 ## 14. 审计方法与覆盖范围
 
 **读了什么**（全部只读）：
-- `api-server/app/api/` 下 **67 个模块全量 AST 解析**（不是抽样）；逐个人工复核了 17 条「无 Depends」路由的实际保护逻辑。
+- `api/app/api/` 下 **67 个模块全量 AST 解析**（不是抽样）；逐个人工复核了 17 条「无 Depends」路由的实际保护逻辑。
 - 认证核心：`auth.py`、`middleware/auth.py`、`middleware/permission.py`、`core/security.py`、`core/config.py`、`core/redis_client.py`。
 - 身份模型：`models/user.py`、`models/permission.py`、`api/users.py`、`api/permissions.py`。
 - 旁路入口：`ai_proxy.py`、`mcp.py`、`external_access.py`、`webhooks.py`、`terminal.py`、`watch.py`、`logs.py`、`screens.py`、`stats.py`(stream)、`workload_logs.py`、`host_terminal.py`。
-- 跨服务：`ai-service/app/main.py`、`ai-service/app/api/aux_api.py`（路由清单）、`k8s-executor/internal/config/config.go`、`internal/watcher/notify.go`。
+- 跨服务：`ai/app/main.py`、`ai/app/api/aux_api.py`（路由清单）、`executor/internal/config/config.go`、`internal/watcher/notify.go`。
 - 前端：`App.tsx`、`constants/nav.ts`、`pages/Login.tsx`、`services/api.ts`。
 - 部署/配置：`install.sh`、`.env.example`、`start.sh`、`k8s/deployments.yaml`。
-- 既有测试：`api-server/tests/test_permissions.py`（作为「作者自认的鉴权白名单」交叉校验）。
+- 既有测试：`api/tests/test_permissions.py`（作为「作者自认的鉴权白名单」交叉校验）。
 
 **统计命令（可复现）**：
 ```bash
 # 路由总数 / 有鉴权数（AST 口径，含 WS 与 api_route）
-cd api-server && python3 -c '...'(见 §7 说明)      # 500 / 483 / 17
+cd api && python3 -c '...'(见 §7 说明)      # 500 / 483 / 17
 grep -h "^@router\." app/api/*.py | wc -l          # 500（含 4 websocket、1 api_route）
 grep -rn "Depends(require" app/api/*.py | wc -l    # 475（不含 require_host_admin 9 处与 get_current_active_user 9 处）
 grep -rn "\"manager\"" app/ --include=*.py | wc -l # 项目管理角色使用点

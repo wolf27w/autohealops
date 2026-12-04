@@ -25,7 +25,7 @@
 |---|---|---|---|
 | **R53** | 节省人工工时基准 | `api/app/api/stats.py:145` 写死 `_LABOR_MINUTES_PER_HEAL = 30`（注释自认「无历史工时基准，行业常用值」），大屏「节省人工」= 成功数 × 30 分钟 | 实际基准每起自愈省多少分钟（还是维持 30 分钟估算） |
 | **R51-charset** | charset/collation 解耦生成口径 | `db_schema_diff.py:82-115` + `dialects/mysql.py` 已按 `DEFAULT CHARSET=`/`COLLATE=`（只改默认不动存量数据）落地；BACKLOG 标「口径待确认」 | 确认「只改默认、不改存量数据」是否符合预期（原实现 `CONVERT TO` 会连数据转换） |
-| **B2** | R1 准入最终风险口径（fail-open vs fail-closed） | ROADMAP 称「admission webhook 已删」，但代码里 `k8s-executor/internal/admission/{mutate.go,rules.go,server.go}` 存在，且 commit `10b2c86` 重加为 **fail-closed**（JSONPatch 改写副本/requests/limits）。但 `cmd/`、`internal/grpc/` 内 0 命中 = 未接进 executor 主进程 | 准入到底是「作废销项」还是「保留 fail-closed 并接线」；准入拦截的最终风险口径 |
+| **B2** | R1 准入最终风险口径（fail-open vs fail-closed） | ROADMAP 称「admission webhook 已删」，但代码里 `executor/internal/admission/{mutate.go,rules.go,server.go}` 存在，且 commit `10b2c86` 重加为 **fail-closed**（JSONPatch 改写副本/requests/limits）。但 `cmd/`、`internal/grpc/` 内 0 命中 = 未接进 executor 主进程 | 准入到底是「作废销项」还是「保留 fail-closed 并接线」；准入拦截的最终风险口径 |
 | **R44-confidence** | confidence 阈值先定多少 | `fault_taxonomy.py` 只有枚举/映射，无 confidence 逻辑（P2 才做） | 阈值先用 0.6 还是先跑数据再定（建议先 0.6，两周后按分布调，不阻塞开工） |
 
 ---
@@ -60,10 +60,10 @@
 |---|---|---|---|
 | 1 | 对账表「未实现 19 条」 | R45/R46/R47 未实现 | 已实现（commit `2928808`；`monitor-bigscreen.html:9-16` 主题初始化、`:716` navCluster、`:23-26` D7 配色 #0e1412/#37c08a） |
 | 2 | 对账表「未实现 19 条」 | R48/R50/R51/R52/R54 未实现 | 均已实现（`5f75ebf`/`802d2f4`/`9b05d8d`；pg.py table_schema、import_csv_chunk、db_schema_diff renamed、diagnosis_impact.py、死文件 GONE）。**与正文各节标 ✅ 直接矛盾** |
-| 3 | R56 正文 | 「未开发」 | 已实现（commit `c4fd9c0`，`frontend/src/utils/logFilename.ts:35` buildLogFilename 时间语义） |
+| 3 | R56 正文 | 「未开发」 | 已实现（commit `c4fd9c0`，`console/src/utils/logFilename.ts:35` buildLogFilename 时间语义） |
 | 4 | 对账表「未实现 19 条」内 | R43-H8 列未实现却标「✅ 2026-11-19 完成」 | H8 已实现（commit `0f0636a`），表格内自相矛盾 |
 | 5 | 对账表 | R44 完全未列（未实现/部分实现都没有） | P1 已实现（commit `fa0b455`，`core/fault_taxonomy.py`），P2~P4 未做 → 应列「部分实现」 |
-| 6 | ROADMAP B2 | 「admission webhook 已删 / 模块不存在」 | `k8s-executor/internal/admission/{mutate.go,rules.go,server.go}` 存在（`10b2c86` 重加 fail-closed），但未接线 |
+| 6 | ROADMAP B2 | 「admission webhook 已删 / 模块不存在」 | `executor/internal/admission/{mutate.go,rules.go,server.go}` 存在（`10b2c86` 重加 fail-closed），但未接线 |
 | 7 | ROADMAP R19 | 集群管理内发布（对接 Jenkins）标 ⚪ 未排期 | 已实现：`api/release.py` + `ReleaseSettings/ReleaseHistory/PipelineView` |
 | 8 | BACKLOG「需求状态」 | 「剩 H7/H8/H9/H10」 | H7（`alert_auto_service.py:330` 建工单）、H8（`0f0636a`）、H9（`pages/ExecutionsPage.tsx:1` 执行明细）、H10（`clusters.py:177` `_new_agent_token` 266 字符）全部已实现 |
 | 9 | ROADMAP B3 | SelfHealPolicy 死代码待砍 | 全库 0 命中，已清（可销项） |

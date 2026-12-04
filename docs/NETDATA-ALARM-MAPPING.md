@@ -37,7 +37,7 @@
 
 ## 二、迁移：原 `resource_alert` 规则 → Netdata
 
-> 原 `api-server/app/services/resource_alert_service.py` 的 4 类告警**迁移到 Netdata**，
+> 原 `api/app/services/resource_alert_service.py` 的 4 类告警**迁移到 Netdata**，
 > `fault_type` **保持不变**（前端/历史数据兼容）。
 
 | 平台 fault_type | 触发语义 | Netdata 侧来源（告警名待核实） | resource_type | 默认 severity |

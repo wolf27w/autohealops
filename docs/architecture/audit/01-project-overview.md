@@ -10,11 +10,11 @@
 
 1. **项目是「多 K8s 集群管理 + AI 诊断自愈」平台的单体多服务实现**，4 个自研服务 + 1 个被管集群 Agent，全部代码约 **16.1 万行**（不含 `node_modules`/`.venv`/`dist`）。
 2. **重量严重不均**：`api-server` 是绝对主体，**495 个源码文件 / 88178 行**，其中 `app/services` 就有 **114 个模块 / 39935 行**、`app/api` **67 个模块 / 19176 行**；`ai-service` 仅 47 文件 / 5971 行，`k8s-executor` 78 文件 / 28750 行，前端 148 文件 / 35102 行。
-3. **单一入口架构成立且代码可验证**：`api-server` 注册了 **66 个 APIRouter 模块**（`api-server/app/main.py:672-737`），是唯一对外 API；对 executor 走 gRPC 9090，对 ai-service 走 HTTP 9000 且带 `X-Internal-Token` 内部鉴权（`ai-service/app/main.py:44-49`）。
-4. **数据层只有一个平台库（MySQL）+ Redis**：`DATABASE_URL=mysql+aiomysql://...`（`.env.example:7`），Redis 用于锁/限流/黑名单/缓存代次（`api-server/app/core/redis_client.py:3-4`）；`k8s-executor` 也直连同一 MySQL 写告警（`k8s-executor/internal/database/db.go:18-19`、`internal/watcher/sink.go:215`），并非「只有 api-server 碰库」。
-5. **没有消息队列**：全仓库无 Kafka/RabbitMQ/RocketMQ/Celery 客户端依赖，只有监控指标名里出现 `rocketmq_*`/`rabbitmq_*`（`api-server/app/services/resource_alert_service.py:75-79`，属「监控别的 MQ」而非自用）。
-6. **数据库迁移链很长但健康**：`api-server/alembic/versions` 共 **123 个 revision 文件**，静态解析为**单一 head `r81a1b2c3d4e5`**（`add_slow_sql_full_text.py`），无分叉。
-7. **测试覆盖失衡**：`api-server` 97 个 unittest 文件、`ai-service` 14 个、`k8s-executor` 12 个 `_test.go`（28.7k 行 Go 只有 12 个测试文件），**前端 0 测试框架**（`frontend/package.json:6-10` 无 test 脚本）。
+3. **单一入口架构成立且代码可验证**：`api-server` 注册了 **66 个 APIRouter 模块**（`api/app/main.py:672-737`），是唯一对外 API；对 executor 走 gRPC 9090，对 ai-service 走 HTTP 9000 且带 `X-Internal-Token` 内部鉴权（`ai/app/main.py:44-49`）。
+4. **数据层只有一个平台库（MySQL）+ Redis**：`DATABASE_URL=mysql+aiomysql://...`（`.env.example:7`），Redis 用于锁/限流/黑名单/缓存代次（`api/app/core/redis_client.py:3-4`）；`k8s-executor` 也直连同一 MySQL 写告警（`executor/internal/database/db.go:18-19`、`internal/watcher/sink.go:215`），并非「只有 api-server 碰库」。
+5. **没有消息队列**：全仓库无 Kafka/RabbitMQ/RocketMQ/Celery 客户端依赖，只有监控指标名里出现 `rocketmq_*`/`rabbitmq_*`（`api/app/services/resource_alert_service.py:75-79`，属「监控别的 MQ」而非自用）。
+6. **数据库迁移链很长但健康**：`api/alembic/versions` 共 **123 个 revision 文件**，静态解析为**单一 head `r81a1b2c3d4e5`**（`add_slow_sql_full_text.py`），无分叉。
+7. **测试覆盖失衡**：`api-server` 97 个 unittest 文件、`ai-service` 14 个、`k8s-executor` 12 个 `_test.go`（28.7k 行 Go 只有 12 个测试文件），**前端 0 测试框架**（`console/package.json:6-10` 无 test 脚本）。
 8. **部署有三条路径但 `docker-compose.yml` 与代码不同步**：见问题 OPS-01（executor 日志流 9099 未暴露/未注入），Docker 模式下实时日志跟随会指向容器内 localhost。
 
 ---
@@ -26,7 +26,7 @@
   - **api-server**：系统大脑和门面，全部业务逻辑，唯一对外 API 入口；
   - **k8s-executor**：系统的手和眼睛，K8s 交互、watch 故障检测、命令执行；
   - **ai-service**：AI 大脑，诊断/方案生成/多模型协同；
-  - **agent**：被管集群内的反向隧道客户端（`agent/README.md:20-32`），源码在 `k8s-executor/cmd/agent`。
+  - **agent**：被管集群内的反向隧道客户端（`agent/README.md:20-32`），源码在 `executor/cmd/agent`。
 - 代码可佐证的业务域：集群纳管、资源查询/操作、告警与自愈、AI 诊断与处置、主机 SSH 纳管、数据库纳管与慢 SQL 诊断、工单/审批、审计哈希链、通知（钉钉/企微/飞书）、知识库 RAG、发布（Jenkins）、监控大屏。
 
 ---
@@ -51,10 +51,10 @@ done
 | 目录 | 源码文件数 | LOC（约） | 说明 |
 |---|---:|---:|---|
 | `api-server` | 495 | 88,178 | 含 `alembic/versions` 123 个迁移、`tests` 97 个 |
-| ├ `api-server/app` | 258 | 68,888 | api 67 / services 114 / models 59 / core 9 / clients 3 |
-| ├ `api-server/app/api` | 67 | 19,176 | 66 个路由模块 + `__init__` |
-| ├ `api-server/app/services` | 114 | 39,935 | 业务逻辑主体，最大单体 `resources.py` 在 api 层 |
-| └ `api-server/app/models` | 59 | 2,544 | 87 个 ORM 模型类 |
+| ├ `api/app` | 258 | 68,888 | api 67 / services 114 / models 59 / core 9 / clients 3 |
+| ├ `api/app/api` | 67 | 19,176 | 66 个路由模块 + `__init__` |
+| ├ `api/app/services` | 114 | 39,935 | 业务逻辑主体，最大单体 `resources.py` 在 api 层 |
+| └ `api/app/models` | 59 | 2,544 | 87 个 ORM 模型类 |
 | `k8s-executor` | 78 | 28,750 | 19 个 internal 包 + cmd/executor + cmd/agent |
 | `frontend` | 148 | 35,102 | `src` 下 ts/tsx：69 个页面文件（53 顶层 + 16 cluster）、56 个组件、4 个 service |
 | `ai-service` | 47 | 5,971 | 23 个 service、2 个路由模块 |
@@ -68,14 +68,14 @@ done
 
 | 指标 | 数值 | 取证命令 |
 |---|---:|---|
-| APIRouter 模块数 | 66 | `grep -l "APIRouter(" api-server/app/api/*.py \| wc -l` |
-| 后端路由注册数 | 66 个 include_router | `grep -c "app.include_router" api-server/app/main.py` → 66 |
-| ORM 模型类 | 87 | `grep -rn "^class .*Base" api-server/app/models/*.py \| wc -l` |
+| APIRouter 模块数 | 66 | `grep -l "APIRouter(" api/app/api/*.py \| wc -l` |
+| 后端路由注册数 | 66 个 include_router | `grep -c "app.include_router" api/app/main.py` → 66 |
+| ORM 模型类 | 87 | `grep -rn "^class .*Base" api/app/models/*.py \| wc -l` |
 | Alembic revision | 123 文件 / 1 个 head `r81a1b2c3d4e5` | 静态解析 `revision`/`down_revision`（未执行 alembic） |
-| gRPC 方法（executor） | 49 个 rpc | `grep -c "^  rpc " k8s-executor/proto/executor.proto` |
-| Python 单测文件 | 97（api-server）+ 14（ai-service） | `ls api-server/tests/test_*.py \| wc -l` |
+| gRPC 方法（executor） | 49 个 rpc | `grep -c "^  rpc " executor/proto/executor.proto` |
+| Python 单测文件 | 97（api-server）+ 14（ai-service） | `ls api/tests/test_*.py \| wc -l` |
 | Go 测试文件 | 12 | `find k8s-executor -name "*_test.go" \| wc -l` |
-| 前端测试 | 0 | `frontend/package.json` 无 test 脚本/依赖 |
+| 前端测试 | 0 | `console/package.json` 无 test 脚本/依赖 |
 
 ---
 
@@ -83,11 +83,11 @@ done
 
 | 路径 | 职责（证据） |
 |---|---|
-| `api-server/` | FastAPI 主服务：认证、集群、资源、告警、审批、工单、审计、主机、数据库、统计（`app/main.py:672-737` 注册 66 个 router） |
-| `ai-service/` | 模型适配与 AI 能力：`model_openai/model_deepseek/model_claude` + `model_adapter` 降级链、RAG、ES/Prometheus 客户端（`app/api/core_api.py`、`app/api/aux_api.py`） |
-| `k8s-executor/` | Go gRPC 执行器 + Agent 共用模块：`internal/executor`（K8s 操作）、`watcher`（故障检测）、`agentbridge`（隧道转发）、`agentdb`（跨库查询）、`logstream`（9099 日志流） |
-| `agent/` | Agent 构建物料（Dockerfile/Makefile/examples），源码在 `k8s-executor/cmd/agent`（`agent/README.md:22-32` 解释原因：Go internal 规则） |
-| `frontend/` | React 18 + Ant Design 5 SPA，69 个页面文件、独立集群整页路由（`src/App.tsx:205-230`） |
+| `api/` | FastAPI 主服务：认证、集群、资源、告警、审批、工单、审计、主机、数据库、统计（`app/main.py:672-737` 注册 66 个 router） |
+| `ai/` | 模型适配与 AI 能力：`model_openai/model_deepseek/model_claude` + `model_adapter` 降级链、RAG、ES/Prometheus 客户端（`app/api/core_api.py`、`app/api/aux_api.py`） |
+| `executor/` | Go gRPC 执行器 + Agent 共用模块：`internal/executor`（K8s 操作）、`watcher`（故障检测）、`agentbridge`（隧道转发）、`agentdb`（跨库查询）、`logstream`（9099 日志流） |
+| `agent/` | Agent 构建物料（Dockerfile/Makefile/examples），源码在 `executor/cmd/agent`（`agent/README.md:22-32` 解释原因：Go internal 规则） |
+| `console/` | React 18 + Ant Design 5 SPA，69 个页面文件、独立集群整页路由（`src/App.tsx:205-230`） |
 | `k8s/` | 裸 YAML 部署清单（5 个 Deployment、Service、HPA/PDB/NetworkPolicy/Ingress、2 个 CronJob），无 Helm（`k8s/README.md`） |
 | `scripts/` | `ci_check.sh`（8 步校验）、备份、分区检查、日志轮转、openapi 漂移检查 |
 | `docs/` | 84 个条目、74 个 md，含架构/需求/运维/审计文档 |
@@ -100,15 +100,15 @@ done
 
 | 服务 | 端口 | 证据 |
 |---|---|---|
-| frontend（Vite dev） | 5173 | `README.md:16`、`frontend/vite.config.ts:12` |
-| frontend（nginx 生产） | 80 | `frontend/nginx.conf:2`、`docker-compose.yml:38` |
+| frontend（Vite dev） | 5173 | `README.md:16`、`console/vite.config.ts:12` |
+| frontend（nginx 生产） | 80 | `console/nginx.conf:2`、`docker-compose.yml:38` |
 | api-server HTTP | 8080 | `start.sh:13`、`docker-compose.yml:12` |
-| api-server → agent gRPC 网关 | 9095（同进程，inproc 模式） | `start.sh:13`、`api-server/app/core/config.py:86,100`、`app/main.py:551-557` |
-| api-server → agent 网关（remote 模式） | 9096 内部地址 | `api-server/app/core/config.py:101` |
-| ai-service | 9000 | `README.md:16`、`ai-service/Dockerfile:11` |
-| k8s-executor gRPC | 9090 | `k8s-executor/Dockerfile:25`、`.env.example:52` |
-| k8s-executor 日志流 HTTP | 9099 | `start.sh:15`、`api-server/app/core/config.py:39` |
-| 平台自监控 `/metrics` | 8080/metrics | `api-server/app/main.py:631` |
+| api-server → agent gRPC 网关 | 9095（同进程，inproc 模式） | `start.sh:13`、`api/app/core/config.py:86,100`、`app/main.py:551-557` |
+| api-server → agent 网关（remote 模式） | 9096 内部地址 | `api/app/core/config.py:101` |
+| ai-service | 9000 | `README.md:16`、`ai/Dockerfile:11` |
+| k8s-executor gRPC | 9090 | `executor/Dockerfile:25`、`.env.example:52` |
+| k8s-executor 日志流 HTTP | 9099 | `start.sh:15`、`api/app/core/config.py:39` |
+| 平台自监控 `/metrics` | 8080/metrics | `api/app/main.py:631` |
 
 > `start.sh` 明确要求 api-server 的 8080 与 9095 **必须是同一个 PID**，否则 agent 实时 RPC 会落到旧进程（`start.sh:101-116`，注释见 `:18-21`）；这是本项目已知的历史坑，脚本已做校验与强杀兜底。
 
@@ -122,7 +122,7 @@ done
 
 | 步骤 | 行为 | 证据 |
 |---|---|---|
-| 1 | `./k8s-executor/bin/executor`（预编译二进制），等 9090+9099 都 LISTEN（最多 20s） | `start.sh:125-144` |
+| 1 | `./executor/bin/executor`（预编译二进制），等 9090+9099 都 LISTEN（最多 20s） | `start.sh:125-144` |
 | 2 | `uvicorn app.main:app --port 8080 --timeout-graceful-shutdown 8`，等 8080/9095 同 PID（最多 15s） | `start.sh:84-117` |
 | 3 | ai-service `uvicorn --port 9000` | `start.sh:119-123` |
 | 4 | frontend `./node_modules/.bin/vite`（5173） | `start.sh:146-150` |
@@ -134,11 +134,11 @@ done
 ### 6.2 一键安装 `install.sh`
 
 三种模式：本地（默认，建 venv 装依赖 + `go build ./cmd/executor` + `alembic upgrade head` + 启动）、`--docker`（构建镜像 + compose up + 容器内迁移）、`--check`（只预检）（`install.sh:6-13,88-160`）。
-迁移是硬依赖：`(cd api-server && ./.venv/bin/alembic upgrade head) || die "迁移失败"`（`install.sh:151-155`）——即 **api-server 是 schema owner**（`Makefile:25-27`）。
+迁移是硬依赖：`(cd api && ./.venv/bin/alembic upgrade head) || die "迁移失败"`（`install.sh:151-155`）——即 **api-server 是 schema owner**（`Makefile:25-27`）。
 
 ### 6.3 Docker Compose
 
-4 个服务：api-server / k8s-executor / ai-service / frontend（`docker-compose.yml:4-41`），**不含 MySQL/Redis**（外部中间件 `192.168.6.99`，`docker-compose.yml:1`、`.env.example:6-10`）。容器内迁移通过 `CMD` 里 `alembic upgrade head && uvicorn`（`api-server/Dockerfile:15-16`）。
+4 个服务：api-server / k8s-executor / ai-service / frontend（`docker-compose.yml:4-41`），**不含 MySQL/Redis**（外部中间件 `192.168.6.99`，`docker-compose.yml:1`、`.env.example:6-10`）。容器内迁移通过 `CMD` 里 `alembic upgrade head && uvicorn`（`api/Dockerfile:15-16`）。
 
 ### 6.4 Kubernetes
 
@@ -168,7 +168,7 @@ bb3b1a2 2026-11-26 feat(告警): 恢复通知写清诊断进度与处置情况�
 c64e65f 2026-11-26 fix(告警): 转人工前复查故障是否已恢复——恢复后不再建单/发转人工通知
 ```
 
-近期开发重心：**AI 处置/自动化策略矩阵、告警→诊断→处置闭环、诊断结果可读性**；提交集中在 `alerts/alert_actions/autonomy_gate` 一侧，与 `api-server/app/api/alerts.py`（34.8KB）、`alert_actions.py` 的修改时间一致。
+近期开发重心：**AI 处置/自动化策略矩阵、告警→诊断→处置闭环、诊断结果可读性**；提交集中在 `alerts/alert_actions/autonomy_gate` 一侧，与 `api/app/api/alerts.py`（34.8KB）、`alert_actions.py` 的修改时间一致。
 
 ---
 
@@ -235,7 +235,7 @@ graph TB
 
 调用链关键点：
 - 告警来源两条：executor 的 `internal/watcher`（平台直连集群）与 agent 内 watcher（`agent/README.md:30`），都写 MySQL 后回调 `API_SERVER_URL` 触发处理（`.env.example:53-54`）。
-- 前端所有请求只走 `/api/v1` 代理（`frontend/vite.config.ts:13-19`、`frontend/nginx.conf:16-22`），不直连 ai-service/executor。
+- 前端所有请求只走 `/api/v1` 代理（`console/vite.config.ts:13-19`、`console/nginx.conf:16-22`），不直连 ai/executor。
 
 ---
 
@@ -247,7 +247,7 @@ graph TB
 问题等级：P1
 所属模块：部署 / 日志
 问题描述：api-server 的 EXECUTOR_LOGSTREAM_ADDR 默认值为 http://localhost:9099（config.py:39）；docker-compose 只为 api-server 注入了 K8S_EXECUTOR_GRPC_ADDR 与 AI_SERVICE_HTTP_ADDR（docker-compose.yml:8-10），executor 也只映射 9090（docker-compose.yml:22-24）。因此在 Compose 部署下，api-server 容器内的 localhost:9099 指向自己而非 executor，Pod 日志实时跟随（P1-R5）会连不上；本地 start.sh 模式不受影响（同机）。
-代码位置：docker-compose.yml:8-10、docker-compose.yml:22-24、api-server/app/core/config.py:39
+代码位置：docker-compose.yml:8-10、docker-compose.yml:22-24、api/app/core/config.py:39
 涉及函数或类：Settings.EXECUTOR_LOGSTREAM_ADDR、app/services/logstream_client.py
 调用链：前端「日志跟随」→ api-server /api/v1/resources/... → logstream_client → http://localhost:9099/stream
 根本原因：compose 环境变量清单未随新增的日志流服务同步更新
@@ -262,8 +262,8 @@ graph TB
 问题名称：README 的默认账号表与代码实际行为不一致（文档写死弱口令，代码已改为随机强密码）
 问题等级：P2
 所属模块：文档 / 认证
-问题描述：README.md:110-114 列出 admin/admin123、operator/operator123、viewer/viewer123；而 main.py 的 seed_default_users 已改为「admin 取 ADMIN_INITIAL_PASSWORD 否则随机，operator/viewer 一律随机」，随机密码只打印到日志一次（api-server/app/main.py:30-55）。文档会误导运维照抄弱口令登录，且与实际行为冲突。
-代码位置：README.md:110-114、api-server/app/main.py:30-55
+问题描述：README.md:110-114 列出 admin/admin123、operator/operator123、viewer/viewer123；而 main.py 的 seed_default_users 已改为「admin 取 ADMIN_INITIAL_PASSWORD 否则随机，operator/viewer 一律随机」，随机密码只打印到日志一次（api/app/main.py:30-55）。文档会误导运维照抄弱口令登录，且与实际行为冲突。
+代码位置：README.md:110-114、api/app/main.py:30-55
 涉及函数或类：seed_default_users
 调用链：lifespan → startup_tasks → seed_default_users
 根本原因：安全加固（去弱口令）后未回写 README
@@ -278,14 +278,14 @@ graph TB
 问题名称：README/CI 的 Go 版本（1.22）与 go.mod 声明（1.26.6）不一致
 问题等级：P3
 所属模块：构建 / 文档
-问题描述：go.mod 声明 `go 1.26.6`（k8s-executor/go.mod:3），而 README.md:65 写 Go 1.22+、CI 用 go-version 1.22（.github/workflows/ci.yml:28）、executor Dockerfile 用 golang:1.22-alpine（k8s-executor/Dockerfile:2）。依赖 `GOTOOLCHAIN=auto` 自动下载工具链才能编译，离线/受限网络环境会失败。
-代码位置：k8s-executor/go.mod:3、k8s-executor/Dockerfile:2、.github/workflows/ci.yml:28、README.md:65
+问题描述：go.mod 声明 `go 1.26.6`（executor/go.mod:3），而 README.md:65 写 Go 1.22+、CI 用 go-version 1.22（.github/workflows/ci.yml:28）、executor Dockerfile 用 golang:1.22-alpine（executor/Dockerfile:2）。依赖 `GOTOOLCHAIN=auto` 自动下载工具链才能编译，离线/受限网络环境会失败。
+代码位置：executor/go.mod:3、executor/Dockerfile:2、.github/workflows/ci.yml:28、README.md:65
 涉及函数或类：—（构建配置）
 调用链：go build ./cmd/executor → 工具链下载
 根本原因：本地 Go 升级后 go.mod 被自动改写，构建脚本未同步
 可能影响：CI/镜像构建在无法访问 go.dev 时失败；版本口径混乱
 修改建议：统一口径——要么把 go.mod 降到 1.22，要么把 Dockerfile/CI/README 升到 1.26.x
-验证方法：断网环境执行 `docker build -f k8s-executor/Dockerfile`
+验证方法：断网环境执行 `docker build -f executor/Dockerfile`
 是否需要立即处理：否
 ```
 

@@ -1,7 +1,7 @@
 # 集群接入（三种方式）需求 —— 2026-10-16 老板提出
 
 > 状态：**三种方式均已实现**（2026-11-18 代码核实，见 docs/VERIFY-2026-08-BATCH-2026-11-18.md）
-> 关联：R12 agent 反向隧道（`bf5d219`）、`k8s/*.yaml`（平台自身部署清单）、`api-server/app/agent_gateway.py`
+> 关联：R12 agent 反向隧道（`bf5d219`）、`k8s/*.yaml`（平台自身部署清单）、`api/app/agent_gateway.py`
 
 ---
 
@@ -13,7 +13,7 @@
 
 | # | 方式 | 场景 | 期望体验 |
 |---|---|---|---|
-| **M1** | **集群内自托管 → 自动接入** | 平台（api-server/executor/ai-service）部署在**被管集群自己**里 | 装完即用：启动时**自动**把「本集群」登记进来（无需传 kubeconfig） |
+| **M1** | **集群内自托管 → 自动接入** | 平台（api/executor/ai-service）部署在**被管集群自己**里 | 装完即用：启动时**自动**把「本集群」登记进来（无需传 kubeconfig） |
 | **M2** | **集群外 + config 文件接入** | 平台在集群外（本地/独立主机） | 用 **kubeconfig 文件**接入；支持**多 context 批量** |
 | **M3** | **Agent 接入** | 被管集群**不开放入站端口** | 平台生成**接入令牌 + 一键安装清单**；在目标集群 `kubectl apply` 后 agent **主动外连**，平台**自动登记**该集群 |
 
@@ -27,7 +27,7 @@
 |---|---|---|
 | kubeconfig 接入 | ✅ **已有**：上传/粘贴 kubeconfig → AES-256-GCM 加密存库 | `models/cluster.py: kubeconfig_encrypted`；`api/clusters.py: create_cluster`；`ClusterList.tsx` 添加集群 |
 | 平台自身容器化部署 | 🟡 **清单已有，未上生产** | `k8s/*.yaml`（ns=autohealops：deployments/services/configmap/secret/hpa/pdb/networkpolicy/ingress） |
-| Agent 反向隧道（R12） | 🟡 **半成品**：隧道通了（agent 在线 → executor 请求走隧道），**但没有「接入闭环」** | `api-server/app/agent_gateway.py`（gRPC 双向流 `AgentService.Tunnel`）、`proto/agent.proto` |
+| Agent 反向隧道（R12） | 🟡 **半成品**：隧道通了（agent 在线 → executor 请求走隧道），**但没有「接入闭环」** | `api/app/agent_gateway.py`（gRPC 双向流 `AgentService.Tunnel`）、`proto/agent.proto` |
 | 集群来源/接入方式字段 | ❌ 无 | `clusters` 表只有 `kubeconfig_encrypted`，没有 `source` / agent 令牌 / 心跳 |
 | 多 context 批量 / 启动导入 | ❌ 无 | 添加集群只支持单份 kubeconfig |
 
@@ -51,7 +51,7 @@
   - `AUTO_REGISTER_CLUSTER=true`（默认 true）时，探测本集群 UID + 名称（env `CLUSTER_NAME`，缺省用 ns `autohealops` 的 UID 短码）→ **upsert** 一条 `source=in-cluster` 的 Cluster。
   - 该记录不存 kubeconfig；executor 对该集群走 in-cluster 凭据。
 - 前端：集群列表标「**本集群**」；该记录**不允许删除**（只能停用/改环境标签）。
-- 落点：`k8s-executor`（in-cluster config 分支）、`api-server/app/main.py`（启动钩子）、`clusters` 模型 + `ClusterList.tsx`。
+- 落点：`k8s-executor`（in-cluster config 分支）、`api/app/main.py`（启动钩子）、`clusters` 模型 + `ClusterList.tsx`。
 
 ### M2 集群外 + config 文件（含「**自动下发客户端**」开关）
 

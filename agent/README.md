@@ -14,18 +14,18 @@ agent/
 
 ## 源码在哪
 
-Agent 的 Go 源码在 **`k8s-executor/cmd/agent`**（入口）以及它依赖的共享包：
+Agent 的 Go 源码在 **`executor/cmd/agent`**（入口）以及它依赖的共享包：
 
 | 路径 | 作用 |
 |---|---|
-| `k8s-executor/cmd/agent/main.go` | 入口：连平台网关、隧道收发、采集上报、告警检测 |
-| `k8s-executor/internal/agentbridge/` | 隧道 ↔ 进程内 executor 的桥（全方法转发） |
-| `k8s-executor/internal/agentdb/` | 经 agent 查数据库 / 数据库健康采集 |
-| `k8s-executor/internal/eventstore/` | k8s 事件历史采集 |
-| `k8s-executor/internal/metrics/`、`quota/` | Pod 指标 / 配额快照采集（与平台侧共用同一份逻辑） |
-| `k8s-executor/internal/watcher/` | Pod/Node 告警检测（agent 内运行） |
+| `executor/cmd/agent/main.go` | 入口：连平台网关、隧道收发、采集上报、告警检测 |
+| `executor/internal/agentbridge/` | 隧道 ↔ 进程内 executor 的桥（全方法转发） |
+| `executor/internal/agentdb/` | 经 agent 查数据库 / 数据库健康采集 |
+| `executor/internal/eventstore/` | k8s 事件历史采集 |
+| `executor/internal/metrics/`、`quota/` | Pod 指标 / 配额快照采集（与平台侧共用同一份逻辑） |
+| `executor/internal/watcher/` | Pod/Node 告警检测（agent 内运行） |
 
-**为什么源码不放在本目录**：agent 与 executor 同属一个 Go module（`k8s-executor/go.mod`），
+**为什么源码不放在本目录**：agent 与 executor 同属一个 Go module（`executor/go.mod`），
 且共用 `internal/` 下的包。Go 的 `internal` 规则要求调用方必须在同一 module 的父目录树内，
 把 agent 源码物理移到 `agent/`（module 外）会直接编译失败。
 因此这里只放「构建与配置物料」，源码仍在模块内 —— 这是 Go 工程的标准做法。
@@ -90,7 +90,7 @@ make -C agent image VERSION=0.2.7   # 打镜像
 make -C agent push  VERSION=0.2.7   # 推送（自动带 latest）
 ```
 
-> 平台自身的三个服务（api-server / ai-service / k8s-executor / frontend）用
+> 平台自身的服务（api / ai / executor / executor-logs / console / edge / hub）用
 > `./scripts/release_platform.sh --version <tag>` 构建+推送+滚动发布，同样需要 docker 环境；
 > 在没有 docker 的机器上请到构建机执行。
 
@@ -100,7 +100,7 @@ Agent 的配置全部通过**启动参数**传入（没有配置文件），由�
 
 | 参数 | 说明 |
 |---|---|
-| `-platform` | 平台 gateway 地址 `host:port`（mTLS） |
+| `-platform` | 平台 hub（兼容期 edge）地址 `host:port`（mTLS） |
 | `-cluster-id` | 平台里的集群 ID（注册用） |
 | `-token` | 接入令牌（平台签发，可吊销） |
 | `-watch` | 是否在 agent 内跑告警检测（默认 true） |

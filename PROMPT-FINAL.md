@@ -43,7 +43,7 @@ OpenClaw会自动执行代码生成和文件写入。你只需要完成代码实
 
 【项目目录结构】
 api-ops-platform/
-├── api-server/                          # 核心API服务（Python/FastAPI）
+├── api/                          # 核心API服务（Python/FastAPI）
 │   ├── app/
 │   │   ├── api/                         # API路由层
 │   │   │   ├── __init__.py
@@ -113,7 +113,7 @@ api-ops-platform/
 │   ├── requirements.txt
 │   └── Dockerfile
 │
-├── k8s-executor/                        # K8s执行引擎（Go）
+├── executor/                        # K8s执行引擎（Go）
 │   ├── cmd/
 │   │   └── executor/
 │   │       └── main.go                  # 入口
@@ -148,7 +148,7 @@ api-ops-platform/
 │   ├── go.sum
 │   └── Dockerfile
 │
-├── ai-service/                          # AI智能服务（Python/FastAPI）
+├── ai/                          # AI智能服务（Python/FastAPI）
 │   ├── app/
 │   │   ├── api/                         # API路由层
 │   │   │   ├── __init__.py
@@ -189,7 +189,7 @@ api-ops-platform/
 │   ├── requirements.txt
 │   └── Dockerfile
 │
-├── frontend/                            # 前端（React+TypeScript+Ant Design）
+├── console/                            # 前端（React+TypeScript+Ant Design）
 │   ├── src/
 │   │   ├── pages/                       # 页面组件（19个）
 │   │   │   ├── Login.tsx
@@ -262,7 +262,7 @@ api-ops-platform/
 模块1：api-server 数据库模型 + 核心基础设施
 ═══════════════════════════════════════════════════════════════
 
-【1.1 api-server/requirements.txt】
+【1.1 api/requirements.txt】
 包含：
 fastapi==0.115.0
 uvicorn[standard]==0.30.6
@@ -280,7 +280,7 @@ grpcio==1.66.2
 grpcio-tools==1.66.2
 bcrypt==4.2.0
 
-【1.2 api-server/app/core/config.py】
+【1.2 api/app/core/config.py】
 使用pydantic-settings：
 - DATABASE_URL: str（MySQL连接串，格式 mysql+aiomysql://user:pass@host:3306/dbname，如 mysql+aiomysql://root:root@192.168.6.99:3306/api_ops）
 - REDIS_URL: str
@@ -298,7 +298,7 @@ bcrypt==4.2.0
 - API_HOST: str = ""（对外地址，通知/回调使用）
 - Settings类使用@lru_cache缓存单例
 
-【1.3 api-server/app/core/database.py】
+【1.3 api/app/core/database.py】
 - SQLAlchemy 2.0异步引擎（驱动：mysql+aiomysql）
 - engine = create_async_engine(DATABASE_URL, echo=False, pool_size=20, max_overflow=40)
 - async_session = async_sessionmaker(engine, expire_on_commit=False)
@@ -307,7 +307,7 @@ bcrypt==4.2.0
 - 注意：本服务是数据库 schema owner，表结构变更通过 alembic migration 管理（见【1.9】）
 - MySQL 建库要求：数据库字符集 utf8mb4、排序规则 utf8mb4_unicode_ci（建库语句：CREATE DATABASE api_ops CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;）
 
-【1.4 api-server/app/core/security.py】
+【1.4 api/app/core/security.py】
 实现以下函数：
 - encrypt_aes256_gcm(plaintext: str) -> str：使用ENCRYPTION_KEY加密，AES-256-GCM，随机12字节IV，返回base64(IV+ciphertext+tag)，IV在前
 - decrypt_aes256_gcm(ciphertext_b64: str) -> str：解密（格式与Go端一致，见docs/ENCRYPTION.md）
@@ -320,14 +320,14 @@ bcrypt==4.2.0
 - generate_decision_id() -> str：uuid4().hex
 - generate_lock_value() -> str：uuid4().hex（Redis分布式锁value）
 
-【1.5 api-server/app/core/logging.py】
+【1.5 api/app/core/logging.py】
 - 使用Python标准logging + JSON格式化
 - JSON格式字段：{"ts": 时间戳, "level": levelname, "service": "api-server", "trace_id": 关联ID, "msg": 消息}
 - trace_id 来源：请求中间件从 X-Trace-Id 请求头读取或生成，贯穿该请求的所有日志与下游调用（gRPC metadata / HTTP header 透传）
 - format_extra(trace_id)辅助函数
 - get_logger(name)函数
 
-【1.6 api-server/app/core/redis_client.py】
+【1.6 api/app/core/redis_client.py】
 - redis.asyncio连接
 - get_redis()依赖
 - 分布式锁工具函数（供调度/审批/批量使用）：
@@ -336,7 +336,7 @@ bcrypt==4.2.0
   - release_lock(redis, lock_key: str, value: str)：Lua脚本（GET比对value后DEL），防止误删其他副本的锁
   - renew_lock(redis, lock_key: str, value: str, timeout_ms: int)：PEXPIRE续期，长任务定期调用
 
-【1.7 api-server/app/models/所有模型文件】
+【1.7 api/app/models/所有模型文件】
 
 每个模型文件包含完整的SQLAlchemy定义。所有模型继承Base。使用Mapped和mapped_column。
 
@@ -406,10 +406,10 @@ AIEffectivenessStat: id(Integer PK), date(Date index not null), model_config_id(
 
 ModelAccuracyStat: id(Integer PK), model_config_id(Integer index not null), fault_type(String 50 default ""), total_attempts(Integer default 0), success_count(Integer default 0), accuracy_rate(Float default 0.0), updated_at(DateTime onupdate now)
 
-【1.8 api-server/app/models/__init__.py】
+【1.8 api/app/models/__init__.py】
 导入所有模型，确保Base.metadata包含所有表。
 
-【1.9 api-server/app/main.py】
+【1.9 api/app/main.py】
 - FastAPI(title="API-OPS平台", version="1.0.0")
 - 加载CORS中间件（允许所有来源）
 - 异常处理器（统一返回{code, message, data}格式）
@@ -429,7 +429,7 @@ ModelAccuracyStat: id(Integer PK), model_config_id(Integer index not null), faul
 模块2：k8s-executor 完整实现
 ═══════════════════════════════════════════════════════════════
 
-【2.1 k8s-executor/go.mod】
+【2.1 executor/go.mod】
 module github.com/api-ops-platform/k8s-executor
 go 1.22
 require:
@@ -445,11 +445,11 @@ require:
 - github.com/spf13/viper
 - github.com/google/uuid
 
-【2.2 k8s-executor/proto/executor.proto】
+【2.2 executor/proto/executor.proto】
 完整proto定义：
 syntax = "proto3";
 package executor;
-option go_package = "github.com/api-ops-platform/k8s-executor/proto;executor";
+option go_package = "github.com/api-ops-platform/executor/proto;executor";
 
 service ExecutorService {
   rpc StartWatch(StartWatchRequest) returns (StartWatchResponse);
@@ -466,12 +466,12 @@ service ExecutorService {
 所有message定义完整，包含：cluster_id、namespace、command、plan_id、step_index、step_command、rollback_command、script_content、parameters、success、message、output、trace_id等字段。
 （trace_id通过gRPC metadata传递，日志贯穿）
 
-【2.3 k8s-executor/internal/config/config.go】
+【2.3 executor/internal/config/config.go】
 - Viper读取配置
 - 支持环境变量覆盖
 - DATABASE_URL、GRPC_PORT(默认9090)、LOG_LEVEL、COMMAND_WHITELIST（命令白名单，逗号分隔，默认"get,list,describe,logs,top,explain,rollout restart,scale,set image,apply,patch,delete,exec"）
 
-【2.4 k8s-executor/internal/database/models.go】
+【2.4 executor/internal/database/models.go】
 GORM结构体（与api-server的SQLAlchemy模型对应，字段一致）：
 - Cluster: ID, Name, Description, KubeconfigEncrypted, Status, Version, MaintenanceWindow, CreatedAt, UpdatedAt
 - Alert: ID, ClusterID, ResourceType, ResourceName, Namespace, FaultType, Severity, Status, Message, EventCount, DetectedAt, ResolvedAt
@@ -483,12 +483,12 @@ GORM结构体（与api-server的SQLAlchemy模型对应，字段一致）：
 
 表名与api-server保持一致（复数形式：clusters、alerts、execution_logs、resource_snapshots、quota_snapshots、custom_tasks、custom_task_logs）。
 
-【2.5 k8s-executor/internal/database/db.go】
+【2.5 executor/internal/database/db.go】
 - GORM初始化连接MySQL（driver: mysql，DSN格式：user:pass@tcp(host:3306)/dbname?charset=utf8mb4&parseTime=True&loc=Local）
 - **不执行AutoMigrate**（表结构由api-server的alembic统一管理），启动时只做连接校验（ping）
 - GetDB()
 
-【2.6 k8s-executor/internal/k8sclient/manager.go】
+【2.6 executor/internal/k8sclient/manager.go】
 - ClusterClient结构体：ID uint, Clientset *kubernetes.Clientset
 - NewClusterClient(clusterID, kubeconfigJSON)：解析kubeconfig创建clientset
   注意：解析后显式指定context（kubeconfig中 contexts 里匹配 cluster name 或第一个可用的context），禁止依赖current-context，防止连错集群
@@ -499,7 +499,7 @@ GORM结构体（与api-server的SQLAlchemy模型对应，字段一致）：
 - DecryptKubeconfig(encrypted)：使用AES-256-GCM解密（Go实现，与Python端格式严格一致：base64(IV12B+ciphertext+tag16B)，IV在前；格式详见docs/ENCRYPTION.md，实现后必须通过make crypto-test互测）
 - 连接错误分类：区分"证书过期/网络不通/权限不足"（解析错误信息中的 x509/connection refused/forbidden 特征），返回结构化错误供上层提示
 
-【2.7 k8s-executor/internal/watcher/pod_watcher.go】
+【2.7 executor/internal/watcher/pod_watcher.go】
 - PodWatcher：clusterID, clientset, ctx, cancel
 - Start()：使用client-go的Watch接口监听所有namespace的Pod事件
 - handlePodEvent(event)：
@@ -516,14 +516,14 @@ GORM结构体（与api-server的SQLAlchemy模型对应，字段一致）：
 - createAlert(alert)：写入alerts表
 - message格式："Pod xxx in namespace xxx is in CrashLoopBackOff state. Container xxx: reason=CrashLoopBackOff"
 
-【2.8 k8s-executor/internal/watcher/node_watcher.go】
+【2.8 executor/internal/watcher/node_watcher.go】
 - NodeWatcher：clusterID, clientset, ctx, cancel
 - Start()：Watch Node事件
 - 检测NotReady（Ready condition=False/Unknown）→ critical
 - 检测MemoryPressure/DiskPressure/PIDPressure（condition=True）→ high
 - 同样应用 deduplicateCheck（聚合）、rateLimitCheck（限流）、maintenanceWindowCheck（静默期）
 
-【2.9 k8s-executor/internal/watcher/manager.go】
+【2.9 executor/internal/watcher/manager.go】
 - WatchManager：mu, watchers map[uint]*ClusterWatchers
 - ClusterWatchers：podWatcher, nodeWatcher
 - StartClusterWatch(clusterID)：创建client、启动两个watcher goroutine
@@ -532,7 +532,7 @@ GORM结构体（与api-server的SQLAlchemy模型对应，字段一致）：
 - RestartClusterWatch(clusterID)：停止后重新启动
 - 注：本服务固定单副本部署（见模块6），所有集群的watch由唯一副本持有
 
-【2.10 k8s-executor/internal/executor/execute.go】
+【2.10 executor/internal/executor/execute.go】
 - ExecuteCommand(clusterID, namespace, command)：使用client-go执行命令（PodExec方式：kubectl exec底层，适用于容器内命令；kubectl类服务端操作如rollout restart/scale翻译为client-go对应API调用），返回输出
 - WhitelistCheck(command)：解析命令首词，不在COMMAND_WHITELIST中的命令直接拒绝（返回错误"command not allowed"）
 - SafetyCheck(command)：检查包含rm -rf、drop、format、purge、:(){:|:&};:、mkfs等危险模式返回false
@@ -541,7 +541,7 @@ GORM结构体（与api-server的SQLAlchemy模型对应，字段一致）：
 - BlastRadiusEvaluate(clusterID, planJSON)：统计影响的Pod数量
 - 执行优先级：WhitelistCheck → SafetyCheck → IdempotencyCheck → DryRunCheck → 执行
 
-【2.11 k8s-executor/internal/executor/gray_release.go】
+【2.11 executor/internal/executor/gray_release.go】
 - GrayExecutor：clusterID, clientset
 - ExecuteWithGrayStrategy(plan, notifyFn)：
   解析planJSON获取steps
@@ -552,7 +552,7 @@ GORM结构体（与api-server的SQLAlchemy模型对应，字段一致）：
   每步执行后记录ExecutionLog（实时写入，供前端轮询）
   notifyFn用于gRPC流式推送
 
-【2.12 k8s-executor/internal/executor/circuit_breaker.go】
+【2.12 executor/internal/executor/circuit_breaker.go】
 - CircuitBreaker：failedSteps int, consecutiveFailures int, samples []latencySample
 - RecordStep(success bool, latencyMs)
 - CheckTriggered() bool：
@@ -560,18 +560,18 @@ GORM结构体（与api-server的SQLAlchemy模型对应，字段一致）：
   或错误率>5%（最近20个样本）
   或平均延迟>预期200%
 
-【2.13 k8s-executor/internal/executor/rollback.go】
+【2.13 executor/internal/executor/rollback.go】
 - RollbackPlan(clusterID, planJSON)：
   解析planJSON获取steps（逆序遍历）
   执行每步的rollback_command
   更新ExecutionLog状态为rolled_back
 
-【2.14 k8s-executor/internal/health/checker.go】
+【2.14 executor/internal/health/checker.go】
 - HealthCheck(clusterID)：调用ServerVersion()，更新clusters表status和version
 - CheckAllClusters()：遍历所有集群
 - StartHealthCheckScheduler()：robfig/cron每60秒执行CheckAllClusters
 
-【2.15 k8s-executor/internal/quota/collector.go】
+【2.15 executor/internal/quota/collector.go】
 - CollectClusterQuota(clusterID)：
   获取Node列表：总数、就绪数、非就绪数
   汇总CPU/内存容量
@@ -584,14 +584,14 @@ GORM结构体（与api-server的SQLAlchemy模型对应，字段一致）：
 - StartQuotaCollectScheduler()：每60秒执行
 - （后续增强：可复用Prometheus kube-state-metrics数据替代部分采集，本实现保留client-go采集作为基础能力）
 
-【2.16 k8s-executor/internal/script/runner.go】
+【2.16 executor/internal/script/runner.go】
 - RunScript(clusterID, scriptContent, parameters)：
   方式1：直接执行kubectl命令（通过clientset REST API）
   方式2：创建临时Job执行
   默认300秒超时
   结果写入custom_task_logs
 
-【2.17 k8s-executor/internal/grpc/server.go】
+【2.17 executor/internal/grpc/server.go】
 - Server：实现所有RPC方法
 - StartWatch：调用WatchManager.StartClusterWatch
 - StopWatch：调用WatchManager.StopClusterWatch
@@ -604,10 +604,10 @@ GORM结构体（与api-server的SQLAlchemy模型对应，字段一致）：
 - BatchExecute：流式返回每集群结果
 - 所有方法从gRPC metadata读取trace_id写入日志
 
-【2.18 k8s-executor/cmd/executor/main.go】
+【2.18 executor/cmd/executor/main.go】
 初始化顺序：config → zap logger（JSON格式，含trace_id字段） → database → k8sclient.Manager → WatchManager.StartAllWatches → 健康检查调度器 → 配额采集调度器 → gRPC server启动
 
-【2.19 k8s-executor/Dockerfile】
+【2.19 executor/Dockerfile】
 多阶段构建：golang:1.22-alpine → alpine:latest
 包含grpc_health_probe
 
@@ -616,7 +616,7 @@ GORM结构体（与api-server的SQLAlchemy模型对应，字段一致）：
 模块3：ai-service 完整实现
 ═══════════════════════════════════════════════════════════════
 
-【3.1 ai-service/requirements.txt】
+【3.1 ai/requirements.txt】
 fastapi==0.115.0
 uvicorn[standard]==0.30.6
 sqlalchemy[asyncio]==2.0.35
@@ -630,7 +630,7 @@ sentence-transformers==3.1.1
 numpy==2.1.1
 redis==5.0.8
 
-【3.2 ai-service/app/core/config.py】
+【3.2 ai/app/core/config.py】
 - DATABASE_URL（与api-server共享）
 - OPENAI_API_KEY、DEEPSEEK_API_KEY、CLAUDE_API_KEY（环境变量注入）
 - EMBEDDING_MODEL（默认sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2）
@@ -642,12 +642,12 @@ redis==5.0.8
 - SINGLE_ALERT_COST_LIMIT: float = 0.0（单告警诊断成本上限，0=不限制）
 - LOG_LEVEL
 
-【3.3 ai-service/app/core/database.py】
+【3.3 ai/app/core/database.py】
 - 与api-server相同的SQLAlchemy异步引擎配置
 - Base = DeclarativeBase（独立Base，但表结构相同）
 - **启动时不执行create_all**（表结构由api-server的alembic统一管理），只校验连接
 
-【3.4 ai-service/app/models/】
+【3.4 ai/app/models/】
 AI相关模型定义（与api-server的对应模型字段一致）：
 - AIModelConfig（含min_severity字段）
 - AICallLog
@@ -660,13 +660,13 @@ AI相关模型定义（与api-server的对应模型字段一致）：
 - ModelAccuracyStat
 - KnowledgeEntry（含pending_review字段）
 
-【3.5 ai-service/app/main.py】
+【3.5 ai/app/main.py】
 - FastAPI(title="AI-Service")
 - 健康检查
 - 启动时不建表（连接校验即可）
 - 启动时调用SeedDefaultTemplates()
 
-【3.6 ai-service/app/services/model_adapter.py】
+【3.6 ai/app/services/model_adapter.py】
 - AIResponse类（dataclass）：content, token_usage, cost, model_name, provider
 - BaseAIModelAdapter抽象类：
   async chat_completion(self, system_prompt: str, user_prompt: str) -> AIResponse
@@ -682,14 +682,14 @@ AI相关模型定义（与api-server的对应模型字段一致）：
   每次调用写入AICallLog（含token_usage、cost计算）
   全部失败时抛出RuntimeError
 
-【3.7 ai-service/app/services/model_openai.py】
+【3.7 ai/app/services/model_openai.py】
 OpenAIAdapter：
 - 使用openai.AsyncOpenAI(api_key, base_url)
 - chat_completion：await client.chat.completions.create(model, messages=[{system},{user}], max_tokens, temperature)
 - 提取content、usage.total_tokens
 - 计算cost = total_tokens/1000 * cost_per_1k_tokens
 
-【3.8 ai-service/app/services/model_deepseek.py】
+【3.8 ai/app/services/model_deepseek.py】
 DeepSeekAdapter：
 - 使用httpx.AsyncClient
 - POST https://api.deepseek.com/v1/chat/completions
@@ -697,13 +697,13 @@ DeepSeekAdapter：
 - Body: {model, messages, max_tokens, temperature}
 - 响应格式与OpenAI兼容
 
-【3.9 ai-service/app/services/model_claude.py】
+【3.9 ai/app/services/model_claude.py】
 ClaudeAdapter：
 - 使用anthropic.AsyncAnthropic(api_key)
 - chat_completion：await client.messages.create(model, system=system_prompt, messages=[{role:"user", content:user_prompt}], max_tokens, temperature)
 - 提取content[0].text、usage.input_tokens+output_tokens
 
-【3.10 ai-service/app/services/prompt_engine.py】
+【3.10 ai/app/services/prompt_engine.py】
 - RenderTemplate(template, context)：使用正则\{(\w+)\}替换变量
 - ExtractVariables(template)：返回所有变量名列表
 - CreateTemplate(name, category, system_prompt, user_prompt_template)
@@ -731,7 +731,7 @@ user_prompt_template: "修复方案：\n{repair_plan}\n\n目标资源：{target_
 system_prompt: "你是Kubernetes修复验证专家。请对比修复前后的状态判断修复是否成功。返回JSON格式，包含verdict（healed/degraded/unchanged/worsened四选一）、reason（判断理由）、follow_up（后续建议数组）。"
 user_prompt_template: "修复前快照：\n{before_snapshot}\n\n修复后快照：\n{after_snapshot}\n\n指标对比：\n{metrics_comparison}"
 
-【3.11 ai-service/app/services/prometheus_client.py】（新增）
+【3.11 ai/app/services/prometheus_client.py】（新增）
 PrometheusClient类：
 - __init__：base_url = PROMETHEUS_URL，httpx.AsyncClient
 - query(promql: str) -> dict：GET /api/v1/query
@@ -751,7 +751,7 @@ PrometheusClient类：
 - 统一超时5秒；任何查询失败返回空字符串并记日志（降级不影响主流程）
 - PROMETHEUS_URL 为空时所有方法直接返回空字符串
 
-【3.11b ai-service/app/services/es_client.py】（新增，日志对接现有 Elasticsearch）
+【3.11b ai/app/services/es_client.py】（新增，日志对接现有 Elasticsearch）
 ESClient类：
 - __init__：base_url = ES_URL，httpx.AsyncClient，可选basic auth
 - search_logs(namespace, pod, tail=50, time_range_min=60) -> str：
@@ -762,7 +762,7 @@ ESClient类：
 - 统一超时5秒；任何失败返回空字符串并记日志（降级不影响主流程）
 - ES_URL 为空时直接返回空字符串
 
-【3.12 ai-service/app/services/diagnosis_service.py】
+【3.12 ai/app/services/diagnosis_service.py】
 - DiagnoseAlert(alert_data: dict, context_data: dict)：
   根据alert_data.fault_type匹配模板（CrashLoopBackOff/ImagePullBackOff/OOMKilled/PendingTimeout→pod_crash_diagnosis；NodeNotReady/MemoryPressure/DiskPressure/PIDPressure→node_pressure_diagnosis）
   调用prometheus_client获取指标趋势，注入metrics_trend变量（PROMETHEUS_URL未配置或查询失败时为空）
@@ -782,7 +782,7 @@ ESClient类：
   更新model_accuracy_stats（total_attempts+1，成功则success_count+1，重新计算accuracy_rate）
   返回{consensus_root_cause, model_analyses, recommended_action, confidence_score}
 
-【3.13 ai-service/app/services/plan_service.py】
+【3.13 ai/app/services/plan_service.py】
 - GeneratePlan(diagnosis_data, alert_data)：
   调用repair_plan_generation模板
   渲染（diagnosis_result=诊断JSON，cluster_name，resource_info）
@@ -802,7 +802,7 @@ ESClient类：
   存入repair_plans表（operation_types=逗号分隔的操作类型列表）
   返回{plan_id, steps, operation_types, risk_level}
 
-【3.14 ai-service/app/services/verification_service.py】
+【3.14 ai/app/services/verification_service.py】
 - VerifyRepair(plan_id, before_snapshot, after_snapshot, metrics_comparison)：
   调用repair_verification模板
   call_with_fallback(request_type="verification")
@@ -810,14 +810,14 @@ ESClient类：
   存入repair_verifications表
   返回{verdict, reason, follow_up}
 
-【3.15 ai-service/app/services/embedding_service.py】
+【3.15 ai/app/services/embedding_service.py】
 - EmbeddingService类：
   _model = None（懒加载）
   get_model()：首次调用时加载SentenceTransformer(EMBEDDING_MODEL)；模型文件离线预下载（Dockerfile构建时或挂载volume），支持HF_HUB_OFFLINE=1
   embed(text)：返回384维float列表（模型paraphrase-multilingual-MiniLM-L12-v2实际输出384维；维度从len(embedding)动态获取，不硬编码）
   batch_embed(texts)：批量
 
-【3.16 ai-service/app/services/rag_service.py】
+【3.16 ai/app/services/rag_service.py】
 - SearchSimilar(query, top_k=5)：
   query_embedding = embedding_service.embed(query)
   从knowledge_entries表读取所有条目（排除vector_embedding为NULL和pending_review=True的）
@@ -834,7 +834,7 @@ ESClient类：
   将结果格式化为文本段落
   返回可注入诊断提示词的上下文文本
 
-【3.17 ai-service/app/api/下所有接口】
+【3.17 ai/app/api/下所有接口】
 
 diagnosis.py:
 - POST /api/v1/ai/diagnose
@@ -874,7 +874,7 @@ logs.py:
   调用es_client.search_logs（供api-server日志查看代理调用）
 - GET /api/v1/ai/logs/health：ES连通性检查
 
-【3.18 ai-service/Dockerfile】
+【3.18 ai/Dockerfile】
 python:3.11-slim基础镜像
 安装依赖
 注意sentence-transformers需要额外系统依赖（libgomp1）
@@ -885,7 +885,7 @@ python:3.11-slim基础镜像
 模块4：api-server 完整实现
 ═══════════════════════════════════════════════════════════════
 
-【4.1 api-server/app/clients/executor_client.py】
+【4.1 api/app/clients/executor_client.py】
 ExecutorClient类：
 - __init__：创建gRPC channel连接K8S_EXECUTOR_GRPC_ADDR（interceptor注入trace_id到metadata）
 - start_watch(cluster_id)：调用StartWatch
@@ -900,7 +900,7 @@ ExecutorClient类：
 
 每个方法包含：超时控制（30秒默认）、错误处理、日志记录（带trace_id）
 
-【4.2 api-server/app/clients/ai_client.py】
+【4.2 api/app/clients/ai_client.py】
 AIClient类：
 - __init__：base_url = AI_SERVICE_HTTP_ADDR
 - diagnose(alert_id, alert_data, context_data)
@@ -913,7 +913,7 @@ AIClient类：
 - search_logs(cluster_name, namespace, pod, tail=100)：调ai-service日志查询接口（供前端日志查看/诊断上下文）
 - 所有方法使用httpx.AsyncClient，请求头携带X-Trace-Id
 
-【4.3 api-server/app/middleware/auth.py】
+【4.3 api/app/middleware/auth.py】
 - get_current_user依赖：
   从Header获取Authorization: Bearer {token}
   decode_jwt
@@ -921,7 +921,7 @@ AIClient类：
   返回User对象
 - get_current_active_user：检查is_active
 
-【4.4 api-server/app/middleware/permission.py】
+【4.4 api/app/middleware/permission.py】
 - require_role(*allowed_roles)依赖工厂：
   返回依赖函数
   检查current_user.role是否在allowed_roles中
@@ -930,7 +930,7 @@ AIClient类：
 - require_operator = require_role("admin", "operator")
 - require_any_user = require_role("admin", "operator", "viewer")
 
-【4.5 api-server/app/api/clusters.py】
+【4.5 api/app/api/clusters.py】
 - POST /api/v1/clusters（require_operator）
   请求：{name, description, kubeconfig, maintenance_window}
   逻辑：
@@ -948,7 +948,7 @@ AIClient类：
 - POST /api/v1/clusters/{id}/health-check（require_operator）
   调用executor_client.health_check，更新状态
 
-【4.6 api-server/app/api/alerts.py】
+【4.6 api/app/api/alerts.py】
 - GET /api/v1/alerts（require_any_user）
   查询参数：cluster_id, severity, status, fault_type, start_time, end_time, page, page_size
   返回分页结果
@@ -963,7 +963,7 @@ AIClient类：
     5. 返回诊断结果
 - GET /api/v1/alerts/{id}/diagnosis（require_any_user）
 
-【4.7 api-server/app/api/tasks.py】
+【4.7 api/app/api/tasks.py】
 - GET /api/v1/tasks（require_any_user）：含关联Alert信息
 - GET /api/v1/tasks/{id}（require_any_user）：含TaskAuditLog时间线
 - POST /api/v1/tasks/{id}/acknowledge（require_operator）：pending→acknowledged
@@ -972,7 +972,7 @@ AIClient类：
 - 状态转换校验在service层，非法转换返回400
 - 每次变更自动写TaskAuditLog
 
-【4.8 api-server/app/services/notification_service.py】
+【4.8 api/app/services/notification_service.py】
 - send_dingtalk_text(webhook, content, at_mobiles)：POST webhook
 - send_dingtalk_markdown(webhook, title, content, at_mobiles)
 - send_dingtalk_action_card(webhook, title, text, buttons, at_mobiles)
@@ -996,7 +996,7 @@ AIClient类：
 - send_repair_complete_notification(alert, verification)：发送修复完成通知
 - format_alert_message(alert)：格式化告警消息
 
-【4.9 api-server/app/services/decision_engine.py】
+【4.9 api/app/services/decision_engine.py】
 - DecisionLevel类：
   auto=0, auto_with_log=1, auto_with_confirm=2, approval_1=3, approval_1_with_escalation=4, approval_2=5
 - get_schedule_type(dt)：
@@ -1027,13 +1027,13 @@ AIClient类：
   weekend（6,7, READ=auto, CREATE=auto_with_log, UPDATE=auto_with_log, DELETE=approval_1_with_escalation, timeout=600, escalation=true）
   holiday（READ=auto, CREATE=auto_with_log, UPDATE=auto_with_log, DELETE=approval_1_with_escalation, timeout=900, escalation=true）
 
-【4.10 api-server/app/api/decisions.py】
+【4.10 api/app/api/decisions.py】
 - POST /api/v1/decisions/evaluate（require_operator）：{plan_id}→{decision, reason, schedule_type, operation_counts}
 - GET /api/v1/decisions/policies（require_any_user）
 - POST /api/v1/decisions/policies（require_admin）
 - PUT /api/v1/decisions/policies/{id}（require_admin）
 
-【4.11 api-server/app/services/approval_service.py】
+【4.11 api/app/services/approval_service.py】
 - create_approval(plan_id, decision_level, current_user)：
   decision_level>=4（approval_2）：required_level=5，双人审批
   decision_level>=3（approval_1）：required_level=3，单人审批
@@ -1077,14 +1077,14 @@ AIClient类：
     - 再次失败→升级人工：创建高优Task + 通知admin/operator
   每次验证结果写审计（verification_detail）
 
-【4.12 api-server/app/api/approvals.py】
+【4.12 api/app/api/approvals.py】
 - POST /api/v1/approvals（require_operator）：{plan_id}→创建审批
 - GET /api/v1/approvals（require_any_user）：列表，?status=pending筛选
 - GET /api/v1/approvals/{id}（require_any_user）：详情（含审批人user_id）
 - 审批操作统一走钉钉/企微机器人消息回调（webhooks），不提供公开URL直连审批接口
 - 平台内审批操作（可选）：POST /api/v1/approvals/{id}/decide（require_operator）body:{action, comment}，走同一approval_service逻辑（条件更新+审计）
 
-【4.13 api-server/app/api/webhooks.py】
+【4.13 api/app/api/webhooks.py】
 - POST /api/v1/webhooks/dingtalk/callback：
   钉钉机器人消息回调（加签校验：timestamp+sign，sign=HmacSHA256(timestamp+secret)），验签失败403
   解析消息内容（审批卡片按钮回调：approval_id、action、发送者userId）
@@ -1097,7 +1097,7 @@ AIClient类：
   调用approval_service.handle_callback
   返回"success"明文（企微要求）
 
-【4.14 api-server/app/services/batch_service.py】
+【4.14 api/app/services/batch_service.py】
 - create_batch_operation(name, alert_ids, plan_id, strategy, failure_policy, batch_size)：
   根据alert_ids查询告警→确定集群列表
   创建BatchOperation（total_clusters=去重后的集群数）
@@ -1115,13 +1115,13 @@ AIClient类：
   更新success_count/failed_count/status
 - get_batch_detail(batch_operation_id)：含各Item状态
 
-【4.15 api-server/app/api/batch.py】
+【4.15 api/app/api/batch.py】
 - POST /api/v1/batch（require_operator）：创建
 - POST /api/v1/batch/{id}/execute（require_operator）：执行
 - GET /api/v1/batch（require_any_user）：列表
 - GET /api/v1/batch/{id}（require_any_user）：详情
 
-【4.16 api-server/app/services/scheduler_service.py】
+【4.16 api/app/services/scheduler_service.py】
 - scheduler = AsyncIOScheduler()
 - register_task(custom_task)：
   根据cron_expression创建CronTrigger
@@ -1143,7 +1143,7 @@ AIClient类：
 - refresh_task(task_id)：先unregister再register
 - start()：scheduler.start()
 
-【4.17 api-server/app/api/custom_tasks.py】
+【4.17 api/app/api/custom_tasks.py】
 - GET /api/v1/custom-tasks（require_any_user）
 - POST /api/v1/custom-tasks（require_operator）：创建+注册
 - PUT /api/v1/custom-tasks/{id}（require_operator）：更新+刷新注册
@@ -1152,7 +1152,7 @@ AIClient类：
 - POST /api/v1/custom-tasks/{id}/run-now（require_operator）：立即执行
 - GET /api/v1/custom-tasks/{id}/logs（require_any_user）
 
-【4.18 api-server/app/api/resources.py】
+【4.18 api/app/api/resources.py】
 - GET /api/v1/resources/clusters/{cluster_id}/overview（require_any_user）：
   从quota_snapshots表取最新一条集群级快照
   返回节点数/CPU/内存概览
@@ -1163,7 +1163,7 @@ AIClient类：
 - GET /api/v1/resources/clusters/{cluster_id}/namespaces/{namespace}/deployments（require_any_user）
 - POST /api/v1/resources/clusters/{cluster_id}/collect（require_operator）：触发立即采集
 
-【4.19 api-server/app/services/audit_service.py】
+【4.19 api/app/services/audit_service.py】
 - create_audit_record(trace_id, trigger_snapshot=None, ai_call_detail=None, decision_detail=None, execution_detail=None, verification_detail=None)：
   查询最后一条记录的hash_value作为previous_hash
   拼接当前数据（各字段JSON序列化后拼接）
@@ -1182,13 +1182,13 @@ AIClient类：
 - search_audit(cluster_name, operation_type, start_time, end_time, trace_id, page, page_size)
 - generate_report(trace_id)：组装完整审计报告JSON
 
-【4.20 api-server/app/api/audit.py】
+【4.20 api/app/api/audit.py】
 - GET /api/v1/audit/trace/{trace_id}（require_any_user）
 - GET /api/v1/audit/search（require_any_user）
 - GET /api/v1/audit/report?trace_id=xxx（require_any_user）
 - POST /api/v1/audit/verify-chain（require_admin）
 
-【4.21 api-server/app/api/stats.py】
+【4.21 api/app/api/stats.py】
 - GET /api/v1/stats/overview（require_any_user）：
   集群总数、健康集群数、待处理告警数、待审批数、今日AI调用成本
 - GET /api/v1/stats/ai-effectiveness?range=7d|30d|90d（require_any_user）：
@@ -1198,7 +1198,7 @@ AIClient类：
 - GET /api/v1/stats/cost-alert（require_admin）：
   按日聚合AICallLog.cost，今日成本超过阈值（DAILY_COST_LIMIT的80%）时返回告警标记（成本告警通知admin，见定时任务）
 
-【4.22 api-server/app/api/knowledge.py】
+【4.22 api/app/api/knowledge.py】
 - GET /api/v1/knowledge/search?q=xxx&top_k=5（require_any_user）：
   调用ai_client.search_similar
 - GET /api/v1/knowledge（require_any_user）：列表（含pending_review标记）
@@ -1207,27 +1207,27 @@ AIClient类：
 - PUT /api/v1/knowledge/{id}/review（require_operator）：处理pending_review条目（确认/拒绝）
 - DELETE /api/v1/knowledge/{id}（require_admin）
 
-【4.23 api-server/app/api/auth.py】
+【4.23 api/app/api/auth.py】
 - POST /api/v1/auth/login：
   验证用户名密码
   返回{token, user: {id, username, role, email}}
 - GET /api/v1/auth/me（require_any_user）：当前用户信息
 - POST /api/v1/auth/logout（require_any_user）：Token加入Redis黑名单
 
-【4.24 api-server/app/api/users.py】
+【4.24 api/app/api/users.py】
 - GET /api/v1/users（require_admin）
 - POST /api/v1/users（require_admin）：{username, password, email, role, dingtalk_user_id, wechat_userid}
 - PUT /api/v1/users/{id}（require_admin）：更新角色/邮箱/状态/外部ID映射
 - DELETE /api/v1/users/{id}（require_admin）
 - POST /api/v1/users/{id}/api-key（require_admin）：重新生成API Key
 
-【4.25 api-server/app/api/notifications.py】
+【4.25 api/app/api/notifications.py】
 - GET /api/v1/notifications/configs（require_any_user）
 - POST /api/v1/notifications/configs（require_admin）
 - DELETE /api/v1/notifications/configs/{id}（require_admin）
 - GET /api/v1/notifications/logs（require_any_user）
 
-【4.26 api-server/app/main.py 完整启动逻辑】
+【4.26 api/app/main.py 完整启动逻辑】
 1. 创建FastAPI应用
 2. 注册中间件（CORS、请求日志trace_id、异常处理）
 3. 注册所有路由
@@ -1240,12 +1240,12 @@ AIClient类：
    - 启动审批超时检查定时任务（每分钟，Redis锁）
    - 启动AI成本告警检查定时任务（每小时，今日成本超限通知admin）
 
-【4.27 api-server/Dockerfile】
+【4.27 api/Dockerfile】
 python:3.11-slim
 pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8080
 
-【4.28 api-server/app/api/logs.py】（新增，日志查看对接现有 Elasticsearch）
+【4.28 api/app/api/logs.py】（新增，日志查看对接现有 Elasticsearch）
 - GET /api/v1/logs/search（require_any_user）
   参数：cluster_name, namespace, pod, tail（默认100）
   逻辑：调用ai_client.search_logs（ai-service → ES），返回{logs: [{timestamp, message}]}
@@ -1258,7 +1258,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8080
 模块5：前端完整实现
 ═══════════════════════════════════════════════════════════════
 
-【5.1 frontend/package.json】
+【5.1 console/package.json】
 dependencies:
 - react: ^18.3.1
 - react-dom: ^18.3.1
@@ -1272,7 +1272,7 @@ dependencies:
 devDependencies:
 - typescript, vite, @vitejs/plugin-react, @types/react, @types/react-dom
 
-【5.2 frontend/src/services/api.ts】
+【5.2 console/src/services/api.ts】
 - axios实例：baseURL="/api/v1"
 - 请求拦截器：从localStorage获取token，添加Authorization header
 - 响应拦截器：code!==200时显示错误message，401跳转/login
@@ -1298,10 +1298,10 @@ devDependencies:
 
 （注：无WebSocket相关代码，执行进度全部通过轮询getExecutionStatus获取）
 
-【5.3 frontend/src/services/websocket.ts】
+【5.3 console/src/services/websocket.ts】
 （已删除，不存在此文件。执行进度通过【5.2】中的getExecutionStatus轮询获取）
 
-【5.4 frontend/src/App.tsx】
+【5.4 console/src/App.tsx】
 路由配置：
 /login → Login
 / → MainLayout（需要登录）
@@ -1324,14 +1324,14 @@ devDependencies:
   /stats → StatsDashboard
   /users → UserManagement
 
-【5.5 frontend/src/components/MainLayout.tsx】
+【5.5 console/src/components/MainLayout.tsx】
 - Ant Design Layout
 - Sider：Logo区域+Menu（19个菜单项，带图标）
 - Header：面包屑+用户下拉（用户名/角色/退出按钮）
 - Content：Outlet渲染子页面
 - Menu选中状态与路由同步
 
-【5.6 frontend/src/components/StatusTag.tsx】
+【5.6 console/src/components/StatusTag.tsx】
 根据status值渲染不同颜色Tag：
 - healthy/success/resolved/approved/completed/healed → green
 - unreachable/failed/rejected/worsened → red
@@ -1340,13 +1340,13 @@ devDependencies:
 - timeout/skipped/degraded → gray
 - unknown → default
 
-【5.7 frontend/src/components/SeverityTag.tsx】
+【5.7 console/src/components/SeverityTag.tsx】
 - critical → red
 - high → orange
 - medium → gold
 - low → blue
 
-【5.8 frontend/src/components/CodeBlock.tsx】
+【5.8 console/src/components/CodeBlock.tsx】
 - 深色背景(#1e1e1e)
 - 等宽字体
 - 右上角复制按钮
@@ -1465,7 +1465,7 @@ UserManagement.tsx：
 - 角色编辑Select
 - API Key查看/重新生成按钮
 
-【5.10 frontend/Dockerfile】
+【5.10 console/Dockerfile】
 node:20-alpine → 构建 → nginx:alpine
 nginx配置：/api/v1反向代理到api-server Service
 
@@ -1477,19 +1477,19 @@ nginx配置：/api/v1反向代理到api-server Service
 【6.1 docker-compose.yml】（数据库/缓存使用外部中间件 192.168.6.99，compose 只编排应用服务）
 services:
   api-server:
-    build: ./api-server
+    build: ./api
     environment: DATABASE_URL=mysql+aiomysql://root:root@192.168.6.99:3306/api_ops, REDIS_URL=redis://:RedisDBforeFt20200911@192.168.6.99:6379/0, K8S_EXECUTOR_GRPC_ADDR=k8s-executor:9090, AI_SERVICE_HTTP_ADDR=http://ai-service:9000, ENCRYPTION_KEY=***, JWT_SECRET_KEY=***
     ports: "8080:8080"
   k8s-executor:
-    build: ./k8s-executor
+    build: ./executor
     environment: DATABASE_URL=root:root@tcp(192.168.6.99:3306)/api_ops?charset=utf8mb4&parseTime=True&loc=Local, GRPC_PORT=9090
     ports: "9090:9090"
   ai-service:
-    build: ./ai-service
+    build: ./ai
     environment: DATABASE_URL=mysql+aiomysql://root:root@192.168.6.99:3306/api_ops, OPENAI_API_KEY=***, DEEPSEEK_API_KEY=***, CLAUDE_API_KEY=***, PROMETHEUS_URL=http://prometheus:9090, ES_URL=http://elasticsearch:9200
     ports: "9000:9000"
   frontend:
-    build: ./frontend
+    build: ./console
     ports: "80:80"
     depends_on: [api-server]
 注：生产环境建议为应用创建专用 MySQL 账号（GRANT 仅业务库权限），并在 secret.yaml 中管理连接信息。

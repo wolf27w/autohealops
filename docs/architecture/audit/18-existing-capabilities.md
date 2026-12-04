@@ -22,22 +22,22 @@
 
 | 能力 | 实现程度 | 关键代码证据 | 生产可用性 | 备注 |
 |---|---|---|---|---|
-| 本地账号密码登录 + JWT 签发 | 已实现 | `api-server/app/api/auth.py:20-50`；`app/core/security.py:53-57` | 有条件可用 | 11 §11。前提是 `JWT_SECRET_KEY` 必须改；`install.sh:100-103` 默认复制 `.env.example` 的 `change-me`（11 AUTH-02） |
+| 本地账号密码登录 + JWT 签发 | 已实现 | `api/app/api/auth.py:20-50`；`app/core/security.py:53-57` | 有条件可用 | 11 §11。前提是 `JWT_SECRET_KEY` 必须改；`install.sh:100-103` 默认复制 `.env.example` 的 `change-me`（11 AUTH-02） |
 | 密码哈希 bcrypt | 已实现 | `app/core/security.py:40-50` | 可用 | 11 §4 |
-| LDAP 登录（含 LDAP 注入转义） | 已实现 | `api/auth.py:64-154`；`_ldap_escape:53-61` | 有条件可用 | 11 §2。无组映射、无用户同步；且 `api-server/requirements.txt` 缺 `ldap3`，按 requirements 构建会静默降级（17 §1.2） |
+| LDAP 登录（含 LDAP 注入转义） | 已实现 | `api/auth.py:64-154`；`_ldap_escape:53-61` | 有条件可用 | 11 §2。无组映射、无用户同步；且 `api/requirements.txt` 缺 `ldap3`，按 requirements 构建会静默降级（17 §1.2） |
 | 登录防爆破（用户名维度） | 已实现 | `api/auth.py:16-17,31-43`；Redis 计数 5 次/300s | 可用 | 无 IP 维度，"5 次错误锁死任意账号"是可用性风险（11 AUTH-04） |
 | LDAP 分支登录限流 | 完全未实现 | `api/auth.py:27-28`（`auth_type=="ldap"` 提前 return） | 不可用 | LDAP 可无限撞库（11 AUTH-04） |
 | 登出黑名单 | 部分实现 | `api/auth.py:164-170`；`app/middleware/auth.py:29-35` | 有条件可用 | 4 条 WS 不查黑名单；Redis 故障时降级放行（11 AUTH-05） |
 | 四角色 RBAC（admin/operator/viewer/developer） | 已实现 | `app/middleware/permission.py:9-25`；`api/users.py:29`；475 处 `Depends(require_*)` | 可用 | 13 §1。角色是 4 个字符串常量，不是权限模型 |
 | 动态角色表（`roles` / 权限点） | 仅建表 | `app/models/user.py:34-42`；全仓 0 处 `select(Role)` | 不可用 | 11 AUTH-07。表存在但没有调用方、没有管理 API |
 | 密码强度策略 | 完全未实现 | `api/users.py:32-52` 无任何校验 | 不可用 | 11 §11 |
-| 默认管理员随机密码 | 已实现 | `api-server/app/main.py:30-55` | 可用 | 首次启动打印/落盘随机密码 |
+| 默认管理员随机密码 | 已实现 | `api/app/main.py:30-55` | 可用 | 首次启动打印/落盘随机密码 |
 | API Key 认证 | 仅后端接口（生成侧） | `api/users.py:83-91`；`models/user.py:22` | 不可用 | 全仓无 `X-API-Key` 解析、无校验分支 → 前端"重新生成 API Key"产出的 key 永远无效（11 AUTH-06） |
 | 外部系统令牌鉴权 | 已实现 | `api/external_access.py:26-30` | 有条件可用 | 独立令牌，与 JWT 分离（正向） |
-| 内部服务令牌（api↔ai↔executor） | 已实现 | `api/alerts.py:539-540`；`app/clients/ai_client.py:28`；`k8s-executor/internal/config/config.go:66` | 不可用 | **令牌值 = `JWT_SECRET_KEY`**，拿到任一处即可离线伪造 admin JWT（11 AUTH-01 / 14 §1.4） |
+| 内部服务令牌（api↔ai↔executor） | 已实现 | `api/alerts.py:539-540`；`app/clients/ai_client.py:28`；`executor/internal/config/config.go:66` | 不可用 | **令牌值 = `JWT_SECRET_KEY`**，拿到任一处即可离线伪造 admin JWT（11 AUTH-01 / 14 §1.4） |
 | IM 回调验签（钉钉/企微/飞书） | 已实现 | `api/webhooks.py:102-176` | 可用 | `hmac.compare_digest`，未配置密钥直接拒绝（14 §十.4） |
-| 前端路由守卫 | 仅前端（弱） | `frontend/src/App.tsx:86-111`；`constants/nav.ts:113-116` | 有条件可用 | 只看 admin 门槛 + host grant；`/platform/audit`、`/platform/reports` 未加 guard（03 §1.3） |
-| developer 角色的前端支持 | 完全未实现 | `frontend/src/constants/nav.ts:4` 只有 3 个角色 | 不可用 | 前后端角色枚举不一致（11 §11） |
+| 前端路由守卫 | 仅前端（弱） | `console/src/App.tsx:86-111`；`constants/nav.ts:113-116` | 有条件可用 | 只看 admin 门槛 + host grant；`/platform/audit`、`/platform/reports` 未加 guard（03 §1.3） |
+| developer 角色的前端支持 | 完全未实现 | `console/src/constants/nav.ts:4` 只有 3 个角色 | 不可用 | 前后端角色枚举不一致（11 §11） |
 
 ---
 
@@ -55,7 +55,7 @@
 | 项目作为「数据分区」（`project_id` 列） | 完全未实现 | 87 个 ORM 模型中仅 3 张关联表有 `project_id`；业务表 0 | 不可用 | 12 §1。"项目"是授权代理，不是数据分区 |
 | 告警/审批/执行/任务/诊断/审计的项目过滤 | 完全未实现 | `api/alerts.py:60`、`api/approvals.py:31`、`api/executions.py:38` 均 `require_any_user` 无范围条件 | 不可用 | 任何登录用户 = 全平台视图（12 §1.4 / PERM-05） |
 | 集群内 K8s RBAC（impersonation 运行链） | 部分实现 | `services/rbac_service.py:40-56,120-160`；`k8sclient/manager.go:161-183` | 不可用 | 只下发 RoleBinding，`build_impersonation_groups()` 与 `ImpersonatedClient()` **全仓无调用方** → 实际仍用超管 SA 执行（06 §7.8） |
-| 前端 `project_id` 作为可信输入 | 仅前端筛选 | `frontend/src/pages/ApprovalList.tsx:219`；`api/stats.py:1424-1435`（`_user` 未使用） | 不可用 | 手工构造请求可看别项目聚合指标（12 ISO-11） |
+| 前端 `project_id` 作为可信输入 | 仅前端筛选 | `console/src/pages/ApprovalList.tsx:219`；`api/stats.py:1424-1435`（`_user` 未使用） | 不可用 | 手工构造请求可看别项目聚合指标（12 ISO-11） |
 
 ---
 
@@ -67,8 +67,8 @@
 | kubeconfig AES-256-GCM 加密存储（Python↔Go 互通） | 已实现 | `app/core/security.py:18-31`；`internal/k8sclient/crypto.go:22-56` | 有条件可用 | 单把静态 `ENCRYPTION_KEY`，无 KMS/无轮换；同一 key 还保护 DB 密码/主机私钥/AI key（07 §1.2 / 14 §1.4） |
 | kubeconfig 回显 / 下载接口 | 完全未实现（有意） | `api/clusters.py:787-806` 只有写入路径 | 不适用 | 安全正向，04/05 均确认 |
 | Agent 一键接入（签发客户端证书 + 渲染 install.yaml） | 已实现 | `api/clusters.py:212-500`；`app/agent_pki.py` | 有条件可用 | 06 §3。每次拉 install.yaml 重签一张证书，只增不减 |
-| agent pull 模式（平台直连 agent） | 部分实现 | `app/clients/executor_client.py:378-464`；`k8s-executor/cmd/agent/main.go:207-220` | 有条件可用 | 推送类能力（watcher/指标/事件）在 pull 下不启用（04 §8） |
-| in-cluster 自动接入 | 部分实现 | `k8s-executor/internal/bootstrap/incluster.go:33-106` | 不可用 | `k8s/` 没有平台自身 ClusterRole → 登记 healthy 但后续操作 forbidden（05 §1.8） |
+| agent pull 模式（平台直连 agent） | 部分实现 | `app/clients/executor_client.py:378-464`；`executor/cmd/agent/main.go:207-220` | 有条件可用 | 推送类能力（watcher/指标/事件）在 pull 下不启用（04 §8） |
+| in-cluster 自动接入 | 部分实现 | `executor/internal/bootstrap/incluster.go:33-106` | 不可用 | `k8s/` 没有平台自身 ClusterRole → 登记 healthy 但后续操作 forbidden（05 §1.8） |
 | 集群健康检查 | 已实现（弱） | `internal/health/checker.go:44-58` | 有条件可用 | 只查 `ServerVersion`，权限不足也判 healthy |
 | ServiceAccount / 凭据管理 | 已实现 | `api/service_accounts.py:23-31` | 有条件可用 | SA 列表是集群范围可读 |
 | Agent 版本升级（走隧道改 Deployment 镜像） | 已实现 | `api/clusters.py:516-646` | 可用 | 06 §11 |
@@ -127,7 +127,7 @@
 
 | 能力 | 实现程度 | 关键代码证据 | 生产可用性 | 备注 |
 |---|---|---|---|---|
-| gRPC HTTP/2 双向流隧道（push，mTLS） | 已实现 | `app/agent_gateway.py:252-350`；`k8s-executor/cmd/agent/main.go:242-453`；`proto/agent.proto:11-13` | 可用 | 06 §2。不是 WebSocket、不是轮询 |
+| gRPC HTTP/2 双向流隧道（push，mTLS） | 已实现 | `app/agent_gateway.py:252-350`；`executor/cmd/agent/main.go:242-453`；`proto/agent.proto:11-13` | 可用 | 06 §2。不是 WebSocket、不是轮询 |
 | 注册（token sha256 比对） | 已实现 | `app/agent_gateway.py:44-57` | 有条件可用 | 无失败计数/封禁；token 明文写在 agent Deployment args（`clusters.py:427`）→ 集群内可读（06 P0②） |
 | mTLS 客户端证书校验 | 已实现 | `app/agent_gateway.py:372-404`；`app/agent_pki.py:140-169` | 有条件可用 | 只做链校验，**证书不与 cluster_id 绑定**（无 CN 比对） |
 | CA / 证书管理面（签发/吊销/CRL/轮换） | 完全未实现 | `agent_pki.py` 全文；`api/clusters.py:648-659` 只清 token 哈希 | 不可用 | 1825 天有效、无 CRL/OCSP/到期提醒；revoke 不回收证书、不踢连接 |
@@ -162,7 +162,7 @@
 | Web 交互终端 | 已实现 | `api/host_terminal.py:143-330` | 可用 | 单用户 5 并发、10min 空闲超时、可踢下线 |
 | 会话录制（DB chunks，gzip） | 已实现 | `api/host_session_service.py`；`models/host_session.py:43-54` | 有条件可用 | **用户可用 `record=0` 关掉录制**（`host_terminal.py:165`） |
 | 会话录制（asciinema cast v2 文件） | 已实现 | `services/host_session_record_service.py:43-96` | 有条件可用 | 双写无一致性校验、无篡改检测 |
-| 会话回放 | 已实现 | `frontend/src/pages/HostSessionReplay.tsx`；`api/host_terminal.py:455-500` | 可用 | 仅 admin |
+| 会话回放 | 已实现 | `console/src/pages/HostSessionReplay.tsx`；`api/host_terminal.py:455-500` | 可用 | 仅 admin |
 | 命令审计（行级） | 部分实现 | `api/host_terminal.py:246-267`；`api/host_audits.py` | 有条件可用 | 无 exit_code、不关联输出；`↑` 历史回溯与 `!!` 展开可绕过（07 §6） |
 | 危险命令拦截 | 部分实现 | `services/command_guard.py:18-39`（12 条正则黑名单：10 高危 + 2 中危） | 有条件可用 | 挡不住 `find / -delete`、`systemctl poweroff`、解释器内命令、换行拆分 |
 | 命令审计 CSV 导出 | 已实现 | `api/host_audits.py:103-134` | 可用 | 仅 admin |
@@ -210,21 +210,21 @@
 
 | 能力 | 实现程度 | 关键代码证据 | 生产可用性 | 备注 |
 |---|---|---|---|---|
-| ReAct 多轮自主调查（decide→tool→observe） | 已实现 | `api-server/app/services/agent_loop.py:741-857` | 可用 | 默认 8 轮 / 硬上限 16 轮 / 90s；启动失败等场景放大（09 §1.1） |
-| 会话式深诊多轮取证 | 已实现 | `ai-service/app/services/agent_service.py:355-470` | 可用 | 12 步 / 24 轮 |
-| 工具集（22 个注册工具） | 已实现 | `api-server/app/services/tool_registry.py:1301-1760`（`_register` 22 次） | 可用 | exec_in_pod / describe_pod / search_logs / 证据包 / 指标 / DB 健康 / RAG / HPA 等 |
+| ReAct 多轮自主调查（decide→tool→observe） | 已实现 | `api/app/services/agent_loop.py:741-857` | 可用 | 默认 8 轮 / 硬上限 16 轮 / 90s；启动失败等场景放大（09 §1.1） |
+| 会话式深诊多轮取证 | 已实现 | `ai/app/services/agent_service.py:355-470` | 可用 | 12 步 / 24 轮 |
+| 工具集（22 个注册工具） | 已实现 | `api/app/services/tool_registry.py:1301-1760`（`_register` 22 次） | 可用 | exec_in_pod / describe_pod / search_logs / 证据包 / 指标 / DB 健康 / RAG / HPA 等 |
 | 工具权限闸门（`allow_operate`） | 已实现 | `services/tool_registry.py:1817-1825`；`execute_tool` | 有条件可用 | 只在 `execute_tool()` 生效；MCP 与部分旁路不走它 |
 | 工具结果回灌 + 双重截断 | 已实现 | `agent_loop.py:229-268,796-819`；`agent_service.py:16-24` | 可用 | 单条 2500 字、最近 8 条（ai-service 侧 1200 字） |
 | 规则 / 确定性结论兜底 | 已实现 | `agent_loop.py:395-760`；`agent_service.py:139-177` | 可用 | 预算耗尽/命中特征时零 AI 调用出结论 |
 | 证据幻觉护栏 | 部分实现 | `services/diagnosis_evidence_guard.py:59-85` | 有条件可用 | 只校验引号内引文与异常类名；命中只打标 + 置信度置 0，不硬阻断（09 §1.4） |
-| 探针护栏（exitCode 校正） | 已实现 | `ai-service/app/services/diagnosis_service.py:511-536` | 可用 | — |
-| 根因 / 方案 / 修复验证（`verify-repair`） | 已实现 | `ai-service/app/api/core_api.py:43,53`；`plan_service.py` | 可用 | 验证是"指标/状态复核"，不是业务回归 |
-| Prompt 版本 / 灰度 / 回滚 | 已实现 | `ai-service/app/services/prompt_engine.py:97-118,283-330`；`prompt_health.py` | 可用 | 09 §4 |
-| Prompt 模板 / 片段 / 路由 / dry-run / 版本 diff | 已实现 | `ai-service/app/api/aux_api.py:441-765`（20+ 路由） | 可用 | 平台里少见的"有完整管理面"的模块 |
+| 探针护栏（exitCode 校正） | 已实现 | `ai/app/services/diagnosis_service.py:511-536` | 可用 | — |
+| 根因 / 方案 / 修复验证（`verify-repair`） | 已实现 | `ai/app/api/core_api.py:43,53`；`plan_service.py` | 可用 | 验证是"指标/状态复核"，不是业务回归 |
+| Prompt 版本 / 灰度 / 回滚 | 已实现 | `ai/app/services/prompt_engine.py:97-118,283-330`；`prompt_health.py` | 可用 | 09 §4 |
+| Prompt 模板 / 片段 / 路由 / dry-run / 版本 diff | 已实现 | `ai/app/api/aux_api.py:441-765`（20+ 路由） | 可用 | 平台里少见的"有完整管理面"的模块 |
 | Prompt 注入硬隔离 | 部分实现 | `diagnosis_service.py:17-52`（软声明 + 清洗） | 有条件可用 | 09 §4 |
-| RAG 检索 / 去重 / 降级 | 已实现 | `ai-service/app/services/rag_service.py:66-120,228-320` | 有条件可用 | embedding 依赖外部 API，未配置时 503（`ai-service/app/main.py:52-55`） |
+| RAG 检索 / 去重 / 降级 | 已实现 | `ai/app/services/rag_service.py:66-120,228-320` | 有条件可用 | embedding 依赖外部 API，未配置时 503（`ai/app/main.py:52-55`） |
 | 知识库条目管理（启停/导入导出） | 已实现 | `api/knowledge.py`（10 路由）；`services/knowledge_service.py` | 可用 | — |
-| 模型降级链 / 成本统计 / SSRF 防护 | 已实现 | `ai-service/app/services/model_adapter.py:86-290` | 可用 | severity 分级选模型，`priority` 排序降级（03 §3） |
+| 模型降级链 / 成本统计 / SSRF 防护 | 已实现 | `ai/app/services/model_adapter.py:86-290` | 可用 | severity 分级选模型，`priority` 排序降级（03 §3） |
 | 修复动作走审批（不直执） | 已实现 | `services/decision_engine.py:282-314`；`autonomy_gate.py:99-169` | 有条件可用 | 非 prod 默认 `full` 全自动（10 §1.8），prod 才走审批 |
 | MCP 工具调用（JSON-RPC） | 已实现 | `api/mcp.py:53-118` | 不可用 | `tools/call` 直接调 handler，**绕过 `allow_operate` 与审批** → viewer 可执行 operate 工具（09 §1.6 / PERM-01） |
 | LLM 流式输出 | 完全未实现 | `model_deepseek.py:24-47` 等 | 不可用 | 前端只能等整段 |
@@ -256,7 +256,7 @@
 | 审计覆盖面（写操作） | 部分实现 | `create_audit_record` 全仓 25 处 vs 285 个写路由 | 不可用 | batch / alert-actions / custom-tasks / MCP / 多数资源变更端点完全不写（13 §1.10） |
 | 审计删除保护 | 已实现 | `api/audit.py:11-31` | 可用 | 应用层无删除接口 |
 | 审计检索（trace_id / 全文） | 已实现 | `api/audit.py:12,20`；`audit/search` | 有条件可用 | 用 `require_any_user`，无租户/项目过滤（12 §1.4） |
-| executor gRPC 鉴权 | 完全未实现 | `k8s-executor/cmd/executor/main.go:95-109`（裸 `grpc.NewServer()` + reflection） | 不可用 | 任意能连 9090 的人 = 被管集群 cluster-admin；compose 把 9090 发布到所有网卡（10 §1.7 / 14 P0②） |
+| executor gRPC 鉴权 | 完全未实现 | `executor/cmd/executor/main.go:95-109`（裸 `grpc.NewServer()` + reflection） | 不可用 | 任意能连 9090 的人 = 被管集群 cluster-admin；compose 把 9090 发布到所有网卡（10 §1.7 / 14 P0②） |
 | 内部网关（9096）鉴权 | 完全未实现 | `app/agent_gateway_service.py:68-83`（含 `IssueClientCert`） | 不可用 | 匿名可为任意 cluster_id 签证书 + 下发任意 RPC（06 P0①） |
 
 ---
@@ -286,21 +286,21 @@
 
 | 能力 | 实现程度 | 关键代码证据 | 生产可用性 | 备注 |
 |---|---|---|---|---|
-| 单一 API 出口（/api/v1，前端 nginx 反代） | 已实现 | `frontend/nginx.conf:14-19`；`k8s/ingress.yaml:9-25` | 可用 | 04 §8 |
+| 单一 API 出口（/api/v1，前端 nginx 反代） | 已实现 | `console/nginx.conf:14-19`；`k8s/ingress.yaml:9-25` | 可用 | 04 §8 |
 | 多租户隔离（统一中间件） | 部分实现 | 17/66 路由模块用资源级授权；`check_cluster_permission` 42 处、`check_db_permission` 39 处 | 不可用 | 无统一装饰器，靠 handler 手写 `if denied := await _deny_cluster(...)`（13 §1.3） |
 | 操作审计（全链路） | 部分实现 | 25/285 写路由；`audit_records` 无 operator/action/target/result 结构化字段 | 不可用 | 10 §1.6 / 13 §1.10 |
-| 平台自监控 `/metrics`（Prometheus 文本） | 已实现 | `api-server/app/main.py:631-640` | 有条件可用 | **无鉴权**（注释自认，供监控抓取）；无 OpenTelemetry/链路追踪 |
+| 平台自监控 `/metrics`（Prometheus 文本） | 已实现 | `api/app/main.py:631-640` | 有条件可用 | **无鉴权**（注释自认，供监控抓取）；无 OpenTelemetry/链路追踪 |
 | 平台健康度 / 大屏 SSE | 已实现 | `api/stats.py:1423-1505`；`api/screens.py:26-73`；`screen_bus.py` | 可用 | 大屏是静态 HTML iframe |
 | 仪表盘缓存实时失效 | 已实现 | `app/core/redis_client.py:88-150`；`core/orm_hooks.py` | 可用 | 04 §8 |
-| 数据库迁移链健康度 | 已实现 | `api-server/alembic/versions` 123 个 revision，单 head `r81a1b2c3d4e5` | 可用 | 01 §1.6，无分叉 |
+| 数据库迁移链健康度 | 已实现 | `api/alembic/versions` 123 个 revision，单 head `r81a1b2c3d4e5` | 可用 | 01 §1.6，无分叉 |
 | 部署：Compose（4 服务 + 中间件） | 已实现 | `docker-compose.yml`；`start.sh:97-116` | 有条件可用 | **compose 与代码不同步**：9099 未暴露/未注入 → Docker 下实时日志跟随指向容器内 localhost（01 OPS-01） |
 | 部署：K8s 清单（ingress/deployments/configmap/networkpolicy/backup cronjob） | 已实现 | `k8s/*.yaml` | 有条件可用 | NetworkPolicy 只保护 executor 与 ai-service，**不保护 agent-gateway(9095/9096) 与 api-server(8080)**（14 §1.3） |
 | 容器镜像硬化（非 root / digest 固定 / securityContext） | 完全未实现 | 4 个 Dockerfile 均无 `USER`；`grep securityContext k8s/*.yaml` = 0；6 个自建镜像全是 `:latest` | 不可用 | 仅 `agent/Dockerfile:53` 用了 `USER 1001`（17 §1.4/1.5） |
 | 后端单测 | 已实现 | `api-server` 1,190 用例全过（1 skipped）；`ai-service` 100 全过；Go 25 passed / 3 skipped | 可用 | 16 §1.1-1.2 |
 | 核心链路单测（审批/审计/验证/RBAC/DB审批） | 完全未实现 | 5 个模块 0 引用：`approval_service.py`、`audit_service.py`、`rbac_service.py`、`db_approval_service.py`、`action_verify.py` | 不可用 | 16 §5.1 |
-| 前端测试 | 完全未实现 | `frontend/package.json:6-10` 只有 dev/build/preview | 不可用 | 147 个 ts/tsx、35k 行，0 测试 |
+| 前端测试 | 完全未实现 | `console/package.json:6-10` 只有 dev/build/preview | 不可用 | 147 个 ts/tsx、35k 行，0 测试 |
 | CI（Python 单测 / Go 单测 / 覆盖率门禁） | 部分实现 | `scripts/ci_check.sh` 第 5/8 步只跑两个 Python unittest | 有条件可用 | **不跑 `go test`**，28 个 Go 用例在 CI 从未执行；无覆盖率门禁（16 §1.6） |
-| 依赖版本锁定 | 已实现 | Python `==`（18/19 行）；`go.sum` 208 行；`package-lock.json` v3 | 有条件可用 | 但 `api-server/requirements.txt` 缺 `ldap3`/`dingtalk-stream`/`lark-oapi`；Go 1.26.6 vs Dockerfile 1.22（17 §1.2/1.3） |
+| 依赖版本锁定 | 已实现 | Python `==`（18/19 行）；`go.sum` 208 行；`package-lock.json` v3 | 有条件可用 | 但 `api/requirements.txt` 缺 `ldap3`/`dingtalk-stream`/`lark-oapi`；Go 1.26.6 vs Dockerfile 1.22（17 §1.2/1.3） |
 | API 契约层（schemas / response_model） | 完全未实现 | `response_model` 0 处、`Body(...)` 0 处、210 处 `payload: dict` | 不可用 | OpenAPI 只能覆盖路径/方法，覆盖不到字段（03 §1.4 / 15 §1.8） |
 | HA / leader 选举 / 多副本安全 | 完全未实现 | 全仓无 election 代码；`k8s-executor` Recreate 单副本、`agent-gateway` 单副本 + RWO CA PVC；inproc 模式下 `_agents` 是进程内全局字典 | 不可用 | 04 §1.8/§9。api-server 双副本时 inproc 隧道表不共享 |
 

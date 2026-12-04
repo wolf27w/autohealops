@@ -2,7 +2,7 @@
 
 > **代码基线**：`main @ b3b9f03`（2026-11-27 09:22）
 > **方式**：只读源码检索（`grep` / `wc -l` / AST 静态统计）+ 调用链逐跳阅读；未运行构建、测试、迁移，未安装依赖，未连接数据库或集群。
-> **路径约定**：相对项目根 `/Users/wolf/Documents/project/autohealops/`；缩写 `A/`=`api-server/app/`、`I/`=`ai-service/app/`、`F/`=`frontend/src/`、`G/`=`k8s-executor/`。
+> **路径约定**：相对项目根 `/Users/wolf/Documents/project/autohealops/`；缩写 `A/`=`api/app/`、`I/`=`ai/app/`、`F/`=`console/src/`、`G/`=`executor/`。
 > **标注**：【事实】源码可直接验证 /【推断】基于证据的架构判断 /【待验证】需运行期或回归确认。
 > **本文定位**：01~05 的综合视图与索引，不引入新的独立结论；所有证据位置以 01~05 为准。
 
@@ -52,7 +52,7 @@
 
 | 端口 | 提供方 | 消费方 | 协议 / 认证 | 证据 |
 |---:|---|---|---|---|
-| :80 | frontend/nginx | 浏览器 | HTTP，静态 + `/api/v1` 反代 | `frontend/nginx.conf:14-19` |
+| :80 | console/nginx | 浏览器 | HTTP，静态 + `/api/v1` 反代 | `console/nginx.conf:14-19` |
 | :8080 | api-server | frontend | HTTP，Bearer JWT | `A/main.py:573` |
 | :9000 | ai-service | api-server | HTTP，`X-Internal-Token` | `A/clients/ai_client.py:28`、`I/main.py:44-48` |
 | :9090 | k8s-executor | api-server | gRPC，无应用层鉴权 | `A/clients/executor_client.py:544-1407`、`G/cmd/executor/main.go:95-109` |

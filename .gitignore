@@ -11,15 +11,15 @@ venv/
 .pytest_cache/
 
 # Go
-k8s-executor/bin/
-gateway/bin/
-gateway/gateway
+executor/bin/
+edge/bin/
+edge/gateway
 *.exe
 
 # Node
-frontend/node_modules/
-frontend/dist/
-frontend/.vite/
+console/node_modules/
+console/dist/
+console/.vite/
 
 # 构建产物
 dist/
@@ -46,7 +46,7 @@ k8s/generated/
 
 # Agent 构建产物
 agent/build/
-api-server/data/
+api/data/
 
 # k8s-executor 本地构建产物（二进制不入库）
-k8s-executor/agent
+executor/agent

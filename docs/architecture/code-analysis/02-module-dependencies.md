@@ -21,13 +21,13 @@
 
 | 调用方 → 被调方 | 协议 / 端口 | 代码位置 | 认证方式 |
 |---|---|---|---|
-| frontend → api-server | HTTP `/api/v1` | `frontend/src/services/api.ts:9-12`、`vite.config.ts:11-20`、`nginx.conf:14-19` | Bearer JWT（`api.ts:31-37`） |
-| api-server → ai-service | HTTP :9000 | `api-server/app/clients/ai_client.py:12-124`（`_post:21`），`config.py:40` | `X-Internal-Token = JWT_SECRET_KEY`（`ai_client.py:28`） |
-| api-server → k8s-executor | gRPC :9090 | `api-server/app/clients/executor_client.py:544-1407`，`acall:549` | 无（Go 侧裸 `grpc.NewServer()`，`cmd/executor/main.go:95-109`） |
+| frontend → api-server | HTTP `/api/v1` | `console/src/services/api.ts:9-12`、`vite.config.ts:11-20`、`nginx.conf:14-19` | Bearer JWT（`api.ts:31-37`） |
+| api-server → ai-service | HTTP :9000 | `api/app/clients/ai_client.py:12-124`（`_post:21`），`config.py:40` | `X-Internal-Token = JWT_SECRET_KEY`（`ai_client.py:28`） |
+| api-server → k8s-executor | gRPC :9090 | `api/app/clients/executor_client.py:544-1407`，`acall:549` | 无（Go 侧裸 `grpc.NewServer()`，`cmd/executor/main.go:95-109`） |
 | api-server ↔ agent-gateway | 进程内 / gRPC :9096 | `agent_gateway.py:135 call`、`agent_gateway_service.py:25-75` | inproc 无；remote 无 |
-| agent → agent-gateway | gRPC 双向流 :9095 | `k8s-executor/cmd/agent/main.go:246-247`、`api-server/app/agent_gateway.py:253` | mTLS 客户端证书 + token sha256（`agent_gateway.py:32-55`） |
+| agent → agent-gateway | gRPC 双向流 :9095 | `executor/cmd/agent/main.go:246-247`、`api/app/agent_gateway.py:253` | mTLS 客户端证书 + token sha256（`agent_gateway.py:32-55`） |
 | api-server → agent（pull） | gRPC :9100 | `executor_client.py:382-464` | Bearer token（`agentbridge/bridge.go:180-246`） |
-| executor / agent → MySQL | GORM / SQL | `k8s-executor/internal/watcher/sink.go:137-144`、`internal/database/db.go` | 同一 `DATABASE_URL` |
+| executor / agent → MySQL | GORM / SQL | `executor/internal/watcher/sink.go:137-144`、`internal/database/db.go` | 同一 `DATABASE_URL` |
 | executor / agent → K8s API | client-go | `internal/k8sclient/manager.go`、`internal/executor/` | kubeconfig / in-cluster SA |
 
 【事实】`ai-service` 与 `k8s-executor` 无相互调用；二者的一致性依赖「共享数据库 + 共享加密密钥 + 重复 ORM 定义」，而非接口契约。
@@ -90,9 +90,9 @@ frontend  ──HTTP──▶  api/  ──▶  services/  ──▶  clients/  
 
 ## 5. 跨层调用与公共工具类
 
-【事实】`grep -rlE 'session\.execute|select\(|text\(' api-server/app/api/*.py` → 49 个文件；`grep -rln 'executor_client' api/*.py` → 12 个文件；53/67 个 api 文件直接 import services。
+【事实】`grep -rlE 'session\.execute|select\(|text\(' api/app/api/*.py` → 49 个文件；`grep -rln 'executor_client' api/*.py` → 12 个文件；53/67 个 api 文件直接 import services。
 
-【事实·工具类并未「过度肥胖」而是「分叉」】`core/http_client.py` 在两端各 47/45 行且内容不同；真正肥胖的是 `clients/executor_client.py`(1,407)、`utils/pod_logs.py`(574)、`frontend/src/services/api.ts`(1,455)。
+【事实·工具类并未「过度肥胖」而是「分叉」】`core/http_client.py` 在两端各 47/45 行且内容不同；真正肥胖的是 `clients/executor_client.py`(1,407)、`utils/pod_logs.py`(574)、`console/src/services/api.ts`(1,455)。
 
 【推断】`clients/executor_client.py` 同时承担 4 种传输路径（`:94` 直连、`:131` 网关、`:413` pull、`:466` agent 隧道）+ 能力协商(`:197`) + 50 余个 RPC 包装(`:544-1310`) + protobuf 转换，是全仓最典型的「一个模块承担多个维度」。`executor_client.py:249-373 _TunnelAwareStub.__getattr__` 用动态反代把 4 套路径合一，可读性与可测试性代价较高。
 
@@ -102,13 +102,13 @@ frontend  ──HTTP──▶  api/  ──▶  services/  ──▶  clients/  
 
 | 状态 | 位置 | 影响【推断】 |
 |---|---|---|
-| 进程内连接表 `_agents` / `_agents_lock` / `_loop` | `api-server/app/agent_gateway.py:26-29`；`_agents[cluster_id]` 写入 `:278-279` | inproc 模式无法多副本共享；remote 模式只是搬迁进程，未外置 |
+| 进程内连接表 `_agents` / `_agents_lock` / `_loop` | `api/app/agent_gateway.py:26-29`；`_agents[cluster_id]` 写入 `:278-279` | inproc 模式无法多副本共享；remote 模式只是搬迁进程，未外置 |
 | 无界队列 | `agent_gateway.py:92-95`（`out=queue.Queue()`、`pending`、`streams`），`put` 在 `:145/:169/:196/:202/:237` 均无界 | 慢/断线 agent 下请求与事件无限堆积，无背压 |
-| RAG 内存索引 | `ai-service/app/services/rag_service.py:24` 全局 `_INDEX` + TTL(`:7`) + `invalidate_index():36` | 多副本各自持有，60s 内可能脏读 |
-| 仪表盘缓存代次 | `api-server/app/core/orm_hooks.py:22,32,58` → `redis_client.bump_dashboard_generation_sync`；`api/stats.py:268,1469-1477` | ORM 写入与 SSE 推送通过 Redis 隐式耦合 |
-| watcher 全局态 | `k8s-executor/internal/watcher/sink.go:72,96-97,325`；`pod_watcher.go:76-78,521` 内存去重表 | 重启丢失、多实例不一致 |
-| 共享密钥 | `ai_client.py:28`、`api/ai_proxy.py:23`、`k8s-executor/internal/config/config.go:66` | 内部令牌 = `JWT_SECRET_KEY`，跨服务信任边界共用一把密钥 |
-| 表结构口头契约 | `ai-service/app/models/__init__.py:2` | 无共享包、无契约测试，字段变更需人工同步两处 |
+| RAG 内存索引 | `ai/app/services/rag_service.py:24` 全局 `_INDEX` + TTL(`:7`) + `invalidate_index():36` | 多副本各自持有，60s 内可能脏读 |
+| 仪表盘缓存代次 | `api/app/core/orm_hooks.py:22,32,58` → `redis_client.bump_dashboard_generation_sync`；`api/stats.py:268,1469-1477` | ORM 写入与 SSE 推送通过 Redis 隐式耦合 |
+| watcher 全局态 | `executor/internal/watcher/sink.go:72,96-97,325`；`pod_watcher.go:76-78,521` 内存去重表 | 重启丢失、多实例不一致 |
+| 共享密钥 | `ai_client.py:28`、`api/ai_proxy.py:23`、`executor/internal/config/config.go:66` | 内部令牌 = `JWT_SECRET_KEY`，跨服务信任边界共用一把密钥 |
+| 表结构口头契约 | `ai/app/models/__init__.py:2` | 无共享包、无契约测试，字段变更需人工同步两处 |
 
 ---
 
@@ -118,8 +118,8 @@ frontend  ──HTTP──▶  api/  ──▶  services/  ──▶  clients/  
 
 | 表/域 | 写入方 |
 |---|---|
-| `alerts` | ① Go watcher 直写：`k8s-executor/internal/watcher/sink.go:137-144 dbSink.Report`；② Python 侧：`services/agent_alert_service.py:88 _merge_or_insert`、`services/alert_merge.py:100 apply_merge` |
-| 平台配置 / 模型 / Prompt | api-server 与 ai-service 均可写（`ai-service/app/models/__init__.py` 重复 ORM） |
+| `alerts` | ① Go watcher 直写：`executor/internal/watcher/sink.go:137-144 dbSink.Report`；② Python 侧：`services/agent_alert_service.py:88 _merge_or_insert`、`services/alert_merge.py:100 apply_merge` |
+| 平台配置 / 模型 / Prompt | api-server 与 ai-service 均可写（`ai/app/models/__init__.py` 重复 ORM） |
 | K8s 事件 / 指标快照 | executor 与 agent 经隧道上报 → `services/agent_alert_service.py:239`、`eventstore` |
 | 其余业务表 | api-server 为主 |
 
@@ -129,7 +129,7 @@ frontend  ──HTTP──▶  api/  ──▶  services/  ──▶  clients/  
 
 ## 8. 波及面分析
 
-【事实】`grep -rl <模块> api-server/app --include='*.py' | wc -l`：
+【事实】`grep -rl <模块> api/app --include='*.py' | wc -l`：
 
 | 改动模块 | 波及文件数 | 备注 |
 |---|---:|---|

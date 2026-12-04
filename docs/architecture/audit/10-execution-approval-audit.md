@@ -9,13 +9,13 @@
 
 ## 1. 结论摘要
 
-1. **审批只覆盖「AI 生成修复计划」这一条链路，不是平台的强制闸门。** 同一个集群还有至少 8 类平行执行入口（资源变更 API、batch、alert-actions、MCP、custom-tasks、回滚、gRPC executor、agent pull）不经过审批，其中 5 类为 P0：资源变更 API、batch、MCP、gRPC executor、agent pull（`api/batch.py:14-31`、`api/mcp.py:87-110`、`k8s-executor/cmd/executor/main.go:95-109`、`api/clusters.py:403-426`）。
+1. **审批只覆盖「AI 生成修复计划」这一条链路，不是平台的强制闸门。** 同一个集群还有至少 8 类平行执行入口（资源变更 API、batch、alert-actions、MCP、custom-tasks、回滚、gRPC executor、agent pull）不经过审批，其中 5 类为 P0：资源变更 API、batch、MCP、gRPC executor、agent pull（`api/batch.py:14-31`、`api/mcp.py:87-110`、`executor/cmd/executor/main.go:95-109`、`api/clusters.py:403-426`）。
 2. **审批人身份可被操作员自行改写。** `POST /approvals/{id}/add-approver` 与 `/transfer` 只要求 `require_operator`，不校验调用者是否为当前审批人/管理员，任何 operator 可把自己加签或转办给自己后批准（`api/approvals.py:137-154`、`services/approval_service.py:498-549`）。
 3. **「双人审批」可退化为单人。** 双人节点 = 项目 manager + admin，判定用「每节点与 approved_by 求交集」，若同一人既是 admin 又是该项目 manager，一人即可同时满足两个节点（`services/approval_service.py:175-194`、`services/user_permission_service.py:123-142`）。审批单模型也没有申请人字段，无法做职责分离（`models/approval.py:16-42`）。
 4. **审批与执行的绑定是「plan_id 弱绑定」。** 执行时重新从 DB 读 `plan_json`（`approval_service.py:889`），审批单不存计划摘要/哈希，也不校验告警是否已恢复；`execute_approved_plan` 只拦 `completed/executing`，不拦 `cancelled`（`approval_service.py:866-878`），因此已驳回/已取消的计划可被重新建审批单再执行。
 5. **执行结果可能「失败被判成功」。** `plan_runner.run_plan` 不回传步骤失败（只写 progress），`execute_approved_plan` 仅按异常判断，步骤全失败也会把计划置 `completed`（`approval_service.py:896-929`、`services/plan_runner.py:100-160`）；无可验证指标的节点/DB 类告警则直接关单并标注「未验证」（`approval_service.py:1000-1016`）。
 6. **审计覆盖面不足且链路不可靠。** 审计表只有 `trace_id + 5 段文本`，无 operator/action/target/result 结构化字段（`models/audit.py:11-26`）；batch、alert-actions、custom-tasks、MCP、多数资源变更端点完全不写审计；`update_audit_record` 只重算本行 hash 不更新后续行 `previous_hash`，任何一次更新后 `/audit/verify-chain` 必然失败（`services/audit_service.py:76-138`）。
-7. **executor gRPC 无任何认证。** `grpc.NewServer()` 无拦截器/TLS（`k8s-executor/cmd/executor/main.go:95`），compose 直接把 `9090` 发布到宿主机所有网卡（`docker-compose.yml:20-23`）；调 `ExecuteCommand/ExecutePlan/DeleteResource/ScaleWorkload` 即可完全绕过 api-server 的审批与 RBAC。
+7. **executor gRPC 无任何认证。** `grpc.NewServer()` 无拦截器/TLS（`executor/cmd/executor/main.go:95`），compose 直接把 `9090` 发布到宿主机所有网卡（`docker-compose.yml:20-23`）；调 `ExecuteCommand/ExecutePlan/DeleteResource/ScaleWorkload` 即可完全绕过 api-server 的审批与 RBAC。
 8. **非生产默认「全自动」。** `system_settings.automation_mode` 缺省 `by_env`，非 prod 一律 `full`（`alert_auto_service.py:696-710`），full 下平台动作（回滚/探针/节点隔离 drain）直接执行不转审批（`alert_auto_service.py:3305-3311`、`2387-2400`）。
 
 ---
@@ -94,7 +94,7 @@ execute_approved_plan(plan_id)
 | 4 | `POST /api/v1/alerts/{id}/actions/{key}/dispatch` | `require_operator` | 条件（autonomy_gate；auto 直接执行） | 仅 AlertComment | `api/alert_actions.py:35-42`、`alert_action_service.py:252-257` |
 | 5 | `POST /api/v1/alerts/{id}/dispatch`（`action=ai`） | `require_operator` | 间接（转 `process_alert`，受模式约束） | AlertComment | `alert_action_service.py:270-311` |
 | 6 | `POST /mcp` `tools/call` | `require_any_user`（含 viewer/developer） | **否** | **无** | `api/mcp.py:8,53-54,87-110` |
-| 7 | gRPC `k8s-executor:9090`（ExecuteCommand/ExecutePlan/BatchExecute/RunScript/DeleteResource/ScaleWorkload…） | **无** | **否** | 仅 executor 侧建 Job/日志 | `k8s-executor/cmd/executor/main.go:95-109` |
+| 7 | gRPC `k8s-executor:9090`（ExecuteCommand/ExecutePlan/BatchExecute/RunScript/DeleteResource/ScaleWorkload…） | **无** | **否** | 仅 executor 侧建 Job/日志 | `executor/cmd/executor/main.go:95-109` |
 | 8 | agent pull `:9100`（NodePort，ExecutorService 全量） | pull-token，**可为空=不校验** | **否** | 无 | `api/clusters.py:395-426`、`agentbridge/bridge.go:164-215` |
 | 9 | `custom-tasks`（script/restart/scale + run-now/cron） | `require_operator` | **否** | 仅 CustomTaskLog | `api/custom_tasks.py:28-46,77-82`、`services/scheduler_service.py:45-107` |
 | 10 | `resources.py` 变更端点（delete/scale/rollout/rollback/apply/probe/env/exec/node cordon/drain/isolate…） | `require_operator` + 项目级 `check_cluster_permission(operate)` | **否** | **仅 3 处写审计** | `api/resources.py:1138,1151,1270,1475,2816` |
@@ -190,7 +190,7 @@ execute_approved_plan(plan_id)
 
 ## 9. gRPC executor 暴露面（问题 9）
 
-- **无认证**：`grpc.NewServer()` 未加 `UnaryInterceptor/StreamInterceptor`，未启用 TLS（`k8s-executor/cmd/executor/main.go:95-109`）；`Server` 内所有 RPC 不读取 token/身份（`internal/grpc/server.go:32-77`，`traceID` 只取 trace）。
+- **无认证**：`grpc.NewServer()` 未加 `UnaryInterceptor/StreamInterceptor`，未启用 TLS（`executor/cmd/executor/main.go:95-109`）；`Server` 内所有 RPC 不读取 token/身份（`internal/grpc/server.go:32-77`，`traceID` 只取 trace）。
 - **网络暴露**：
   - docker-compose：`ports: ["9090:9090"]` → 宿主机所有网卡可达（`docker-compose.yml:20-23`）。
   - K8s：Service 为 ClusterIP（`k8s/services.yaml:18-31`），有 NetworkPolicy 仅允许 `app=api-server` 入站（`k8s/networkpolicy.yaml:1-17`）——但依赖 CNI 实际执行，且同命名空间内任何带该 label 的 Pod 均可直连。
@@ -237,7 +237,7 @@ execute_approved_plan(plan_id)
 问题等级：P0
 所属模块：审批（approval）
 问题描述：/approvals/{id}/add-approver 与 /{id}/transfer 只依赖 require_operator，service 层既不校验调用者是否为本单审批人/管理员，也不限制目标用户；approvers 是「并集 + 当前节点接收人」判定的唯一依据，因此任何 operator 可把自己追加为审批人（或把单据转给自己）再调用 /decide 通过，构成完整的自审自批链。前端对所有人展示「加签/转办」按钮，进一步降低利用门槛。
-代码位置：api-server/app/api/approvals.py:137-154；api-server/app/services/approval_service.py:498-549；frontend/src/pages/ApprovalList.tsx:110-111
+代码位置：api/app/api/approvals.py:137-154；api/app/services/approval_service.py:498-549；console/src/pages/ApprovalList.tsx:110-111
 涉及函数或类：add_approver / transfer / Approval
 调用链：POST /api/v1/approvals/{id}/add-approver → approval_service.add_approver → （approvers 追加）→ POST /decide → approve → _check_approver_permission（通过）→ execute_approved_plan
 根本原因：把「谁能改审批人名单」当成普通操作员权限，未与「本单审批人/管理员」绑定；审批人名单无审计留痕。
@@ -253,7 +253,7 @@ execute_approved_plan(plan_id)
 问题等级：P1
 所属模块：审批（approval）
 问题描述：Approval 模型只有 plan_id/alert_id/approvers/approved_by，没有 requested_by/created_by；create_approval 也不记录发起人。因此无法判定「发起人不得批准自己的单」，也无法在审计中回答谁申请了这次变更。提示：create_approval 的 current_user 仅用于「approvers 为空时兜底」。
-代码位置：api-server/app/models/approval.py:16-42；api-server/app/services/approval_service.py:350-412
+代码位置：api/app/models/approval.py:16-42；api/app/services/approval_service.py:350-412
 涉及函数或类：Approval / create_approval
 调用链：POST /approvals（operator）→ create_approval(plan_id, level, user) → Approval(...) 无 user 字段
 根本原因：数据模型缺少申请人维度。
@@ -269,7 +269,7 @@ execute_approved_plan(plan_id)
 问题等级：P1
 所属模块：审批（approval）
 问题描述：decision_level>=4 时节点为 manager(1 票) + admin(1 票)，_resolve_approve_status 对每个节点计算 len(set(approved_by) & receivers) >= approve_count，不要求跨节点不同人。若某 admin 同时是该项目 manager，approved_by=[该人] 即可同时满足两个节点，双人审批退化为单人；同时模型无申请人校验，可完全自审。
-代码位置：api-server/app/services/approval_service.py:140-194；services/user_permission_service.py:123-142
+代码位置：api/app/services/approval_service.py:140-194；services/user_permission_service.py:123-142
 涉及函数或类：_expand_dual_approvers / _resolve_approve_status
 调用链：create_approval(level>=4) → _expand_dual_approvers → approve() → _resolve_approve_status
 根本原因：用「每节点票数」近似「两人审批」，未做全局去重校验。
@@ -285,7 +285,7 @@ execute_approved_plan(plan_id)
 问题等级：P1
 所属模块：审批（approval）
 问题描述：reject 会把 plan 置 cancelled；但 execute_approved_plan 只拦 status ∈ {completed, executing}，不拦 cancelled，也不校验告警状态；POST /approvals 允许任何 operator 对任意 plan_id 重新建单。于是「被拒 → 重新建单 → 批准」即可执行本应作废的计划。
-代码位置：api-server/app/services/approval_service.py:596-628,866-878；api-server/app/api/approvals.py:17-28
+代码位置：api/app/services/approval_service.py:596-628,866-878；api/app/api/approvals.py:17-28
 涉及函数或类：_reject_risk_approval_alert / execute_approved_plan / create_approval
 调用链：reject → plan=cancelled → POST /approvals(同 plan_id) → approve → execute_approved_plan（放行）
 根本原因：执行前置校验只覆盖「重复执行」，未覆盖「计划/告警已作废」。
@@ -301,7 +301,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：审批（approval）
 问题描述：scheduled 模式仅校验 scheduled_at 字符串格式，无「不得早于当前时间/最长提前量」限制；到点由 apscheduler 直接调 execute_approved_plan。若期间告警恢复、计划被 close_stale_repair_plans 置 cancelled（>30 分钟），任务仍会执行（因 cancelled 未被拦截），对已恢复业务重复变更。
-代码位置：api-server/app/services/approval_service.py:481-497,866-878；services/repair_plan_service.py:34-60
+代码位置：api/app/services/approval_service.py:481-497,866-878；services/repair_plan_service.py:34-60
 涉及函数或类：_schedule_plan_execution / execute_approved_plan / close_stale_repair_plans
 调用链：approve(execute_mode=scheduled) → add_job → 到点 execute_approved_plan
 根本原因：定时任务与状态机解耦，无执行前二次校验。
@@ -317,7 +317,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：审批（approval）
 问题描述：timeout_handler 到提醒时间只推进 current_node_index 并重发通知，最后一个节点不再提醒也不置终态；仅当关联告警自愈/解决才 cancelled。告警长期未恢复时审批单无限期挂起，占用「待审批」口径并持续通知。
-代码位置：api-server/app/services/approval_service.py:726-849（786-800 的 continue 分支）；models/approval_flow.py:12-13
+代码位置：api/app/services/approval_service.py:726-849（786-800 的 continue 分支）；models/approval_flow.py:12-13
 涉及函数或类：timeout_handler
 调用链：后台循环（30s）→ timeout_handler → 只升级不终结
 根本原因：产品口径明确取消超时，但缺少「挂起可见性/自动转人工」兜底。
@@ -333,7 +333,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：审批（approval）
 问题描述：_check_approver_permission 在 approvers 为空时直接返回 None（放行），只打 warning。历史数据/异常建单（流程展开后无接收人）会让任何 operator 可审批。
-代码位置：api-server/app/services/approval_service.py:207-210
+代码位置：api/app/services/approval_service.py:207-210
 涉及函数或类：_check_approver_permission
 调用链：approve/reject → _check_approver_permission → approvers==[] → 放行
 根本原因：为兼容旧数据牺牲了安全默认值。
@@ -349,7 +349,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：审批（approval）
 问题描述：GET /approvals、/approvals/{id} 使用 require_any_user，返回审批状态、审批人、计划摘要（前 200 字）、告警详情。viewer/developer 可见全平台审批与故障信息，与最小权限原则不符。
-代码位置：api-server/app/api/approvals.py:31-91,157-173；middleware/permission.py:25
+代码位置：api/app/api/approvals.py:31-91,157-173；middleware/permission.py:25
 涉及函数或类：list_approvals / get_approval / require_any_user
 调用链：GET /api/v1/approvals?status=pending
 根本原因：读接口统一使用 require_any_user，未按项目/角色收窄（DB 审核单已按项目收窄，可对照）。
@@ -365,7 +365,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：审批（approval）
 问题描述：节点类型 group_all 名义是「@群所有人」，但展开时只把 admin 放入 approvers，receiver_usernames 为空；非 admin 群成员即使被 @ 也无法审批（会被 forbidden）。若流程配置 group_all 且 include_admin=false，且此前无其他节点产生 approvers，则回落到 current_user 成为唯一审批人（自审）。
-代码位置：api-server/app/services/approval_service.py:111-117,135-137
+代码位置：api/app/services/approval_service.py:111-117,135-137
 涉及函数或类：_expand_flow
 调用链：create_approval → _expand_flow(group_all) → approvers 仅 admin / 空则 current_user
 根本原因：通知范围与授权范围混为一谈。
@@ -381,7 +381,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：审批（approval）/ 审计
 问题描述：approve 写审计时取 approval.trace_id（模型无此字段，hasattr 恒 False）→ trace_id=""；create_approval 的审计 detail 只有 plan/alert/流程信息，没有发起人。审计检索（/audit/trace/{id}）无法把「审批」与「告警处理链」串起来。
-代码位置：api-server/app/services/approval_service.py:396-410,456-459；models/approval.py:16-42
+代码位置：api/app/services/approval_service.py:396-410,456-459；models/approval.py:16-42
 涉及函数或类：create_approval / approve / create_audit_record
 调用链：POST /decide → approve → create_audit_record("", ...)
 根本原因：模型缺 trace_id；审计字段设计缺少 actor。
@@ -397,7 +397,7 @@ execute_approved_plan(plan_id)
 问题等级：P1
 所属模块：审批（DB approval）
 问题描述：can_approve_db 只判断 admin 或项目 manager，未排除 requested_by；create_request 记录的 requested_by 从不参与审批校验。DbApprovalPolicy 无记录时 need_ddl/need_write 等默认全 false，即「建库/删库/DDL」默认免审，任何 operator 可直接执行（走 db_connections 直连执行路径）。
-代码位置：api-server/app/api/db_approvals.py:39-50,211-255；services/db_approval_service.py:41-64,297-315
+代码位置：api/app/api/db_approvals.py:39-50,211-255；services/db_approval_service.py:41-64,297-315
 涉及函数或类：can_approve_db / create_request / execute_request / get_policy
 调用链：POST /db-approvals（operator）→ approve（同一人）→ execute_request
 根本原因：默认放行 + 缺少职责分离校验。
@@ -415,7 +415,7 @@ execute_approved_plan(plan_id)
 问题等级：P0
 所属模块：执行（batch）
 问题描述：create_batch 接受任意 cluster_ids + plan_id，execute_batch 直接读 RepairPlan.plan_json 并对每个 cluster 调 executor execute_plan。全程没有审批状态校验（pending/cancelled 均可执行）、没有 check_cluster_permission、没有 audit 写入；execute 用 asyncio.create_task 异步，接口立即返回 running。_exec_item 在无 plan_json 时默认 success=True。
-代码位置：api-server/app/api/batch.py:14-31；api-server/app/services/batch_service.py:42-125
+代码位置：api/app/api/batch.py:14-31；api/app/services/batch_service.py:42-125
 涉及函数或类：create_batch / execute_batch / _run_strategy / _exec_item
 调用链：POST /api/v1/batch → POST /{id}/execute → execute_batch → executor_client.execute_plan(cluster_id, plan_id, plan_json)
 根本原因：批量能力被当作运维便利接口，未接入审批与 RBAC，也未做目标集群归属校验。
@@ -431,7 +431,7 @@ execute_approved_plan(plan_id)
 问题等级：P0
 所属模块：执行（MCP）
 问题描述：/mcp 使用 require_any_user（含 viewer/developer），tools/call 直接 td["handler"](args, context)，cluster_id 完全由调用方指定；exec_in_pod 的 permission=operate 但无任何拦截，且描述鼓励 apt-get/yum 安装与 sed -i 修改文件。模块 docstring 自认「如需审批控制，后续可在 tools/call 加拦截」。
-代码位置：api-server/app/api/mcp.py:1-10,53-54,87-110；services/tool_registry.py:1301-1318,108-113
+代码位置：api/app/api/mcp.py:1-10,53-54,87-110；services/tool_registry.py:1301-1318,108-113
 涉及函数或类：mcp_endpoint / _h_exec_in_pod / TOOL_REGISTRY
 调用链：POST /mcp {method:"tools/call", name:"exec_in_pod"} → td["handler"] → executor_client.exec_in_pod
 根本原因：MCP 作为「外部 AI 客户端入口」直接复用了 JWT 会话，未做能力降级。
@@ -447,7 +447,7 @@ execute_approved_plan(plan_id)
 问题等级：P0
 所属模块：执行（executor）
 问题描述：grpc.NewServer() 未配置任何拦截器/TLS/token 校验；所有 RPC（ExecuteCommand/ExecutePlan/BatchExecute/RunScript/DeleteResource/ScaleWorkload/ApplyWorkloadYaml/UpdateProbe/RollbackWorkload/ExecInPod）只要网络可达即可调用。docker-compose 将 9090 发布到宿主机全部网卡；K8s 侧仅靠 NetworkPolicy（CNI 不支持时无效）。
-代码位置：k8s-executor/cmd/executor/main.go:95-109；k8s-executor/internal/grpc/server.go:32-77,128-230；docker-compose.yml:20-23；k8s/networkpolicy.yaml:1-17
+代码位置：executor/cmd/executor/main.go:95-109；executor/internal/grpc/server.go:32-77,128-230；docker-compose.yml:20-23；k8s/networkpolicy.yaml:1-17
 涉及函数或类：NewServer / ExecuteCommand / ExecutePlan / RunScript / DeleteResource
 调用链：任意客户端 → :9090 → ExecutorService（无身份）→ client-go → 集群
 根本原因：服务间默认内网可信，认证只在 api-server 侧做。
@@ -463,7 +463,7 @@ execute_approved_plan(plan_id)
 问题等级：P0
 所属模块：执行（K8s 资源操作）
 问题描述：delete workload/object、scale（可降到 0）、rollout restart、rollback、recreate、apply YAML、env/mounts/probe 修改、exec in pod、node cordon/drain/isolate/labels/taints 等均只依赖 require_operator + _deny_cluster(operate)。审批机制只在「AI 计划」链路生效，人工直接改集群不受任何审批约束；resources.py 全文件仅 3 处写 audit。
-代码位置：api-server/app/api/resources.py:591,745,770,1025,1138,1151,1270,1379,1398,1450,1475,2454,2816
+代码位置：api/app/api/resources.py:591,745,770,1025,1138,1151,1270,1379,1398,1450,1475,2454,2816
 涉及函数或类：delete_workload / scale_workload / rollout_workload / rollback_workload / update_probe / node_drain / exec_pod
 调用链：前端集群管理 → PUT/DELETE /clusters/{id}/... → executor_client.*
 根本原因：把「RBAC 有权限」等同于「可以直接变更」，审批只覆盖自动化链路。
@@ -479,7 +479,7 @@ execute_approved_plan(plan_id)
 问题等级：P0
 所属模块：执行（agent 接入）
 问题描述：安装模板为 pull 模式创建 type=NodePort 的 Service（可选 nodePort），agent 侧 pull-token 为空时 pullAuthOK 直接放行；未配置证书时 gRPC 明文。agent 挂载的 ClusterRole 是 apiGroups/resources 全量 + create/update/patch/delete + impersonate。bridge 暴露完整 ExecutorService（含 ExecuteCommand/ExecutePlan）。
-代码位置：api-server/app/api/clusters.py:395-426,444-455；k8s-executor/internal/agentbridge/bridge.go:164-240；k8s-executor/cmd/agent/main.go:103,214-215
+代码位置：api/app/api/clusters.py:395-426,444-455；executor/internal/agentbridge/bridge.go:164-240；executor/cmd/agent/main.go:103,214-215
 涉及函数或类：ServePull / pullUnaryAuth / pullAuthOK / Bridge.Call
 调用链：外部 → NodePort 9100 → agent ExecutorService → 集群 API
 根本原因：pull 模式为「内网调试」放宽了认证，但安装模板默认暴露 NodePort。
@@ -495,7 +495,7 @@ execute_approved_plan(plan_id)
 问题等级：P1
 所属模块：执行（定时任务）
 问题描述：create_task 接受 script_content，run-now 异步执行；script 类型由 executor 创建 busybox Job 执行 `/bin/sh -c <script>`（无内容校验）。restart/scale 类型拼 kubectl 命令直接执行。仅写 CustomTaskLog，无 audit，无审批，无集群权限校验（create 时不校验 cluster 归属）。
-代码位置：api-server/app/api/custom_tasks.py:28-46,77-82；services/scheduler_service.py:45-107；k8s-executor/internal/script/runner.go:32-88
+代码位置：api/app/api/custom_tasks.py:28-46,77-82；services/scheduler_service.py:45-107；executor/internal/script/runner.go:32-88
 涉及函数或类：create_task / run_now / execute_task / Runner.RunScript
 调用链：POST /custom-tasks → POST /{id}/run-now → execute_task → run_script → 建 Job
 根本原因：任务调度被当作「运维脚本平台」，未纳入变更管控。
@@ -511,7 +511,7 @@ execute_approved_plan(plan_id)
 问题等级：P1
 所属模块：执行（executions）
 问题描述：POST /executions/{plan_id}/rollback 只要求 require_operator，直接取 plan.plan_json 的 rollback_command 交 executor 执行；不校验调用者对该集群的权限，不校验是否审批人，不要求二次确认（前端仅 Popconfirm）。回滚本身是变更操作。
-代码位置：api-server/app/api/executions.py:59-114
+代码位置：api/app/api/executions.py:59-114
 涉及函数或类：rollback_execution / _rollback_steps
 调用链：POST /executions/{plan_id}/rollback → executor_client.rollback_plan
 根本原因：回滚被视为「恢复动作」而豁免管控。
@@ -527,7 +527,7 @@ execute_approved_plan(plan_id)
 问题等级：P1
 所属模块：执行（alert-actions）
 问题描述：dispatch_action 在 gate=auto 时创建 RepairPlan 后立即 asyncio.create_task(execute_approved_plan(plan_id))；由于没有审批单，execute_approved_plan 的审批校验被跳过（appr=None）。mode 缺省 by_env → 非 prod 即 full，几乎全部动作 auto。接口也未校验调用者对该告警集群的权限。
-代码位置：api-server/app/services/alert_action_service.py:214-257；alert_auto_service.py:696-710
+代码位置：api/app/services/alert_action_service.py:214-257；alert_auto_service.py:696-710
 涉及函数或类：dispatch_action / execute_approved_plan / _automation_mode
 调用链：POST /alerts/{id}/actions/{key}/dispatch → gate=auto → execute_approved_plan（无审批）
 根本原因：把「AI 自主处置」的授权模型复用到「人手动点击」，但未加人工确认。
@@ -543,7 +543,7 @@ execute_approved_plan(plan_id)
 问题等级：P1
 所属模块：执行（授权策略）
 问题描述：rollback_deployment 仅标 yellow，prod 且「无用户感知」即 auto；fix_image_pull_secret（修改工作负载 imagePullSecrets）、drain_traffic（摘流）为 green，prod 无感知也 auto；delete_stuck_pod 在 alert_auto_service 被硬编码为永远 auto。yellow 的判定条件「非生产 或 无感知」使生产多副本服务成为默认可自动对象。
-代码位置：api-server/app/services/action_registry.py:27-88；autonomy_gate.py:205-221；alert_auto_service.py:653-656；user_impact.py:10-22
+代码位置：api/app/services/action_registry.py:27-88；autonomy_gate.py:205-221；alert_auto_service.py:653-656；user_impact.py:10-22
 涉及函数或类：evaluate / judge_user_impact / _evaluate_autonomy_gate
 调用链：process_alert → _evaluate_autonomy_gate → gate=auto → _execute_auto_plan
 根本原因：风险分级以「是否中断流量」为唯一维度，未考虑「变更可逆性/影响版本」。
@@ -559,7 +559,7 @@ execute_approved_plan(plan_id)
 问题等级：P1
 所属模块：执行（授权策略）
 问题描述：PUT /settings/automation-policy 接受 mode=full 并同时写旧键 automation_mode；full 下 red/低置信度/prod 用户可感知全部放行，节点 cordon+drain 也直接执行。接口只要求 admin，无二次确认、无变更审计、无生效范围提示。
-代码位置：api-server/app/api/settings.py:64-110；autonomy_gate.py:168-174；alert_auto_service.py:3305-3311,2387-2404
+代码位置：api/app/api/settings.py:64-110；autonomy_gate.py:168-174；alert_auto_service.py:3305-3311,2387-2404
 涉及函数或类：update_automation_policy / evaluate / _process_node_alert
 调用链：PUT /settings/automation-policy {mode:"full"} → 所有告警自动执行
 根本原因：把「总开关」做成普通设置项。
@@ -575,7 +575,7 @@ execute_approved_plan(plan_id)
 问题等级：P1
 所属模块：执行（execution）
 问题描述：plan_runner.run_plan 对失败步骤只置 progress.success=false，不抛异常；execute_approved_plan 仅按异常判断，循环里只 logger.info，随后无条件 plan.status="completed"。平台动作失败会 break，但同样不抛。结果：执行失败的计划显示「已完成」，后续验证若因资源本就就绪而返回 True，则告警置 resolved 并写「验证通过」。
-代码位置：api-server/app/services/approval_service.py:896-929；services/plan_runner.py:100-160
+代码位置：api/app/services/approval_service.py:896-929；services/plan_runner.py:100-160
 涉及函数或类：execute_approved_plan / run_plan
 调用链：execute_approved_plan → plan_runner.run_plan → progress(success=false) → plan.status=completed
 根本原因：执行结果只看异常，未消费 progress 的 success 聚合。
@@ -591,7 +591,7 @@ execute_approved_plan(plan_id)
 问题等级：P1
 所属模块：执行（验证）
 问题描述：verify_repair_outcome 对 node/db_connection/host/vm 或无法推断 Deployment 的资源返回 None；execute_approved_plan 在 repaired is None 时把告警置 resolved，message 追加「已执行；未验证」。这等于「无法证明成功」被当作「成功关单」；对节点 drain/DB 变更尤其危险。
-代码位置：api-server/app/services/approval_service.py:1000-1016；alert_auto_service.py:1472-1490
+代码位置：api/app/services/approval_service.py:1000-1016；alert_auto_service.py:1472-1490
 涉及函数或类：execute_approved_plan / verify_repair_outcome
 调用链：执行完成 → verify None → alert.status=resolved
 根本原因：缺少「未验证」独立终态与人工复核队列。
@@ -607,7 +607,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：执行（验证）
 问题描述：verify_action 的 deadline 字典以「verify 口径」为 key（pod_ready_180s 等），但调用方传的是 action_key（rebuild_pod 等），实际恒取默认 180s；pod_gone_or_recreated 分支在 get_pod_status 返回 success=False（集群不可达/权限错误）时直接 return True「Pod 已删除/重建」，构成假成功。
-代码位置：api-server/app/services/action_verify.py:62-68,73-78；alert_auto_service.py:1317
+代码位置：api/app/services/action_verify.py:62-68,73-78；alert_auto_service.py:1317
 涉及函数或类：verify_action
 调用链：_execute_auto_plan → verify_action(action_key, alert)
 根本原因：两套标识（action key 与 verify spec）混用；失败语义未区分「NotFound」与「调用失败」。
@@ -623,7 +623,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：执行（execution）
 问题描述：approve 后的执行是进程内 asyncio.create_task；无任务表、无重试、无启动补偿。进程重启/发布窗口内批准的单据会停在 approved + plan=pending，最终被 close_stale_repair_plans 置 cancelled，审批「已通过但永不执行」且无告警。
-代码位置：api-server/app/services/approval_service.py:466,851-878；services/repair_plan_service.py:34-60
+代码位置：api/app/services/approval_service.py:466,851-878；services/repair_plan_service.py:34-60
 涉及函数或类：approve / execute_approved_plan / close_stale_repair_plans
 调用链：approve → create_task → 进程退出 → 无恢复
 根本原因：执行未做成可恢复的作业。
@@ -639,7 +639,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：执行（execution）
 问题描述：execute_approved_plan 的「查状态→置 executing」跨两个事务，无行锁/唯一约束，两个触发源可同时通过；batch 与审批执行可并发跑同一 plan（batch 只锁 batch id）；POST /approvals 无去重，多张单据时执行取「最新一张」，新建 pending 单会阻塞已 approved 单的执行。
-代码位置：api-server/app/services/approval_service.py:860-892；services/batch_service.py:42-68
+代码位置：api/app/services/approval_service.py:860-892；services/batch_service.py:42-68
 涉及函数或类：execute_approved_plan / execute_batch
 调用链：approve(immediate) 与 batch execute 并发 → 双执行
 根本原因：缺「执行中」原子抢占。
@@ -655,7 +655,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：执行（明细）
 问题描述：只有 executor 的 GrayExecutor/RollbackPlan 会写 execution_logs；plan_runner 本地执行的 platform_action（update_probe、rollback_deployment）只返回 progress，不落库。前端 ExecutionDetail/ExecutionsPage 轮询 execution_logs，因此这类计划「无步骤、无输出」，回滚时也找不到 step 记录可更新。
-代码位置：api-server/app/services/plan_runner.py:32-113；k8s-executor/internal/executor/gray_release.go:132-153；api/executions.py:33-56
+代码位置：api/app/services/plan_runner.py:32-113；executor/internal/executor/gray_release.go:132-153；api/executions.py:33-56
 涉及函数或类：run_plan / _run_platform_action / recordLog
 调用链：execute_approved_plan → run_plan(platform_action) → 无 ExecutionLog 写入
 根本原因：执行路径双轨（本地/远端），日志写入只在远端。
@@ -671,7 +671,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：审计
 问题描述：update_audit_record 修改字段后只重算本行 hash_value，不更新后续记录的 previous_hash（也无法更新，链式依赖单向）。因此第一次 upsert 之后，verify_audit_chain 必报 integrity_ok=False；而 alert_auto_service 大量使用 update 追加 execution_detail/decision_score，等于常态断链。
-代码位置：api-server/app/services/audit_service.py:76-113,116-138
+代码位置：api/app/services/audit_service.py:76-113,116-138
 涉及函数或类：update_audit_record / verify_audit_chain
 调用链：process_alert → update_audit_record → 链断 → POST /audit/verify-chain
 根本原因：可变字段与不可变哈希链冲突（应 append-only）。
@@ -687,7 +687,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：审计
 问题描述：AuditRecord 只有 5 段自由文本 + trace；没有 actor、action、cluster_id、namespace、resource、result、before/after 结构化列，查询只能在 Python 侧解析 trigger_snapshot。多路径（审批创建）不写 trigger_snapshot，导致业务维度筛选失效。
-代码位置：api-server/app/models/audit.py:11-26；services/audit_service.py:13-28,158-220
+代码位置：api/app/models/audit.py:11-26；services/audit_service.py:13-28,158-220
 涉及函数或类：AuditRecord / _parse_business / search_audit
 调用链：/audit/search?cluster_id=... → Python 过滤
 根本原因：审计表按「AI 决策链」设计，未按「操作审计」设计。
@@ -703,7 +703,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：审计
 问题描述：全仓库 create/update_audit_record 仅出现在 alert_auto、host_*、approval、resources(3 处)、executions、alerts、sql_task、action_verify。batch、alert_actions、custom_tasks、mcp、terminal、resource_governance_ctl 均无审计调用，这些恰是「直接改变集群」的入口。
-代码位置：api-server/app/api/batch.py、alert_actions.py、custom_tasks.py、mcp.py、terminal.py、resource_governance_ctl.py（grep 无 audit_service）
+代码位置：api/app/api/batch.py、alert_actions.py、custom_tasks.py、mcp.py、terminal.py、resource_governance_ctl.py（grep 无 audit_service）
 涉及函数或类：各入口 handler
 调用链：任意上述入口 → executor_client
 根本原因：审计按链路零散埋点，无统一中间件。
@@ -719,7 +719,7 @@ execute_approved_plan(plan_id)
 问题等级：P3
 所属模块：执行（内部回调）
 问题描述：/alerts/{id}/auto-process 与 /recovery-notify 的 X-Internal-Token 直接与 settings.JWT_SECRET_KEY 比较，密钥复用使「签发会话」与「内部触发」耦合；密钥泄露时攻击者可无限制触发自动处置，且无法独立轮换。
-代码位置：api-server/app/api/alerts.py:532-560
+代码位置：api/app/api/alerts.py:532-560
 涉及函数或类：auto_process_alert / recovery_notify_alert
 调用链：k8s-executor watcher → POST /alerts/{id}/auto-process
 根本原因：缺少独立服务间凭证。
@@ -735,7 +735,7 @@ execute_approved_plan(plan_id)
 问题等级：P3
 所属模块：执行（终端）
 问题描述：WebSocket 终端从 query_params 取 token，易被网关/代理访问日志、浏览器历史记录留存；终端本身是 operate 级能力。
-代码位置：api-server/app/api/terminal.py:38-55
+代码位置：api/app/api/terminal.py:38-55
 涉及函数或类：ws_exec_pod / _resolve_user
 调用链：ws://.../exec?token=JWT
 根本原因：浏览器 WebSocket 无法自定义 Header 的折中方案。
@@ -751,7 +751,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：执行（数据面）
 问题描述：k8s-executor 直连 MySQL（GORM）并写 alerts/execution_logs，watcher 也会更新告警状态；这些写入不经过 api-server 的 ORM 钩子与审计。任何能调用 executor（见 EXE-03/05）的人可间接改库；schema 由 api-server alembic 管理，双写者存在漂移风险。
-代码位置：k8s-executor/cmd/executor/main.go:45-47；internal/watcher/sink.go:196-215；internal/executor/gray_release.go:132-153
+代码位置：executor/cmd/executor/main.go:45-47；internal/watcher/sink.go:196-215；internal/executor/gray_release.go:132-153
 涉及函数或类：watcher sink / recordLog
 调用链：executor → GORM → MySQL（alerts、execution_logs）
 根本原因：为实时性引入第二写者，未做写入白名单。
@@ -767,7 +767,7 @@ execute_approved_plan(plan_id)
 问题等级：P2
 所属模块：执行（参数完整性）
 问题描述：审批单只存 plan_id，不存 plan 的 hash/version/步骤快照；执行时读 DB 现值。repair_recurrence 等路径会整段重写 plan_json；运维改库亦可。批准的内容与实际执行内容可能不同，且审批详情页只展示 plan_json 前 200 字，人无法核对完整步骤。
-代码位置：api-server/app/services/approval_service.py:350-412,882-896；services/repair_recurrence_service.py:147-158；api/approvals.py:157-173
+代码位置：api/app/services/approval_service.py:350-412,882-896；services/repair_recurrence_service.py:147-158；api/approvals.py:157-173
 涉及函数或类：create_approval / execute_approved_plan / get_approval
 调用链：create_approval（无 hash）→ plan_json 被改写 → execute_approved_plan 执行新内容
 根本原因：审批对象是「可变行」而非「不可变快照」。
@@ -797,7 +797,7 @@ execute_approved_plan(plan_id)
 - Service：`approval_service.py`（全量 1055 行）、`db_approval_service.py`、`action_registry.py`、`action_verify.py`、`autonomy_gate.py`、`decision_engine.py`、`command_guard.py`、`audit_service.py`、`alert_action_service.py`、`alert_auto_service.py`（关键段：600-760、900-1010、1270-1340、1470-1560、2340-2420、3255-3430、3490-3560）、`plan_runner.py`、`batch_service.py`、`scheduler_service.py`、`repair_plan_service.py`、`repair_recurrence_service.py`、`user_permission_service.py`、`user_impact.py`、`tool_registry.py`（注册段 + exec_in_pod）
 - Model：`approval.py`、`approval_flow.py`、`execution.py`、`task.py`、`repair_plan.py`、`audit.py`、`decision.py`
 - Middleware：`permission.py`
-- Go：`k8s-executor/cmd/executor/main.go`、`internal/grpc/server.go`（RPC 清单与鉴权）、`internal/executor/execute.go`（白名单/危险命令）、`internal/agentbridge/bridge.go`（pull 鉴权）、`internal/script/runner.go`、`internal/executor/gray_release.go`、`rollback.go`
+- Go：`executor/cmd/executor/main.go`、`internal/grpc/server.go`（RPC 清单与鉴权）、`internal/executor/execute.go`（白名单/危险命令）、`internal/agentbridge/bridge.go`（pull 鉴权）、`internal/script/runner.go`、`internal/executor/gray_release.go`、`rollback.go`
 - 部署：`docker-compose.yml`、`k8s/services.yaml`、`k8s/deployments.yaml`、`k8s/networkpolicy.yaml`
 - 前端：`pages/ApprovalList.tsx`、`AlertHandling.tsx`、`ExecutionsPage.tsx`、`ExecutionDetail.tsx`（扫读）、`components/AlertActionPanel.tsx`（扫读）
 - 规范：`docs/architecture/audit/_AUDIT_TEMPLATE.md`、`04-system-architecture.md`

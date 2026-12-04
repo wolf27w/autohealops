@@ -18,7 +18,7 @@
 2. **角色层是「后端强校验 + 单点函数」**：`require_role()` 25 行实现全部角色判定（`middleware/permission.py:9-25`），无任何资源概念；角色只有 4 个，且 `admin` 在 `check_cluster_permission` 里直接 `return True` 短路（`services/user_permission_service.py:44-45`）。
 3. **资源层是「后加的能力，靠人工逐接口接入」**：`check_cluster_permission` / `check_db_permission` 存在且语义正确（直接授权 ∪ 项目授权取最高，权重 read=1/operate=2/manage=manager=3），但**没有统一中间件/装饰器**，全靠 handler 里手写 `if denied := await _deny_cluster(...)`。
 4. **最严重的一条：MCP 接口绕过工具权限闸门**。`POST /mcp` 的 `tools/call` 直接 `await td["handler"](args, context)`（`api/mcp.py:106-108`），既不走 `execute_tool()` 的 `allow_operate` 闸门，也不校验 `cluster_id` 归属 → **任何登录用户（含 viewer）可对任意集群的任意 Pod 执行容器内命令**（PERM-01，P0）。
-5. **第二条 P0：`custom-tasks` 的 `script` 类型 = 任意集群任意 shell**。`POST /api/v1/custom-tasks`（`require_operator`）接受任意 `cluster_id` + `script_content`，调度器把脚本交给 executor 以 `/bin/sh -c` 起 Job（`services/scheduler_service.py:82-83` → `k8s-executor/internal/script/*.go:53`），**既不校验集群授权也不走审批**（PERM-02）。
+5. **第二条 P0：`custom-tasks` 的 `script` 类型 = 任意集群任意 shell**。`POST /api/v1/custom-tasks`（`require_operator`）接受任意 `cluster_id` + `script_content`，调度器把脚本交给 executor 以 `/bin/sh -c` 起 Job（`services/scheduler_service.py:82-83` → `executor/internal/script/*.go:53`），**既不校验集群授权也不走审批**（PERM-02）。
 6. **第三个跨集群执行缺口：`/api/v1/batch`**。`create_batch`/`execute_batch` 均为 `require_operator`，`cluster_ids` 完全由请求体决定（`api/batch.py:14-31`），无一条授权判断（PERM-03）。
 7. **命名空间越权真实存在**：`apply_workload` / `apply_object_yaml` 用**请求体里的 namespace** 做鉴权，但 executor 在解析 YAML 后**用 YAML 里的 namespace 覆盖**（`internal/executor/pod_list_events.go:467-469`）→ 有 `dev` 命名空间 operate 的人可写入 `prod`（PERM-04，P1）。
 8. **只读类资源接口没有租户隔离**：告警列表/详情/处置、审批列表/详情、执行日志/回滚、统计，全部只判角色不判集群归属（`alerts.py:60`、`approvals.py:31,157`、`executions.py:38,66`）→ viewer 能看到全平台告警与诊断详情（PERM-05/PERM-06）。
@@ -284,8 +284,8 @@ req.approved_by = username
   exec_in_pod 在注册表里被标为 permission="operate"（tool_registry.py:1309），
   但其 handler 只做 executor_client.exec_in_pod 透传（tool_registry.py:108-113）。
 代码位置：
-  api-server/app/api/mcp.py:83-114（tools/call 分支，关键 106-108、94-100）
-  api-server/app/services/tool_registry.py:1299-1312（exec_in_pod 定义）、1815-1823（被绕过的闸门）
+  api/app/api/mcp.py:83-114（tools/call 分支，关键 106-108、94-100）
+  api/app/services/tool_registry.py:1299-1312（exec_in_pod 定义）、1815-1823（被绕过的闸门）
 涉及函数或类：mcp_endpoint、TOOL_REGISTRY[name]["handler"]、_h_exec_in_pod
 调用链：
   任意登录用户 → POST /mcp {"method":"tools/call","params":{"name":"exec_in_pod",
@@ -326,13 +326,13 @@ req.approved_by = username
                                          task.cluster_id, task.script_content, ...)
   （services/scheduler_service.py:82-83），executor 侧以
       Command: []string{"/bin/sh", "-c", scriptContent}
-  起一个 Job（k8s-executor/internal/script/runner.go:53）。
+  起一个 Job（executor/internal/script/runner.go:53）。
   全链路没有 check_cluster_permission、没有 command_guard 校验、没有审批、没有审计。
   同类入口还有 `POST /{id}/run-now`、`/{id}/toggle`（custom_tasks.py:68-86）。
 代码位置：
-  api-server/app/api/custom_tasks.py:28-39、68-86
-  api-server/app/services/scheduler_service.py:69-83
-  k8s-executor/internal/script/runner.go:32-60（尤其 53 行）
+  api/app/api/custom_tasks.py:28-39、68-86
+  api/app/services/scheduler_service.py:69-83
+  executor/internal/script/runner.go:32-60（尤其 53 行）
 涉及函数或类：create_task、run_now、scheduler_service._run_task、script.Runner.RunScript
 调用链：
   operator → POST /api/v1/custom-tasks {cluster_id:任意, task_type:"script",
@@ -369,8 +369,8 @@ req.approved_by = username
   （api/batch.py:14-19）。执行时 batch_service.execute_batch 逐集群下发
   execute_plan（services/batch_service.py:42-100）。
 代码位置：
-  api-server/app/api/batch.py:14-31
-  api-server/app/services/batch_service.py:42-100
+  api/app/api/batch.py:14-31
+  api/app/services/batch_service.py:42-100
 涉及函数或类：create_batch、execute_batch、batch_service.execute_batch
 调用链：
   operator → POST /batch {cluster_ids:[<无授权集群>], plan_id:<任意计划>} → /execute
@@ -397,16 +397,16 @@ req.approved_by = username
   （resources.py:1008-1016），随后把整份 YAML 交给 executor。
   executor 侧在解析 YAML 后**用 YAML 里的 namespace 覆盖入参**：
       if ns := obj.GetNamespace(); ns != "" { namespace = ns }
-  （k8s-executor/internal/executor/pod_list_events.go:467-469），随后
+  （executor/internal/executor/pod_list_events.go:467-469），随后
       ri.Namespace(namespace).Apply(...)
   → 鉴权对象与实际写入对象可以不一致。
   PUT /objects/{kind}/yaml 更粗糙：用逐行扫描 `namespace:` 文本猜命名空间
   （resources.py:752-759），YAML 里 data 值中出现 `namespace:` 行就会取错，
   且缺失时退化为「集群级校验」（ns=""），执行时又落到 default（pod_list_events.go:470-472）。
 代码位置：
-  api-server/app/api/resources.py:1002-1021（apply_workload）
-  api-server/app/api/resources.py:744-767（apply_object_yaml）
-  k8s-executor/internal/executor/pod_list_events.go:450-491（YAML 覆盖 namespace）
+  api/app/api/resources.py:1002-1021（apply_workload）
+  api/app/api/resources.py:744-767（apply_object_yaml）
+  executor/internal/executor/pod_list_events.go:450-491（YAML 覆盖 namespace）
 涉及函数或类：apply_workload、apply_object_yaml、_deny_cluster、Executor.ApplyWorkloadYaml
 调用链：
   有 dev ns operate 的用户 → POST /workloads/apply {namespace:"dev", yaml:{metadata:{namespace:"prod"}}}
@@ -438,7 +438,7 @@ req.approved_by = username
   alert.cluster_id 直接下发回滚（executions.py:66-90），无 check_cluster_permission。
   回滚有审计（101-108），但读取没有任何审计与隔离。
 代码位置：
-  api-server/app/api/executions.py:37-64（GET）、66-113（rollback）
+  api/app/api/executions.py:37-64（GET）、66-113（rollback）
 涉及函数或类：get_execution、rollback_execution
 调用链：
   viewer → GET /api/v1/executions/1..N（遍历）→ 拿到所有修复步骤命令与 stdout/stderr
@@ -472,9 +472,9 @@ req.approved_by = username
   对比：clusters 列表做了 visible 过滤（clusters.py:753），tickets 与 trace 也做了
   （ticket_service.py:229、trace_service.py:795），说明能力存在但未推广。
 代码位置：
-  api-server/app/api/alerts.py:60、225、240、308、468、485、640
-  api-server/app/api/approvals.py:31、157
-  api-server/app/services/user_permission_service.py:24-49（未被复用的可见性函数）
+  api/app/api/alerts.py:60、225、240、308、468、485、640
+  api/app/api/approvals.py:31、157
+  api/app/services/user_permission_service.py:24-49（未被复用的可见性函数）
 涉及函数或类：list_alerts、get_alert、resolve_alert、list_approvals、get_approval
 调用链：viewer → GET /alerts?status=all → 全平台告警（含 namespace/资源名/故障详情/AI 结论）
 根本原因：告警是「平台级运营视角」设计的，引入项目制后未回补租户过滤。
@@ -503,8 +503,8 @@ req.approved_by = username
      而同一文件的 `PUT /db-connections/{id}/approval-policy` 反而有 can_approve_db 校验（67-69）。
   3) 策略默认全 false（_default_policy_dict，db_approvals.py:43-52）→ 新库默认「无需审批」。
 代码位置：
-  api-server/app/api/db_approvals.py:112-168（建单）、270-299（审批）
-  api-server/app/services/db_approval_service.py:109-127、297-315
+  api/app/api/db_approvals.py:112-168（建单）、270-299（审批）
+  api/app/services/db_approval_service.py:109-127、297-315
 涉及函数或类：create_db_approval、approve_db_approval、can_approve_db、create_request
 调用链：
   managerA → POST /db-approvals {conn_id:X, kind:"ddl", sql:"DROP TABLE ..."}
@@ -534,8 +534,8 @@ req.approved_by = username
   而 `_check_approver_permission` 在 approvers 为空时**跳过校验直接放行**（207-211），
   即「申请人自批」在流程配置缺失时是默认行为。
 代码位置：
-  api-server/app/services/approval_service.py:79-137、197-225、415-475
-  api-server/app/services/user_permission_service.py:121-140（resolve_project_managers，唯一与资源相关的审批人来源）
+  api/app/services/approval_service.py:79-137、197-225、415-475
+  api/app/services/user_permission_service.py:121-140（resolve_project_managers，唯一与资源相关的审批人来源）
 涉及函数或类：_expand_flow、_expand_dual_approvers、_check_approver_permission、approve
 调用链：alert → create_approval → flow 展开 approvers → 通知 → approve(username ∈ approvers)
 根本原因：审批流按「组织角色」建模，未与「资源授权」对齐（双人审批的 manager 节点是唯一例外）。
@@ -561,9 +561,9 @@ req.approved_by = username
   （118-138）。于是「只读授权」的用户可以在容器里执行任意命令（含写文件、装包、读取
   挂载的 Secret、访问 SA token）。
 代码位置：
-  api-server/app/api/agent.py:133、294、349
-  api-server/app/services/agent_service.py:118-160
-  api-server/app/services/tool_registry.py:1299-1312
+  api/app/api/agent.py:133、294、349
+  api/app/services/agent_service.py:118-160
+  api/app/services/tool_registry.py:1299-1312
 涉及函数或类：create_session、_execute_tool、AGENT_OPERATE_WHITELIST
 调用链：read 用户 → 建会话（read 通过）→ deep 诊断 → LLM 决定 exec_in_pod
   → allow_operate=True → 容器内执行
@@ -595,10 +595,10 @@ req.approved_by = username
    - db_approvals.py（建单/审批/驳回/下载导出结果）
    - resources.py 的 delete_workload / scale / rollout / rollback / env / mounts（仅 3 处有）
 代码位置（举例）：
-  api-server/app/api/clusters.py:661-925（无 audit）
-  api-server/app/api/permissions.py:32-159（无 audit）
-  api-server/app/api/resources.py:1137-1150（delete_workload 无 audit）
-  api-server/app/api/db_approvals.py:112-330（无 audit）
+  api/app/api/clusters.py:661-925（无 audit）
+  api/app/api/permissions.py:32-159（无 audit）
+  api/app/api/resources.py:1137-1150（delete_workload 无 audit）
+  api/app/api/db_approvals.py:112-330（无 audit）
 涉及函数或类：各 handler；audit_service.create_audit_record
 调用链：写操作 → DB/K8s 变更 → （无记录）
 根本原因：审计靠每个 handler 手写一行，没有全局中间件或 ORM hook 兜底。
@@ -624,9 +624,9 @@ req.approved_by = username
   也没有 role 参与判定。即「是否能写」由调用方（agent_service 硬编码 True）决定，
   工具层没有独立判断能力。
 代码位置：
-  api-server/app/services/tool_registry.py:1794-1832
-  api-server/app/services/agent_service.py:141-160
-  api-server/app/api/mcp.py:94-108（绕过）
+  api/app/services/tool_registry.py:1794-1832
+  api/app/services/agent_service.py:141-160
+  api/app/api/mcp.py:94-108（绕过）
 涉及函数或类：execute_tool、_h_exec_in_pod 等全部 handler
 调用链：agent_service._execute_tool → execute_tool → handler（无 user 上下文）
 根本原因：工具注册表设计时把「授权」外置给调用方，未把 user 纳入 context 契约的强制项。
@@ -653,8 +653,8 @@ req.approved_by = username
   默认流程节点是 duty → group_all(include_admin=True)（models/approval_flow.py:55-58），
   正常有 admin 时不会触发；但「值班人缺失 + on_empty=next + 无 admin 账号」即可命中 1)。
 代码位置：
-  api-server/app/services/approval_service.py:79-137、197-225
-  api-server/app/models/approval_flow.py:55-58
+  api/app/services/approval_service.py:79-137、197-225
+  api/app/models/approval_flow.py:55-58
 涉及函数或类：_expand_flow、_check_approver_permission
 调用链：create_approval → _expand_flow → approvers=[current_user] → 同人调用 /decide
 根本原因：为兼容「旧数据/流程缺配」做了宽松兜底，未区分「历史兼容」与「新建单据」。
@@ -674,17 +674,17 @@ req.approved_by = username
 所属模块：服务间鉴权
 问题描述：
   X-Internal-Token 直接等于用户 JWT 的签名密钥：
-   ai_proxy.py:23、ai_client.py:28、alerts.py:539,553、ai-service/app/main.py:46，
+   ai_proxy.py:23、ai_client.py:28、alerts.py:539,553、ai/app/main.py:46，
    Go 侧 internal/config/config.go 同样取 JWT_SECRET_KEY。
   于是「拿到内部 token 的组件」可同时伪造任意用户身份的 JWT；
   反之「泄露的 JWT 密钥」可调用 /alerts/{id}/auto-process 触发自动诊断修复链。
   另外 ai-service 的 CORS 是 allow_origins=["*"] 且 allow_credentials=True
-  （ai-service/app/main.py:59-64），浏览器侧组合不合法但配置意图过宽。
+  （ai/app/main.py:59-64），浏览器侧组合不合法但配置意图过宽。
 代码位置：
-  api-server/app/api/ai_proxy.py:23
-  api-server/app/clients/ai_client.py:28
-  api-server/app/api/alerts.py:536-545、547-560
-  ai-service/app/main.py:37-48、59-64
+  api/app/api/ai_proxy.py:23
+  api/app/clients/ai_client.py:28
+  api/app/api/alerts.py:536-545、547-560
+  ai/app/main.py:37-48、59-64
 涉及函数或类：_internal_headers、internal_auth_middleware、auto_process_alert
 调用链：持有 JWT_SECRET_KEY 者 → POST /alerts/1/auto-process（X-Internal-Token）
   → process_alert → AI 诊断 + 自动修复
@@ -711,9 +711,9 @@ req.approved_by = username
   3) DELETE /alert-silences/{id}、/inhibitions/{id}（alert_silences.py:114,291）require_operator，
      不校验 cluster 归属 → 可删他人集群的静默规则（影响告警抑制，隐蔽）。
 代码位置：
-  api-server/app/api/db_connections.py:1613-1622
-  api-server/app/api/projects.py:123-140、232-243
-  api-server/app/api/alert_silences.py:114、291
+  api/app/api/db_connections.py:1613-1622
+  api/app/api/projects.py:123-140、232-243
+  api/app/api/alert_silences.py:114、291
 涉及函数或类：test_connection、list_project_users、delete_silence
 调用链：任意登录用户 → 上述接口
 根本原因：局部接口未纳入统一守卫，属漏接而非设计。
@@ -731,13 +731,13 @@ req.approved_by = username
 问题描述：
   1) POST /agent/proactive/scan（agent.py:505-524）require_operator，但 run_scan 不传用户可见
      集群（只传 user_id 用于落库）→ operator 可触发全平台巡检（AI 成本、全平台数据进入会话）；
-  2) `token != settings.JWT_SECRET_KEY`（alerts.py:539、553；ai-service/main.py:47）是**非恒时比较**，
+  2) `token != settings.JWT_SECRET_KEY`（alerts.py:539、553；ai/main.py:47）是**非恒时比较**，
      理论上有计时侧信道（实际可利用性极低，但要与 hmac.compare_digest 统一）；
   3) 全仓 webhook 验签已正确使用 hmac.compare_digest（webhooks.py:62,72,81），可作参照。
 代码位置：
-  api-server/app/api/agent.py:505-524
-  api-server/app/api/alerts.py:539、553
-  ai-service/app/main.py:47
+  api/app/api/agent.py:505-524
+  api/app/api/alerts.py:539、553
+  ai/app/main.py:47
 涉及函数或类：proactive_scan、auto_process_alert
 调用链：operator → /agent/proactive/scan → pds.run_scan（全平台）
 根本原因：内部接口按「可信内网」写死，未统一安全原语。
@@ -780,7 +780,7 @@ req.approved_by = username
 - `api/resources.py`（1-120、744-830、1002-1150、1280-1500、1860-2110、2420-2850 定向精读）
 - `api/db_connections.py`（337-450、672-830、1300-1400、1610-1650 定向精读）
 - `api/alerts.py`（55-125、225-330、528-560）、`api/host_terminal.py`（124-330、412-560）
-- `k8s-executor/internal/grpc/server.go`（40-240、647-680）、`cmd/executor/main.go`（88-115）、
+- `executor/internal/grpc/server.go`（40-240、647-680）、`cmd/executor/main.go`（88-115）、
   `internal/executor/execute.go`（85-240）、`pod_list_events.go`（450-520）、`internal/script/runner.go`、
   `internal/agentbridge/bridge.go`（160-210）、`internal/logstream/server.go`（1-110）
 - `k8s/networkpolicy.yaml`、`k8s/ingress.yaml`、`k8s/services.yaml`

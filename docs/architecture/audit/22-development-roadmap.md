@@ -30,7 +30,7 @@
   - Settings fail-fast（拒绝 change-me/短密钥）+ install.sh 随机填充（AUTH-02/SEC-04）
   - 独立 `INTERNAL_SERVICE_TOKEN`/mTLS 体系，与 JWT 密钥彻底分离（AUTH-01/ARCH-09/PERM-13）
   - 9090/9096/9100 全部加 token/mTLS 拦截器 + 关 reflection + IssueClientCert 拆 admin-only + pull-token 强制非空（EXE-03/SEC-02、K8S-04/AGT-01/SEC-03、EXE-05）
-  - compose 不发布 9090；NetworkPolicy 覆盖 executor/ai-service/agent-gateway/api-server
+  - compose 不发布 9090；NetworkPolicy 覆盖 executor/ai/agent-edge/api-server
 - **验收标准**：①无凭据 `grpcurl -plaintext` 打 9090/9096/9100 均 Unauthenticated；②`grpcurl list` 反射不返回服务列表；③用 `JWT_SECRET_KEY=change-me` 启动直接失败退出；④`X-Internal-Token` 与 JWT 签名密钥不再是同一字符串。
 - **风险**：内部调用点散落（26 个后台协程 + 多方回调），改 token 需全量回归；agent 存量集群需滚动重发证书。
 

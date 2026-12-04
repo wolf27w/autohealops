@@ -2,7 +2,7 @@
 
 - 审计对象：`/Users/wolf/Documents/project/autohealops`
 - 审计方式：**只读**源码审计（未改任何代码/配置/依赖，未安装依赖，未连任何数据库或生产环境，未执行 SQL，未做 git 写操作）
-- 审计范围：`api-server/app/api/db_*.py`、`oracle_clients.py`、`api-server/app/services/db_*.py` + `sql_task_service.py` + `slow_sql_fulltext_service.py` + `command_guard.py` + `action_registry.py` + `services/dialects/*` + `models/db_connection.py`/`db_approval.py`/`slow_sql*.py`/`sql_task.py`、`k8s-executor/internal/agentdb/*.go`、`frontend/src/pages/{DbDetail,DbResourceList,SqlTerminal,ApprovalList}.tsx`
+- 审计范围：`api/app/api/db_*.py`、`oracle_clients.py`、`api/app/services/db_*.py` + `sql_task_service.py` + `slow_sql_fulltext_service.py` + `command_guard.py` + `action_registry.py` + `services/dialects/*` + `models/db_connection.py`/`db_approval.py`/`slow_sql*.py`/`sql_task.py`、`executor/internal/agentdb/*.go`、`console/src/pages/{DbDetail,DbResourceList,SqlTerminal,ApprovalList}.tsx`
 - 结论口径：所有结论带 `文件:行`；跨库语义（MySQL/PG 服务端行为）标注为「服务端语义，需实测确认」，无法从源码确认的写「暂时无法确认」
 
 ---
@@ -199,7 +199,7 @@
 问题等级：P0
 所属模块：数据库审核（db_approvals / db_approval_service）
 问题描述：创建审核单时 kind 直接取自请求体（只校验枚举合法），action 也由请求方指定；执行审核单时先按 action 分支（import/create_db/drop_db），再按 kind 分支（query/write/ddl 决定 allow_write）。因此 operator 可提交 {kind:"query", action:"sql", sql:"delete from t"} 或 {kind:"query", action:"import", sql:"DROP TABLE x"}：策略只按 need_query 判断（默认 false 时甚至无需审核），执行时分别以 query 路径（dialect.query 仍会真实执行并 autocommit 提交）或 import 路径执行写操作。
-代码位置：api-server/app/api/db_approvals.py:120-155；api-server/app/services/db_approval_service.py:155-179,180-194
+代码位置：api/app/api/db_approvals.py:120-155；api/app/services/db_approval_service.py:155-179,180-194
 涉及函数或类：create_db_approval、db_approval_service.execute_request、classify_sql
 调用链：POST /api/v1/db-approvals → create_request(payload 原样落库) →（审批）→ execute_request → action/kind 分支 → _run_sql(allow_write=(kind!="query")) 或 db_direct_service.import_sql
 根本原因：kind 被当作「用户声明」而不是「由 SQL 推导的事实」；execute 分支对 kind 与 action/SQL 的一致性没有交叉校验。
@@ -216,7 +216,7 @@
 所属单位：数据库审核（db_approvals）
 所属模块：数据库审核
 问题描述：审批接口只校验 can_approve_db(user, conn_id)（admin 或该库所属项目的 manager），没有校验 approved_by ≠ requested_by；create 接口要求 operator，项目的 manager 通常同时具备 operator 角色，因此「自己提单、自己批准、立即执行」可闭环。
-代码位置：api-server/app/api/db_approvals.py:270-298；api-server/app/services/db_approval_service.py:297-314
+代码位置：api/app/api/db_approvals.py:270-298；api/app/services/db_approval_service.py:297-314
 涉及函数或类：approve_db_approval、can_approve_db
 调用链：POST /db-approvals（requested_by=当前用户）→ POST /db-approvals/{id}/approve（同一用户）→ execute_mode=immediate → execute_request
 根本原因：审批权限只看「能不能批这个库」，没有「能不能批这张单」的职责分离校验。
@@ -232,7 +232,7 @@
 问题等级：P0
 所属模块：SQL 执行（db_connections / dialects / agentdb）
 问题描述：所有「只读」入口都只取第一个词比对白名单（select/show/describe/desc/explain[/with]），既不做语法/AST 校验，也不设置只读事务或只读会话；仓库内不存在任何数据库级只读保障。首词为 select/with 但语义为写的语句因此可通行：WITH ... DELETE/UPDATE、SELECT ... INTO OUTFILE/DUMPFILE、SELECT ... FOR UPDATE（行锁阻塞）、EXPLAIN ANALYZE（PG 会真实执行）。直连时 query 走 dialect.query()，其内部 `cur.execute(sql)` + autocommit=True 会真实提交。
-代码位置：api-server/app/api/db_connections.py:352-353,1356-1357,1404；api-server/app/services/dialects/mysql.py:374-392；api-server/app/services/dialects/pg.py:134-152；k8s-executor/internal/agentdb/query.go:35-46,105-120
+代码位置：api/app/api/db_connections.py:352-353,1356-1357,1404；api/app/services/dialects/mysql.py:374-392；api/app/services/dialects/pg.py:134-152；executor/internal/agentdb/query.go:35-46,105-120
 涉及函数或类：query_connection、download_query、is_query_sql、MySQLDialect.query、PGDialect.query、isWriteSQL/HandleQuery
 调用链：POST /db-connections/{id}/query → head 白名单 → _run_sql(allow_write=False) → dialect.query → cur.execute(用户 SQL)
 根本原因：把「首词」当成「语句类别」，且把只读责任完全放在应用层文本检查上。
@@ -248,7 +248,7 @@
 问题等级：P1
 所属模块：数据源/执行链路
 问题描述：_info(readonly=True) 取 `readonly_username or username` / `readonly_password or password`；_db_ready 只要求「有任一密码」。因此只填主账号时，所有查询、导出、备份、EXPLAIN、慢 SQL 采集都用业务账号执行，只读完全依赖 DB-03 的首词检查。慢 SQL 摘要采集甚至固定用主账号（db_collector.py:212-213），与健康采集（只读优先）不一致。
-代码位置：api-server/app/services/dialects/mysql.py:38-52；pg.py:72-88；oracle.py:76-80；api-server/app/api/db_connections.py:407-418；api-server/app/services/db_collector.py:212-213
+代码位置：api/app/services/dialects/mysql.py:38-52；pg.py:72-88；oracle.py:76-80；api/app/api/db_connections.py:407-418；api/app/services/db_collector.py:212-213
 涉及函数或类：_info、_db_ready、collect_connection_slow_sql
 调用链：query/export/backup → connect(readonly=True) → _info → 回落主账号
 根本原因：把「没有只读账号」当成可接受状态，用主账号兜底；平台侧没有「只读账号必须配置」的强约束。
@@ -264,7 +264,7 @@
 问题等级：P1
 所属模块：数据源/备份
 问题描述：GET /db-connections/{id}/backup 仅要求 require_any_user + 连接 read 权限，直接流式返回「全库结构 + 全部数据」的 SQL 文本；不检查 need_export 策略、不写 audit_records、不限表数量。agent 侧对每张表执行 `SELECT *`（backup.go:120-148），直连侧同样全量导出。
-代码位置：api-server/app/api/db_connections.py:1242-1310；k8s-executor/internal/agentdb/backup.go:20-148
+代码位置：api/app/api/db_connections.py:1242-1310；executor/internal/agentdb/backup.go:20-148
 涉及函数或类：backup_database、BackupByKey、dumpTable
 调用链：GET /db-connections/{id}/backup → （agent）_agent_call("Backup")/(直连) db_direct_service.backup_sql → StreamingResponse
 根本原因：备份被当作「只读展示功能」，未纳入导出类操作的管控口径（审批 + 审计 + 开关）。
@@ -280,7 +280,7 @@
 问题等级：P1
 所属模块：数据源/导出
 问题描述：/export-result 会校验 allow_result_download 与 require_download_approval 并写审计；而 /query/download（同样返回 CSV 全量结果）只做首词白名单 + read 权限，不校验这两个开关、不查 need_export、不写审计。
-代码位置：api-server/app/api/db_connections.py:1350-1401（对比 1932-1985）
+代码位置：api/app/api/db_connections.py:1350-1401（对比 1932-1985）
 涉及函数或类：download_query、export_query_result
 调用链：POST /db-connections/{id}/query/download → _run_sql(limit=5000) → CSV Response
 根本原因：同一业务能力两套实现，策略只落在新通道上，旧通道未收口。
@@ -296,7 +296,7 @@
 问题等级：P1
 所属模块：数据源/导入与 DDL
 问题描述：（1）/import（admin）与 /import-chunk（admin）直接执行导入，全程无 _check_approval；（2）create_database / drop_database 的 agent 分支在 _check_approval 之前就 return，agent 库的建库/删库永不触发 ddl 审核；（3）execute_request 也以 action 优先，绕过 kind 审核（见 DB-01）。
-代码位置：api-server/app/api/db_connections.py:878-928、1119-1241、944-969、983-1009
+代码位置：api/app/api/db_connections.py:878-928、1119-1241、944-969、983-1009
 涉及函数或类：import_objects、import_chunk、create_database、drop_database
 调用链：POST /import → db_direct_service.import_content / agent "DbImport" → 直接执行
 根本原因：审核检查按入口逐个手写，新增入口/新增分支（agent 分支提前 return）时漏加。
@@ -312,7 +312,7 @@
 问题等级：P1
 所属模块：SQL 执行（dialects）
 问题描述：_run_sql 的 timeout 只传给 agent 分支；直连分支进入 dialect.query() 后：MySQL 用 aiomysql 默认（缓冲）Cursor，`cur.execute(sql)` 在服务端返回后把全部行读入内存，`fetchmany(limit)` 只是从中取前 N 行；PG 用 portal cursor + forward/fetch（有界，较好）；Oracle 用 fetchmany（按 arraysize 分批，较好）。MySQL/PG/Oracle 均未设置语句级超时（aiomysql 无 read_timeout、asyncpg 无 command_timeout）。
-代码位置：api-server/app/api/db_connections.py:430-448；api-server/app/services/dialects/mysql.py:374-392
+代码位置：api/app/api/db_connections.py:430-448；api/app/services/dialects/mysql.py:374-392
 涉及函数或类：_run_sql、MySQLDialect.query/connect
 调用链：/query|/query/download → _run_sql → dialect.query → aiomysql.connect(autocommit=True) → cur.execute（无超时、全量缓冲）
 根本原因：把「返回行数」当成「结果集大小」；未使用 SSCursor/服务端 LIMIT 重写；超时参数未贯通到直连路径。
@@ -328,7 +328,7 @@
 问题等级：P1
 所属模块：审计（audit_records）
 问题描述：db_approval_service.execute_request 执行审核单后只更新 db_approval_requests.result_summary，不写 audit_records；建库、删库、对象导出、整库备份同样无 _audit_sql；400/403/404/428 等前置拒绝一律不记。SQL 文本只保留 500 字符，长脚本/批量导入的真实内容不入审计（只有 "IMPORT ... (N bytes)" 摘要）。
-代码位置：api-server/app/services/db_approval_service.py:130-256；api-server/app/api/db_connections.py:481-499、930-1010、1242-1310、832-877
+代码位置：api/app/services/db_approval_service.py:130-256；api/app/api/db_connections.py:481-499、930-1010、1242-1310、832-877
 涉及函数或类：execute_request、_audit_sql、create_database、drop_database、export_objects、backup_database
 调用链：approve → execute_request → _run_sql/import_sql（无 audit_service 调用）
 根本原因：审计散落在各路由，未做成执行器的横切能力；把「审批单本身」当成审计凭证。
@@ -344,7 +344,7 @@
 问题等级：P1
 所属模块：SQL 定时任务（sql_task_service）
 问题描述：任务创建仅需 admin（/sql-tasks POST），执行时不检查 need_query 策略；recipients 支持任意邮箱字符串（`@` 即视为邮箱，`_resolve_recipients`），SMTP 走平台全局配置；SQL 只做首词只读校验（因此同样可被 WITH... 绕过），结果 CSV 直接作为附件外发。执行时使用直连/agent 的只读账号（agent 侧默认 limit 200）。
-代码位置：api-server/app/services/sql_task_service.py:26、217-320（241-258 校验/执行、272-290 发信）；api-server/app/api/db_connections.py:1451-1537
+代码位置：api/app/services/sql_task_service.py:26、217-320（241-258 校验/执行、272-290 发信）；api/app/api/db_connections.py:1451-1537
 涉及函数或类：execute_task、_resolve_recipients、_send_mail_sync、create_sql_task
 调用链：cron/手动 run → execute_task → split_sql + 首词校验 → db_direct_service.query / agent_query → CSV → SMTP 发送
 根本原因：定时任务被当作「报表」而非「数据导出」，未纳入导出类管控（审批、收件人白名单、审计内容）。
@@ -360,7 +360,7 @@
 问题等级：P2
 所属模块：数据源/采集
 问题描述：collect_connection_slow_sql 手工拼 conn_info 用 `c.username` / `c.password_encrypted`（主账号），而 collect_db_health 用 `_build_conn_info(c, readonly=True)`（只读优先）。
-代码位置：api-server/app/services/db_collector.py:212-213（对比 337-352、1206）
+代码位置：api/app/services/db_collector.py:212-213（对比 337-352、1206）
 涉及函数或类：collect_connection_slow_sql、_build_conn_info、collect_db_health
 调用链：scan_all_connections（每 5 分钟）→ collect_connection_slow_sql → _mysql_collect(主账号)
 根本原因：早期实现遗留，未统一凭据选择逻辑。
@@ -376,7 +376,7 @@
 问题等级：P2
 所属模块：数据源/慢 SQL
 问题描述：collect_all_slow_events 由 30s 循环驱动，每个 MySQL 直连连接每轮执行：`information_schema.COLUMNS`（history_long）、`setup_consumers`、`global_status(Uptime)`、history_long/history 两条查询（各带 JOIN threads、TIMER_WAIT 过滤、ORDER BY LIMIT 500）。这些是实例级系统表查询，没有缓存（列探测每轮重复）。
-代码位置：api-server/app/main.py:376-378；api-server/app/services/db_slow_event_service.py:243-256、366-452、100-135
+代码位置：api/app/main.py:376-378；api/app/services/db_slow_event_service.py:243-256、366-452、100-135
 涉及函数或类：collect_all_slow_events、collect_connection_slow_events、_table_columns、_consumer_enabled
 调用链：_interval_worker("慢SQL明细采集", 30) → collect_all_slow_events → 逐连接 4~5 条系统查询
 根本原因：列探测/consumer 探测未缓存；采集周期按「最坏情况」固定 30s，没有按连接数或实例负载自适应。
@@ -392,7 +392,7 @@
 问题等级：P2
 所属模块：数据源/元数据
 问题描述：/db-connections/{id}/object-ddl 只判断连接存在与 _db_ready，**没有** check_db_permission；任何登录用户遍历 conn_id 即可读取任意实例的表/视图/存储过程/事件创建语句（含列名、默认值、注释、索引）。table-compare 的 target_conn_id 也未校验用户对目标库的权限。
-代码位置：api-server/app/api/db_connections.py:542-575、658-716
+代码位置：api/app/api/db_connections.py:542-575、658-716
 涉及函数或类：get_object_ddl、compare_table
 调用链：GET /db-connections/{id}/object-ddl → agent "DbObjectDDL" / db_direct_service.ddl
 根本原因：该接口后期新增（R37 前），未套用其它只读接口的权限模板。
@@ -408,7 +408,7 @@
 问题等级：P2
 所属模块：数据源/Oracle 方言
 问题描述：连接可配置 oracle_role=sysdba/sysoper，_connect_sync 用 AUTH_MODE_SYSDBA 登录并 autocommit=True；query 路径传 readonly=True 但只是「优先 readonly 账号」——未配置只读账号时即用 SYS 登录执行任意 SELECT（含 v$ 视图、DBA_ 视图），且 autocommit 使任何被放行的写语句立即生效。
-代码位置：api-server/app/services/dialects/oracle.py:620-667（626-642 连接、644-655 查询）；api-server/app/api/db_connections.py:113-140（oracle_role 校验仅枚举）
+代码位置：api/app/services/dialects/oracle.py:620-667（626-642 连接、644-655 查询）；api/app/api/db_connections.py:113-140（oracle_role 校验仅枚举）
 涉及函数或类：OracleDialect._connect_sync/_query_sync、_validate_conn_payload
 调用链：/query → dialect.query → _connect_sync(readonly=True) → oracledb.connect(mode=SYSDBA)
 根本原因：为了运维便利（启停、数据字典查询）开放了 SYSDBA，但没有把它限定为「仅诊断用、仅 admin、单独审计」的特权通道。
@@ -424,7 +424,7 @@
 问题等级：P2
 所属模块：SQL 执行/前端
 问题描述：/query 的 head 白名单为 (select, show, describe, desc, explain)，不含 with；前端 READ_HEADS 含 with，因此 `WITH ... SELECT` 会被发到 /query 并被 400 拒绝，提示「只允许 select / show / describe / explain」。同一仓库其它三处白名单都含 with，说明是遗漏。
-代码位置：api-server/app/api/db_connections.py:352-353（对比 1356-1357、1404；frontend/src/pages/SqlTerminal.tsx:73）
+代码位置：api/app/api/db_connections.py:352-353（对比 1356-1357、1404；console/src/pages/SqlTerminal.tsx:73）
 涉及函数或类：query_connection、isReadStmt
 调用链：前端 isReadStmt→true → POST /query → head="with" → 400
 根本原因：多处白名单复制粘贴后漂移，没有单一来源。
@@ -440,7 +440,7 @@
 问题等级：P2
 所属模块：数据库审核
 问题描述：pending 审核单无 TTL，可长期滞留；连接被改（host/账号/库）或被删除后，已批准的 scheduled 单仍会在后台 30s 循环执行（execute_request 只判连接是否存在，不校验连接是否变更）。列表接口 _req_dict(include_token=True) 把 download_token 与过期时间返回给所有能看到该行的人。
-代码位置：api-server/app/services/db_approval_service.py:259-279、130-152；api-server/app/api/db_approvals.py:92-109、255-263；api-server/app/main.py:365
+代码位置：api/app/services/db_approval_service.py:259-279、130-152；api/app/api/db_approvals.py:92-109、255-263；api/app/main.py:365
 涉及函数或类：run_due_scheduled、execute_request、_req_dict、list_db_approvals
 调用链：30s 循环 → run_due_scheduled → execute_request → _run_sql
 根本原因：审核单被当作静态记录，没有「绑定提交时的连接快照 + 时效」概念。
@@ -456,7 +456,7 @@
 问题等级：P3
 所属模块：agent 数据库能力
 问题描述：agent 配置允许 type=pg，Query/Schema/健康 已支持；但对象 DDL/导出/导入/备份都走 openByKey，而 openByKey 硬性拒绝非 mysql（"暂不支持 db_type=%s（当前仅 mysql）"），CreateDatabase/DropDatabase 同样。前端对 agent 库与直连库展示同一套入口。
-代码位置：k8s-executor/internal/agentdb/objects.go:20-47；ddl.go:1；dialect.go:159-169
+代码位置：executor/internal/agentdb/objects.go:20-47；ddl.go:1；dialect.go:159-169
 涉及函数或类：openByKey、ImportByKey、BackupByKey、CreateDatabaseByKey、pgDialect
 调用链：前端点「导出」→ /export → agent "DbExport" → openByKey → 报错
 根本原因：方言抽象只做到 query 层，写/导出/元数据仍直连 MySQL 实现。
@@ -472,7 +472,7 @@
 问题等级：P3
 所属模块：SQL 构造
 问题描述：（1）/import 的 `db` 取自 payload，未经 _IDENT_RE 校验就进 `USE \`{db}\``（mysql.py:667）；（2）_mysql_indexes 用 schema/table 拼 `SHOW INDEX FROM \`{sch}\`.\`{tbl}\``（schema_name 来自 payload，未转义反引号）；（3）_pg_indexes 用 `_sql_str` 只转义单引号。当前因 MySQL 未开多语句、且这些语句结果只读，实际可利用性有限，但属持续隐患（一旦开启 multiStatements 或换驱动即变可用）。
-代码位置：api-server/app/services/dialects/mysql.py:662-672；api-server/app/services/sql_optimize_service.py:537-560、563-579
+代码位置：api/app/services/dialects/mysql.py:662-672；api/app/services/sql_optimize_service.py:537-560、563-579
 涉及函数或类：MySQLDialect.import_sql、_mysql_indexes、_pg_indexes
 调用链：/import 或 /slow-sql/{digest}/inspect → 标识符拼接 → cur.execute
 根本原因：标识符校验只在部分入口做（check_ident），执行层不做兜底。
@@ -488,7 +488,7 @@
 问题等级：P3
 所属模块：Oracle 客户端管理
 问题描述：POST /oracle-clients/download 接受任意 url，api-server 用 httpx 直接 GET（follow_redirects=True、timeout=None、trust_env=False）并落盘到 /tmp，再解压安装到 clients/<name>。仅有 admin 可调用，且解压走 _safe_extract_zip/_safe_extract_tar（有路径穿越防护），但 URL 未做协议/域名白名单。
-代码位置：api-server/app/api/oracle_clients.py:64-108；api-server/app/services/oracle_client_service.py:328-358
+代码位置：api/app/api/oracle_clients.py:64-108；api/app/services/oracle_client_service.py:328-358
 涉及函数或类：download_client、install_package、_safe_extract_zip
 调用链：POST /oracle-clients/download{url} → httpx.stream GET → install_package → 解压
 根本原因：为方便内网镜像下载开放了任意 URL。
@@ -504,7 +504,7 @@
 问题等级：P3
 所属模块：前端 SQL 终端
 问题描述：SqlTerminal 依据 isReadStmt 决定调 /query 还是 /exec，不判断当前用户角色；非 admin 输入 UPDATE/DELETE 会走到 /exec 并收到 403（后端拦住了，但交互上先让用户写完再报错）。
-代码位置：frontend/src/pages/SqlTerminal.tsx:437-470（454 处分支）
+代码位置：console/src/pages/SqlTerminal.tsx:437-470（454 处分支）
 涉及函数或类：handleRun、isReadStmt
 调用链：执行 → isReadStmt=false → execDBConnection → 403
 根本原因：权限判断只在后端，前端未消费用户角色能力。
@@ -520,7 +520,7 @@
 问题等级：P3
 所属模块：命令拦截
 问题描述：DANGEROUS_RULES 包含 `drop database` / `drop table`（high 级），但 check_command 仅在 host_terminal 的输入行组装处调用（host_terminal.py:253），数据库 SQL 链路完全不经过它；因此同一条 DROP TABLE 走主机终端会被拦，走平台 SQL 终端只受审核策略（默认关）约束。规则本身也易被注释/换行/大小写拼接绕过（`drop/**/table`、`DROP\nTABLE` 命中与否取决于正则 `\b` 与 `\s`）。
-代码位置：api-server/app/services/command_guard.py:18-56；api-server/app/api/host_terminal.py:253
+代码位置：api/app/services/command_guard.py:18-56；api/app/api/host_terminal.py:253
 涉及函数或类：DANGEROUS_RULES、check_command
 调用链：SSH 终端输入 → LineAssembler → check_command；SQL 终端 → 无调用
 根本原因：两套执行面各自为政，没有统一的「高危语句判定」服务。
@@ -547,7 +547,7 @@
 
 **已读（全文或分段精读）**：
 
-- API 层：`api-server/app/api/db_connections.py`（2106 行，逐路由）、`db_approvals.py`（336）、`db_diagnosis.py`（前 80 行 + 权限函数）、`db_diagnose_batch.py`（22，全文）、`oracle_clients.py`（130）
+- API 层：`api/app/api/db_connections.py`（2106 行，逐路由）、`db_approvals.py`（336）、`db_diagnosis.py`（前 80 行 + 权限函数）、`db_diagnose_batch.py`（22，全文）、`oracle_clients.py`（130）
 - 服务层：`db_direct_service.py`（72，全文）、`db_approval_service.py`（421，全文）、`db_diagnosis_service.py`（前 120）、`db_collector.py`（关键段：慢 SQL 采集、凭据构造、健康采集入口、`collect_db_health`）、`db_slow_event_service.py`（采集段 100-452 + 查询/清理）、`db_agent_service.py`（前 80）、`db_result_export_service.py`（相关段）、`sql_task_service.py`（全文 320 行）、`sql_optimize_service.py`（EXPLAIN/索引/风险规则相关 415-660、908-960）、`slow_sql_fulltext_service.py`（关键段）、`db_anomaly_service.py`（`sql_suggestions` 段）、`db_schema_diff.py`（函数清单）、`command_guard.py`（全文）、`action_registry.py`（全文，确认无 DB 动作）、`oracle_client_service.py`（`install_package` 段）
 - 方言：`dialects/base.py`（全文 312 行，含 `split_sql_statements`）、`dialects/mysql.py`（连接/查询/执行/导入/DDL 生成关键段）、`dialects/pg.py`（连接/查询/执行）、`dialects/oracle.py`（OracleDialect 连接/查询/执行/能力集）、`dialects/__init__.py`（全文）
 - 模型：`db_connection.py`、`db_approval.py`、`sql_task.py`（全文）；`slow_sql*.py`（字段级）；`audit.py`（全文）
@@ -564,8 +564,8 @@
 **统计命令（可复现）**：
 
 ```bash
-grep -c '^@router' api-server/app/api/db_{connections,approvals,diagnosis,diagnose_batch}.py api-server/app/api/oracle_clients.py
+grep -c '^@router' api/app/api/db_{connections,approvals,diagnosis,diagnose_batch}.py api/app/api/oracle_clients.py
 grep -rn 'READ ONLY\|read_only\|SET SESSION\|sql_safe_updates\|max_execution_time' \
-     api-server/app/services/dialects api-server/app/services/db_collector.py k8s-executor/internal/agentdb
-grep -n '_audit_sql\|create_audit_record' api-server/app/api/db_connections.py
+     api/app/services/dialects api/app/services/db_collector.py executor/internal/agentdb
+grep -n '_audit_sql\|create_audit_record' api/app/api/db_connections.py
 ```

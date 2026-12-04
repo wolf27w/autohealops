@@ -6,7 +6,7 @@ ROOT="/Users/wolf/Documents/project/autohealops"
 TARGET="$1"
 CLICK="$2"
 TOKEN=$(cd "$ROOT/api-server" && ./.venv/bin/python -c "from app.core.security import create_jwt; print(create_jwt(1,'admin','admin'))")
-cat > "$ROOT/frontend/public/__seed.html" <<'HTML'
+cat > "$ROOT/console/public/__seed.html" <<'HTML'
 <!doctype html><meta charset="utf-8"><script>
 const p=new URLSearchParams(location.search);
 localStorage.setItem('token',p.get('t')||'');
@@ -16,4 +16,4 @@ location.replace(p.get('to')||'/dashboard');
 HTML
 URL="http://localhost:5173/__seed.html?t=${TOKEN}&to=${TARGET}"
 node "$ROOT/templates/tools/dump-modal.mjs" "$URL" "$CLICK"
-rm -f "$ROOT/frontend/public/__seed.html"
+rm -f "$ROOT/console/public/__seed.html"

@@ -58,7 +58,7 @@
 
 | # | 缺口 | 状态 | 现状证据 | 影响 | 依赖前置 | 建议阶段 |
 |---|---|---|---|---|---|---|
-| S2-1 | **代码仓接入**（GitLab/GitHub/Gitee、仓库/分支/PR） | **完全未实现** | `api-server/app` 全仓 grep `gitlab\|gitee\|clone_url\|repo_url` **0 命中**；`release.py` 只按 `job_name` 触发 Jenkins，不认识仓库（`api/release.py:462`） | 无法把"线上服务"关联到"代码"；后续 AI 修复、代码扫描全部无从挂载 | S2-2 的凭据托管模式可复用（`JenkinsInstance.api_token_encrypted`） | 二 |
+| S2-1 | **代码仓接入**（GitLab/GitHub/Gitee、仓库/分支/PR） | **完全未实现** | `api/app` 全仓 grep `gitlab\|gitee\|clone_url\|repo_url` **0 命中**；`release.py` 只按 `job_name` 触发 Jenkins，不认识仓库（`api/release.py:462`） | 无法把"线上服务"关联到"代码"；后续 AI 修复、代码扫描全部无从挂载 | S2-2 的凭据托管模式可复用（`JenkinsInstance.api_token_encrypted`） | 二 |
 | S2-2 | **CI/CD（流水线定义 / 制品 / 多环境编排 / 发布审批）** | **部分基础** | `api/release.py` 21 条路由：Jenkins 实例 CRUD、服务↔Job 映射、触发、状态、日志、stages/stage log、批量触发、回滚记录；但**无流水线定义、无制品库、无多环境晋级、发布不走审批**（10 §1.1） | 平台是"Jenkins 遥控器"，不是 CI/CD；发布风险不受控 | S1-7 审批闸门；S2-1 仓库 | 二 |
 | S2-3 | **版本 → 代码定位** | **有预留** | `models/release.py:70-77` 已有 `image_tag_before/after`、`image_digest_before/after`、`commit_sha`、`commit_subject`（注释 R60 P2a/P3-11）；但**只在发布路径写入**：运行时 Pod 的镜像 → commit 无关联表，集群详情页也不展示（05 §3 无此能力） | "这个 Pod 跑的是哪个 commit"答不出来；故障定位停在镜像 tag | S2-1 仓库；镜像 digest → 构建记录的映射 | 二（改造量小，先做只读展示） |
 | S2-4 | **AI 生成修复（代码级 patch/PR）** | **部分基础** | AI 只产出 **K8s 动作计划**（6 个平台动作，`action_registry.py:29-79`）+ 诊断文本 + 优化建议（`sql_optimize_service.py`）；无仓库上下文、无 diff/patch 生成、无 PR 能力（09 §4 全表） | AI 只能"重启/回滚/扩容"，改不了代码；"自愈"天花板很低 | S2-1 + S2-3 + 代码检索（embedding 已有，可复用 RAG） | 二/三 |

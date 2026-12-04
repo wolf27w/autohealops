@@ -58,29 +58,29 @@
 浏览器
   │ 8000 HTTP
   ▼
-gateway（Go）
-  ├── /api/v1/**、/mcp ──▶ api-server:8080
-  │                              ├── ai-service:9000（HTTP）
-  │                              ├── k8s-executor:9090（gRPC）
-  │                              ├── k8s-executor-logs:9099（HTTP 日志流）
-  │                              └── agent-tunnel:9096（内部 gRPC）
-  └── / ──▶ frontend:80（静态）
+edge（Go）
+  ├── /api/v1/**、/mcp ──▶ api:8080
+  │                              ├── ai:9000（HTTP）
+  │                              ├── executor:9090（gRPC）
+  │                              ├── executor-logs:9099（HTTP 日志流）
+  │                              └── hub:9096（内部 gRPC）
+  └── / ──▶ console:80（静态）
 
 被管 K8s 集群
-  └── cluster-agent ──9095 TCP/mTLS──▶ gateway ──TCP 透传──▶ agent-tunnel:9095
+  └── cluster-agent ──9095 TCP/mTLS──▶ edge ──TCP 透传──▶ hub:9095
 
 外部中间件：MySQL（共享）/ Redis / ES / Prometheus
 ```
 
 | 组件 | 技术 | 端口 | 职责 | 副本 |
 |---|---|---|---|---|
-| gateway | Go | 8000/9095 | 统一入口、路由、JWT 边缘鉴权、限流、agent TCP | 2 |
-| api-server | FastAPI | 8080 | 控制面：业务/认证/RBAC/审批/审计/编排 | 2 + HPA |
-| ai-service | FastAPI | 9000 | 模型/RAG/提示词/诊断 | 2 + HPA |
-| k8s-executor | Go | 9090 | K8s 执行/watch/命令 | 1（watcher） |
-| k8s-executor-logs | Go | 9099 | 日志流 | 1 |
-| agent-tunnel | Python | 9095/9096 | agent 隧道接收 | 1（内存连接表） |
-| frontend | React+nginx | 80 | UI 静态 | 2 |
+| edge | Go | 8000/9095 | 统一入口、路由、JWT 边缘鉴权、限流、agent TCP | 2 |
+| api | FastAPI | 8080 | 控制面：业务/认证/RBAC/审批/审计/编排 | 2 + HPA |
+| ai | FastAPI | 9000 | 模型/RAG/提示词/诊断 | 2 + HPA |
+| executor | Go | 9090 | K8s 执行/watch/命令 | 1（watcher） |
+| executor-logs | Go | 9099 | 日志流 | 1 |
+| hub | Python | 9095/9096 | agent 隧道接收 | 1（内存连接表） |
+| console | React+nginx | 80 | UI 静态 | 2 |
 | cluster-agent | Go | 出站 | 被管集群客户端 | 每集群 1 |
 
 ## 2.2 领域能力清单
@@ -101,11 +101,11 @@ gateway（Go）
 
 ## 2.3 近期已完成的架构/安全改造（2026-12-04）
 
-- 统一入口 `gateway`（Go）：80→8000，HTTP + agent TCP；逐条路由清单；JWT 边缘鉴权；限流；安全头。
-- 一服务一端口：api-server remote（仅 8080）；executor 拆 grpc 9090 / logs 9099；agent-tunnel 独立 9095/9096。
-- 内部令牌与 JWT 分离；executor/agent-tunnel gRPC 鉴权；MCP/批量/定时任务/审批越权收敛。
+- 统一入口 `edge`（Go）：80→8000，HTTP + agent TCP；逐条路由清单；JWT 边缘鉴权；限流；安全头。
+- 一服务一端口：api remote（仅 8080）；executor 拆 grpc 9090 / logs 9099；hub 独立 9095/9096。
+- 内部令牌与 JWT 分离；executor/hub gRPC 鉴权；MCP/批量/定时任务/审批越权收敛。
 - K8S-01/02/03、DB-01/03、registry SSRF、审批参数哈希。
-- 本地脚本切新拓扑（agent-tunnel 独立 + executor 双角色 + Go 网关 8000）。
+- 本地脚本切新拓扑（hub 独立 + executor 双角色 + Go 网关 8000）。
 - 环境标签补齐 UAT；`CLUSTER_ENV_TAG` 支持 in-cluster 自动接入。
 
 ---
@@ -418,10 +418,10 @@ Application.runtime_type + target_json
 ## 5.1 分层
 
 ```
-接入层    gateway（HTTP 8000 + agent TCP 9095）
-控制面    api-server（认证/授权/审批/审计/编排）
+接入层    edge（HTTP 8000 + agent TCP 9095）
+控制面    api（认证/授权/审批/审计/编排）
 诊断面    Orchestrator + App/DB/Host/Log/Code/Security Agent + Evidence Bus
-执行面    k8s-executor / k8s-executor-logs / agent-tunnel / runtime adapters
+执行面    executor / executor-logs / hub / runtime adapters
 数据面    MySQL / Redis / ES / Prometheus / Evidence Store
 ```
 
@@ -429,13 +429,13 @@ Application.runtime_type + target_json
 
 | 组件 | 技术 | 端口 | 职责 |
 |---|---|---|---|
-| gateway | Go | 8000/9095 | 统一入口、路由、鉴权、限流、agent TCP |
-| api-server | FastAPI | 8080 | 控制面 |
-| ai-service | FastAPI | 9000 | 模型/RAG/提示词 |
-| k8s-executor | Go | 9090 | K8s 执行 |
-| k8s-executor-logs | Go | 9099 | 日志流 |
-| agent-tunnel | Python | 9095/9096 | agent 隧道 |
-| frontend | React+nginx | 80 | UI |
+| edge | Go | 8000/9095 | 统一入口、路由、鉴权、限流、agent TCP |
+| api | FastAPI | 8080 | 控制面 |
+| ai | FastAPI | 9000 | 模型/RAG/提示词 |
+| executor | Go | 9090 | K8s 执行 |
+| executor-logs | Go | 9099 | 日志流 |
+| hub | Python | 9095/9096 | agent 隧道 |
+| console | React+nginx | 80 | UI |
 | runtime adapters | Go | — | docker/swarm/host |
 | cluster-agent | Go | 出站 | 被管集群客户端 |
 
@@ -488,9 +488,9 @@ ApprovalRequest（biz_type/biz_id/project_id/params_hash/risk）
 
 ## 5.7 部署拓扑
 
-- K8s：gateway 2、api-server 2+HPA、ai-service 2+HPA、executor 1、logs 1、agent-tunnel 1、frontend 2。
-- Docker Compose：单机，只暴露 gateway 8000/9095。
-- 本地：直进程，gateway 8000 + Vite 5173。
+- K8s：edge 2、api 2+HPA、ai 2+HPA、executor 1、logs 1、hub 1、console 2。
+- Docker Compose：单机，只暴露 edge 8000/9095。
+- 本地：直进程，edge 8000 + Vite 5173。
 - 跨地域：agent 反向隧道；ES/Jenkins/Web 外部隧道。
 
 ## 5.8 数据架构
@@ -525,7 +525,7 @@ ApprovalRequest（biz_type/biz_id/project_id/params_hash/risk）
 | `9095` | TCP/mTLS | cluster-agent 隧道 |
 | `8000` | HTTP | 统一入口 |
 | executor 9090 | gRPC | `x-internal-token` |
-| agent-tunnel 9096 | gRPC | `x-internal-token` |
+| hub 9096 | gRPC | `x-internal-token` |
 | ai 9000 / logs 9099 | HTTP | 内网 |
 
 响应：`{code, message, data}`；trace_id 贯穿。
@@ -568,8 +568,8 @@ ApprovalRequest（biz_type/biz_id/project_id/params_hash/risk）
 
 ## 6.1 高可用
 
-- gateway/frontend/api-server/ai-service 无状态多副本；
-- executor 单副本（watcher）；agent-tunnel 单副本（内存连接表）；
+- edge/console/api/ai 无状态多副本；
+- executor 单副本（watcher）；hub 单副本（内存连接表）；
 - MySQL/Redis 需 HA 或备份演练；
 - 网关路由清单去环（构建期 manifest）。
 
@@ -592,7 +592,7 @@ ApprovalRequest（biz_type/biz_id/project_id/params_hash/risk）
 
 ## 6.4 可观测
 
-- 指标：gateway/api-server/executor/agent-tunnel/agent 连接；
+- 指标：edge/api/executor/hub/agent 连接；
 - 追踪：OpenTelemetry；
 - 日志：ES + 平台日志；
 - SLO + 自告警。
@@ -705,7 +705,7 @@ ApprovalRequest（biz_type/biz_id/project_id/params_hash/risk）
 ## 10.2 关键接口
 
 - 外部：`/api/v1/**`、`/mcp`、WS、agent 9095。
-- 内部：executor 9090、agent-tunnel 9096、ai 9000、logs 9099。
+- 内部：executor 9090、hub 9096、ai 9000、logs 9099。
 - 路由清单：`/internal/routes`。
 - 响应：`{code,message,data}`。
 
@@ -717,7 +717,7 @@ ApprovalRequest（biz_type/biz_id/project_id/params_hash/risk）
 - `docs/PROJECT-LEVEL-APPROVAL-REQUIREMENT.md` — 项目级审批
 - `docs/DIAGNOSIS-CENTER.md` — 诊断中心
 - `docs/ENCRYPTION.md` — 跨语言加密
-- `gateway/README.md` — 统一网关
+- `edge/README.md` — 统一网关
 
 ---
 

@@ -8,11 +8,11 @@
 
 用法：
     # 只看影响行数（默认，不删）
-    ./api-server/.venv/bin/python scripts/retention_purge.py
+    ./api/.venv/bin/python scripts/retention_purge.py
     # 真删（分批，每批 sleep 0.2s 避免长事务/主从延迟）
-    ./api-server/.venv/bin/python scripts/retention_purge.py --apply
+    ./api/.venv/bin/python scripts/retention_purge.py --apply
     # 自定义保留期 / 批大小
-    ./api-server/.venv/bin/python scripts/retention_purge.py --apply --quota-days 30 --slowsql-days 90 --batch 5000
+    ./api/.venv/bin/python scripts/retention_purge.py --apply --quota-days 30 --slowsql-days 90 --batch 5000
 
 口径：
 - 保留期默认 quota_snapshots 30 天、slow_sql_records 90 天（可用环境变量
