@@ -241,7 +241,7 @@ logger.warning("已创建默认用户 %s，初始密码: %s（请首次登录后
 
 ### 6.3 级别使用
 
-`logger.info` 用于「执行进度」「agent 隧道读取结束」等高频/异常场景（`approval_service.py:898`、`agent_gateway.py:323`），生产 LOG_LEVEL=INFO 时会持续刷；建议异常路径统一 `warning/error`。
+`logger.info` 用于「执行进度」「agent 隧道读取结束」等高频/异常场景（`approval_service.py:898`、`hub.py:323`），生产 LOG_LEVEL=INFO 时会持续刷；建议异常路径统一 `warning/error`。
 
 ---
 
@@ -284,7 +284,7 @@ grep -rn --include='*.py' "AsyncClient(" ...   # 16 处构造
 
 - `async def` 共 **1,363** 个；`asyncio.create_task` **65** 处（后台任务，多数用集合强引用防 GC，如 `core/orm_hooks.py:41 _plan_cancel_tasks` ✅）。
 - **async 中阻塞调用**：
-  - `agent_gateway.py:327 time.sleep(0.1)`——位于 gRPC servicer 的**同步**生成器（跑在 `ThreadPoolExecutor(max_workers=20)` 线程里），不阻塞事件循环，但会占用一个 servicer 线程最多 30s（`deadline = time.time() + 30`）。20 个 agent 同时接入即打满。
+  - `hub.py:327 time.sleep(0.1)`——位于 gRPC servicer 的**同步**生成器（跑在 `ThreadPoolExecutor(max_workers=20)` 线程里），不阻塞事件循环，但会占用一个 servicer 线程最多 30s（`deadline = time.time() + 30`）。20 个 agent 同时接入即打满。
   - `services/oracle_client_service.py:256,281,289` `subprocess.run(timeout=180/120/300)`：在 `api/db_connections.py` 里经 `asyncio.to_thread` 调用 ✅；但**同一服务若被直接在 async 上下文调用**会阻塞 3~5 分钟。
   - gRPC 同步调用统一走 `asyncio.to_thread`（`executor_client.py:32,555`）✅，并有并发上限注释（A4）。
 - **全局可变状态**（进程级，多副本部署时不共享）：
@@ -293,7 +293,7 @@ grep -rn --include='*.py' "AsyncClient(" ...   # 16 处构造
   - `services/feishu_service.py:21,141` `_token_cache` / `_member_cache`（无上限）
   - `services/crash_log_service.py:105-107` 三个去重 dict（pod 维度，随集群规模线性增长，无 TTL 清理）
   - `services/system_setting_service.py:19` `_cache`（有 TTL 元组 ✅）
-- **gRPC 流并发写**：`agent_gateway.py` 每条 agent 连接一个 `reader` 线程 + `a.out` 队列（`queue.Queue`），写侧 `send` 与 `asyncio.run_coroutine_threadsafe` 交互；未见对同一 stream 的并发 `send` 加锁——当前是「读线程 + 主协程」两方，风险低，但 `ExecPodStream` 双向流（`_gateway_bidi_call`）多路复用同一隧道时需要确认序列化（本次未深入，见报告 04 结论）。
+- **gRPC 流并发写**：`hub.py` 每条 agent 连接一个 `reader` 线程 + `a.out` 队列（`queue.Queue`），写侧 `send` 与 `asyncio.run_coroutine_threadsafe` 交互；未见对同一 stream 的并发 `send` 加锁——当前是「读线程 + 主协程」两方，风险低，但 `ExecPodStream` 双向流（`_gateway_bidi_call`）多路复用同一隧道时需要确认序列化（本次未深入，见报告 04 结论）。
 
 ---
 
@@ -631,7 +631,7 @@ grep -rn --include='*.py' "Body(" api/app | wc -l          # 0
 ## 15. 无法确认事项
 
 1. `console/public/monitor-bigscreen-old.html`（1,346 行）是否仍被引用 → 需读 `App.tsx` 路由与 nginx 静态配置，本次未追（可能只是死文件）。
-2. `agent_gateway.py` 双向流在「同一隧道多路复用 ExecPodStream + 普通 unary」时的写序化是否有锁保护 → 需读 `bridge.go` 与 `agent_gateway.py` 全文，本次只看了 310-335 段。
+2. `hub.py` 双向流在「同一隧道多路复用 ExecPodStream + 普通 unary」时的写序化是否有锁保护 → 需读 `bridge.go` 与 `hub.py` 全文，本次只看了 310-335 段。
 3. `crash_log_service` 三个去重 dict 是否在别处有定时清理（`grep _dedup` 只看了定义与前几处用法）→ 暂时无法确认。
 4. 各模型 `created_at` 无索引是否已在 alembic 迁移里手工 `CREATE INDEX`（ORM 声明与 DB 实际可能不一致）→ 需解析 123 个迁移文件，本次未做。
 
@@ -641,7 +641,7 @@ grep -rn --include='*.py' "Body(" api/app | wc -l          # 0
 
 **已读/已统计**：
 - 全仓文件行数（`find`+`wc`）、`api/app` 全部 272 个 py 文件 AST 函数规模、`k8s-executor` 全部 go 文件函数规模。
-- `app/api`、`app/services`、`app/models`、`app/core`、`app/clients` 的关键文件：`executor_client.py`、`approval_service.py`、`agent_gateway.py`、`http_client.py`、`database.py`、`logging.py`、`orm_hooks.py`、`command_guard.py`、`dialects/{base,mysql,oracle}.py`、`prometheus_service.py`、`notification_service.py`、`stats.py`(头部)、`db_approvals.py`、`db_collector.py`(片段)。
+- `app/api`、`app/services`、`app/models`、`app/core`、`app/clients` 的关键文件：`executor_client.py`、`approval_service.py`、`hub.py`、`http_client.py`、`database.py`、`logging.py`、`orm_hooks.py`、`command_guard.py`、`dialects/{base,mysql,oracle}.py`、`prometheus_service.py`、`notification_service.py`、`stats.py`(头部)、`db_approvals.py`、`db_collector.py`(片段)。
 - 前端 `console/src` 文件规模。
 
 **未读**：`ai/app` 全量（仅统计规模与 requirements）、`executor/internal/*` 逐包细读（仅规模与 retry/gray_release 片段）、123 个 alembic 迁移、`console/src/pages` 逐页。原因：本报告聚焦「可量化质量指标」，功能正确性见 04/05/06 等报告。

@@ -1,7 +1,7 @@
 # R2 平台多副本（api-server HA）设计方案
 
 > 2026-11-11 整理。当前状态：`k8s/deployments.yaml` 里 api-server 固定 `replicas: 1`，
-> 原因写在注释里 —— agent 反向隧道网关的连接注册表 `agent_gateway._agents` 在**进程内**，
+> 原因写在注释里 —— agent 反向隧道网关的连接注册表 `hub._agents` 在**进程内**，
 > 多副本时 agent 只挂在其中一个 Pod 上，其余副本转发不到。
 
 ## 1. 目标
@@ -14,10 +14,10 @@
 
 | 组件 | 位置 | 状态 |
 |---|---|---|
-| agent 隧道连接表 | `api/app/agent_gateway.py::_agents` | 进程内 dict，**有状态** |
+| agent 隧道连接表 | `api/app/hub.py::_agents` | 进程内 dict，**有状态** |
 | 9095 gRPC gateway | api-server 进程内 | 每副本都会监听（SO_REUSEPORT 会抢连接） |
 | agent 证书签发（CA） | api-server + PVC `autohealops-agent-ca` | RWO 卷，只能挂一个 Pod |
-| 隧道调用入口 | `executor_client._TunnelAwareStub` → `agent_gateway.call()` | 同进程直调 |
+| 隧道调用入口 | `executor_client._TunnelAwareStub` → `hub.call()` | 同进程直调 |
 
 ## 3. 方案（分两阶段）
 
@@ -50,4 +50,4 @@
 ## 5. 风险与回滚
 
 - 风险：拆网关后隧道调用多一跳（+1~2ms），agent 重连期间调用失败率上升（现有 `unavailable` 兜底不变）
-- 回滚：保留 `agent_gateway` 进程内实现（开关 `AGENT_GATEWAY_MODE=inproc|remote`），出问题切回 inproc + 单副本
+- 回滚：保留 `hub` 进程内实现（开关 `AGENT_GATEWAY_MODE=inproc|remote`），出问题切回 inproc + 单副本

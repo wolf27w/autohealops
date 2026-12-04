@@ -127,22 +127,22 @@
 
 | 能力 | 实现程度 | 关键代码证据 | 生产可用性 | 备注 |
 |---|---|---|---|---|
-| gRPC HTTP/2 双向流隧道（push，mTLS） | 已实现 | `app/agent_gateway.py:252-350`；`executor/cmd/agent/main.go:242-453`；`proto/agent.proto:11-13` | 可用 | 06 §2。不是 WebSocket、不是轮询 |
-| 注册（token sha256 比对） | 已实现 | `app/agent_gateway.py:44-57` | 有条件可用 | 无失败计数/封禁；token 明文写在 agent Deployment args（`clusters.py:427`）→ 集群内可读（06 P0②） |
-| mTLS 客户端证书校验 | 已实现 | `app/agent_gateway.py:372-404`；`app/agent_pki.py:140-169` | 有条件可用 | 只做链校验，**证书不与 cluster_id 绑定**（无 CN 比对） |
+| gRPC HTTP/2 双向流隧道（push，mTLS） | 已实现 | `app/hub.py:252-350`；`executor/cmd/agent/main.go:242-453`；`proto/agent.proto:11-13` | 可用 | 06 §2。不是 WebSocket、不是轮询 |
+| 注册（token sha256 比对） | 已实现 | `app/hub.py:44-57` | 有条件可用 | 无失败计数/封禁；token 明文写在 agent Deployment args（`clusters.py:427`）→ 集群内可读（06 P0②） |
+| mTLS 客户端证书校验 | 已实现 | `app/hub.py:372-404`；`app/agent_pki.py:140-169` | 有条件可用 | 只做链校验，**证书不与 cluster_id 绑定**（无 CN 比对） |
 | CA / 证书管理面（签发/吊销/CRL/轮换） | 完全未实现 | `agent_pki.py` 全文；`api/clusters.py:648-659` 只清 token 哈希 | 不可用 | 1825 天有效、无 CRL/OCSP/到期提醒；revoke 不回收证书、不踢连接 |
-| 应用层心跳（ping/pong） | 完全未实现（死代码） | `agent_gateway.py:318-319`；`main.go:352-353` | 不可用 | 实际靠 gRPC keepalive（30s/10s） |
-| `agent_last_seen_at` 持续更新 | 完全未实现 | `agent_gateway.py:51` 是唯一写点 | 不可用 | 语义其实是"最后注册时间"，不能当在线判据 |
-| 掉线判定 | 已实现 | `agent_gateway.py:338-348`；`main.go:181-231` | 可用 | disconnected 后不再探活 |
+| 应用层心跳（ping/pong） | 完全未实现（死代码） | `hub.py:318-319`；`main.go:352-353` | 不可用 | 实际靠 gRPC keepalive（30s/10s） |
+| `agent_last_seen_at` 持续更新 | 完全未实现 | `hub.py:51` 是唯一写点 | 不可用 | 语义其实是"最后注册时间"，不能当在线判据 |
+| 掉线判定 | 已实现 | `hub.py:338-348`；`main.go:181-231` | 可用 | disconnected 后不再探活 |
 | 断线重连 | 已实现 | `main.go:229-239`（固定 3s） | 可用 | 无退避抖动 |
-| 任务下发 / 结果回传（req_id 关联） | 已实现 | `agent_gateway.py:135-153,303-310` | 有条件可用 | 单连接、单 RPC 串行 |
-| 任务取消 / 超时中止 | 完全未实现 | `agent_gateway.py:147-150` 只 pop pending | 不可用 | 超时不通知 agent，慢调用会继续把写操作做完（06 §1.6） |
+| 任务下发 / 结果回传（req_id 关联） | 已实现 | `hub.py:135-153,303-310` | 有条件可用 | 单连接、单 RPC 串行 |
+| 任务取消 / 超时中止 | 完全未实现 | `hub.py:147-150` 只 pop pending | 不可用 | 超时不通知 agent，慢调用会继续把写操作做完（06 §1.6） |
 | 幂等 / 去重 | 完全未实现 | 全链路无幂等键 | 不可用 | 重试 = 二次执行 |
 | 每 agent 并发控制 | 完全未实现（隐式串行） | `main.go:362-365` 在收包主循环同步执行 | 不可用 | 一个 30s 慢调用阻塞该集群后续全部请求 |
-| 队列上限 / 背压 | 完全未实现 | `agent_gateway.py:92` 无界 `queue.Queue` | 不可用 | 内存增长风险 |
+| 队列上限 / 背压 | 完全未实现 | `hub.py:92` 无界 `queue.Queue` | 不可用 | 内存增长风险 |
 | 能力协商 | 部分实现 | `app/clients/executor_client.py:183-233`；`main.go:52-66` | 有条件可用 | remote 模式返回 None（`executor_client.py:186-189`） |
-| 网关独立部署（remote 模式） | 部分实现 | `app/agent_gateway_main.py`；`app/agent_gateway_service.py` | 不可用 | 双向流未实现（`executor_client.py:146-150` 直接抛错），多处仍直连 inproc 模块（04 ARCH-02） |
-| agent 侧操作审计（谁执行了什么） | 完全未实现 | `agent_gateway.py:142` 只记 cluster+method | 不可用 | 无 user_id（06 §11） |
+| 网关独立部署（remote 模式） | 部分实现 | `app/hub_main.py`；`app/hub_service.py` | 不可用 | 双向流未实现（`executor_client.py:146-150` 直接抛错），多处仍直连 inproc 模块（04 ARCH-02） |
+| agent 侧操作审计（谁执行了什么） | 完全未实现 | `hub.py:142` 只记 cluster+method | 不可用 | 无 user_id（06 §11） |
 
 ---
 
@@ -257,7 +257,7 @@
 | 审计删除保护 | 已实现 | `api/audit.py:11-31` | 可用 | 应用层无删除接口 |
 | 审计检索（trace_id / 全文） | 已实现 | `api/audit.py:12,20`；`audit/search` | 有条件可用 | 用 `require_any_user`，无租户/项目过滤（12 §1.4） |
 | executor gRPC 鉴权 | 完全未实现 | `executor/cmd/executor/main.go:95-109`（裸 `grpc.NewServer()` + reflection） | 不可用 | 任意能连 9090 的人 = 被管集群 cluster-admin；compose 把 9090 发布到所有网卡（10 §1.7 / 14 P0②） |
-| 内部网关（9096）鉴权 | 完全未实现 | `app/agent_gateway_service.py:68-83`（含 `IssueClientCert`） | 不可用 | 匿名可为任意 cluster_id 签证书 + 下发任意 RPC（06 P0①） |
+| 内部网关（9096）鉴权 | 完全未实现 | `app/hub_service.py:68-83`（含 `IssueClientCert`） | 不可用 | 匿名可为任意 cluster_id 签证书 + 下发任意 RPC（06 P0①） |
 
 ---
 
@@ -321,7 +321,7 @@
 | 7 | 审计防篡改（哈希链） | 有 `/audit/verify-chain`（admin） | `update_audit_record` 断链：任何一次更新后 verify-chain 必失败 | 有接口但结论不可信 | `services/audit_service.py:76-138`（10 §1.6） |
 | 8 | MCP 写操作审批 | `mcp.py` 注释称"写操作需审批" | `tools/call` 直接调 handler，绕过 `allow_operate` 与审批，viewer 可执行 operate 工具 | 注释有、实现无 | `api/mcp.py:78-108`（09 §1.6 / PERM-01） |
 | 9 | VM 管理 | 主机页有 `kind=vm` 标记、菜单叫"主机/VM" | 无创建/快照/迁移/销毁，只是把 VM 当 SSH 主机纳管 | 名义存在 | `models/host.py:39`；全仓无 vmware/proxmox/libvirt（03 §1.1） |
-| 10 | Agent 应用层心跳 | 协议里有 `ping`/`pong` 帧 | 平台侧无发送点、agent 侧应答是死代码，`last_seen` 只在注册时写一次 | 协议有、实现无 | `agent_gateway.py:318-319`；`main.go:352-353`（06 §1.4） |
+| 10 | Agent 应用层心跳 | 协议里有 `ping`/`pong` 帧 | 平台侧无发送点、agent 侧应答是死代码，`last_seen` 只在注册时写一次 | 协议有、实现无 | `hub.py:318-319`；`main.go:352-353`（06 §1.4） |
 | 11 | "只读"工具（exec_in_pod） | 注释称"只读白名单" | 实际走任意二进制，`sed/apt` 都能改容器 | 注释有、实现无 | `internal/executor/exec_in_pod.go:22-60`（05 §3#23） |
 | 12 | 数据库"只读查询" | 有独立只读账号配置项 | 未配置时**静默回落主账号**；只读限制只是 SQL 首词白名单 | 名义只读 | `dialects/mysql.py:41-44`；`pg.py:76-80`（08 §1.4） |
 | 13 | Events「7 天历史」 | 详情页有 Events 页签 | 实时分支硬编码 100 条；历史依赖落库且不完整 | 部分存在 | `pod_list_events.go:328-365`（05 §3#16） |

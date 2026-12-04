@@ -32,7 +32,7 @@
 │   models/     59 文件，87 张表；alembic 123 版本                       │
 │   clients/    ai_client.py / executor_client.py                        │
 │   main.py     26 处 create_task；lifespan :544                          │
-│   agent_gateway.py（inproc :9095）  ← 内嵌在应用进程内                 │
+│   hub.py（inproc :9095）  ← 内嵌在应用进程内                 │
 ├───────────────┬──────────────────────────────┬───────────────────────┤
 │ 能力层        │ 执行层                       │ 数据层                │
 │ ai-service    │ k8s-executor :9090 (gRPC)    │ MySQL（平台库）        │
@@ -56,12 +56,12 @@
 | :8080 | api-server | frontend | HTTP，Bearer JWT | `A/main.py:573` |
 | :9000 | ai-service | api-server | HTTP，`X-Internal-Token` | `A/clients/ai_client.py:28`、`I/main.py:44-48` |
 | :9090 | k8s-executor | api-server | gRPC，无应用层鉴权 | `A/clients/executor_client.py:544-1407`、`G/cmd/executor/main.go:95-109` |
-| :9095 | agent-gateway（inproc） | 集群内 agent | gRPC 双向流 + mTLS + token sha256 | `A/agent_gateway.py:253,396-399`、`G/cmd/agent/main.go:246-247` |
-| :9096 | agent-gateway（remote 模式） | api-server | 内部 gRPC | `A/agent_gateway_main.py:22-27`、`A/main.py:551-558` |
+| :9095 | agent-gateway（inproc） | 集群内 agent | gRPC 双向流 + mTLS + token sha256 | `A/hub.py:253,396-399`、`G/cmd/agent/main.go:246-247` |
+| :9096 | agent-gateway（remote 模式） | api-server | 内部 gRPC | `A/hub_main.py:22-27`、`A/main.py:551-558` |
 | :9100 | agent（pull 模式） | api-server | gRPC，Bearer token | `G/internal/agentbridge/bridge.go:164`、`A/clients/executor_client.py:382-464` |
 | :9099 | executor 日志流 | api-server | gRPC stream | `G/internal/grpc/server.go` |
 
-【事实】`AGENT_GATEWAY_MODE` 决定 9095 是嵌在 api-server 进程内（inproc，默认）还是独立进程（remote）：`A/core/config.py:100`、`A/main.py:551-558`。两种模式下 `_agents` 连接表都是**进程内字典**（`A/agent_gateway.py:26-29`），并未因 remote 而外置。
+【事实】`AGENT_GATEWAY_MODE` 决定 9095 是嵌在 api-server 进程内（inproc，默认）还是独立进程（remote）：`A/core/config.py:100`、`A/main.py:551-558`。两种模式下 `_agents` 连接表都是**进程内字典**（`A/hub.py:26-29`），并未因 remote 而外置。
 
 ---
 
@@ -113,13 +113,13 @@
 
 | 类型 | 位置 | 架构影响【推断】 |
 |---|---|---|
-| 进程内连接表 / 无界队列 | `A/agent_gateway.py:26-29,92-95` | inproc 模式无法多副本共享；慢 agent 下请求无限堆积、无背压 |
+| 进程内连接表 / 无界队列 | `A/hub.py:26-29,92-95` | inproc 模式无法多副本共享；慢 agent 下请求无限堆积、无背压 |
 | RAG 内存索引 | `I/services/rag_service.py:24` | 多副本各自持有，TTL 内可能脏读 |
 | 缓存代次（ORM hook → Redis → SSE） | `A/core/orm_hooks.py:22,32,58` → `A/api/stats.py:268,1469-1477` | 写入与推送通过 Redis 隐式耦合 |
 | watcher 内存去重表 | `G/internal/watcher/pod_watcher.go:76-78,521` | 重启丢失、多实例不一致 |
 | 内部令牌 = JWT 签名密钥 | `A/clients/ai_client.py:28`、`A/api/ai_proxy.py:23`、`G/internal/config/config.go:66` | 服务间信任与用户身份共用一把密钥 |
 | 状态字符串字面量 | `ticket_service.py:455,547,701`、`db_approval_service.py:119,143,251` 等 | 跨语言靠字面量对齐，无编译期保证 |
-| 应用层心跳缺失 | `G/cmd/agent/main.go:352-353` 只有 `ping→pong`，`A/agent_gateway.py:318-319` 只忽略 `pong` | 【推断】ping/pong 为遗留死代码，实际保活靠 HTTP/2 keepalive |
+| 应用层心跳缺失 | `G/cmd/agent/main.go:352-353` 只有 `ping→pong`，`A/hub.py:318-319` 只忽略 `pong` | 【推断】ping/pong 为遗留死代码，实际保活靠 HTTP/2 keepalive |
 
 ---
 

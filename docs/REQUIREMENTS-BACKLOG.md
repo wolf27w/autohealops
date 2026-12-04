@@ -742,7 +742,7 @@
 其它副本只承接无状态执行（exec/日志/YAML），避免重复告警与重复数据。~0.5–1d。
 
 **当前实现约束（代码事实）**
-- `api-server` 强制单副本：`agent_gateway._agents` 是进程内字典；`k8s/deployments.yaml` 已按单副本 + Recreate 配置。
+- `api-server` 强制单副本：`hub._agents` 是进程内字典；`k8s/deployments.yaml` 已按单副本 + Recreate 配置。
 - agent 的 `install.yaml` 目前 `replicas: 1`，且 `-watch=true`。
 
 ### 3) 数据库监控增强（老板 2026-11-05：先记需求）

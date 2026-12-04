@@ -23,9 +23,9 @@ logger = get_logger("api-server.db_agent")
 
 async def agent_query(cluster_id: int, key: str, sql: str, timeout: float = 20.0) -> dict:
     """经 agent 隧道执行只读 SQL（平台不持有账密）。返回 {columns, rows, truncated}。"""
-    from app import agent_gateway
+    from app import hub
     raw = await asyncio.to_thread(
-        agent_gateway.call, int(cluster_id), "QueryDatabaseByKey",
+        hub.call, int(cluster_id), "QueryDatabaseByKey",
         json.dumps({"key": key, "sql": sql}).encode(), timeout,
     )
     return json.loads(raw)

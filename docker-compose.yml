@@ -64,7 +64,7 @@ services:
   hub:
     build: ./api
     container_name: autohealops-hub
-    command: ["python", "-m", "app.agent_gateway_main"]
+    command: ["python", "-m", "app.hub_main"]
     env_file: .env
     environment:
       AGENT_CA_DIR: /var/lib/autohealops/agent-ca

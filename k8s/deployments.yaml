@@ -99,7 +99,7 @@ spec:
       containers:
         - name: hub
           image: autohealops/api-server:latest
-          command: ["python", "-m", "app.agent_gateway_main"]
+          command: ["python", "-m", "app.hub_main"]
           ports:
             - containerPort: 9095
               name: hub

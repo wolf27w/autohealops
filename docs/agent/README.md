@@ -13,7 +13,7 @@
 ## 平台侧
 - 网关监听 `AGENT_GATEWAY_ADDR`（默认 `0.0.0.0:9095`），启动即生效（api-server lifespan）。
 - 接入令牌：环境变量 `AGENT_ACCESS_TOKEN`（为空则不校验，仅建议内网/测试）。
-- 已接入的方法：`ExecuteCommand`、`GetPodLogs`（可扩展，见 `agent_gateway.handleRequest` / `cmd/agent`）。
+- 已接入的方法：`ExecuteCommand`、`GetPodLogs`（可扩展，见 `hub.handleRequest` / `cmd/agent`）。
 
 ## 部署
 1. 平台放通 `9095`（对外）；设置 `AGENT_ACCESS_TOKEN`。

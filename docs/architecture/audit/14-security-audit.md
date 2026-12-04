@@ -11,7 +11,7 @@
 ## 1. 结论摘要（8 条）
 
 1. **1 个 P0 级「任意登录用户可外泄平台凭据 + SSRF」**：`GET /api/v1/resources/registry/tags?image=<任意host>/repo` 只要 `require_any_user`，服务端会向该 host 发 `https://<host>/v2/<repo>/tags/list`，并且 `_resolve_creds` 在按 host 匹配失败后**回退到全局 `registry_username/password`**（`services/registry_service.py:71-74`）→ **凭据被 Basic Auth 发到攻击者主机**；`_fetch_token` 还会把同一份 creds 发到 401 响应里给的任意 `realm` URL（`registry_service.py:84-90`）。
-2. **2 个 P0 级「内部端口零鉴权」**：`k8s-executor` 的 gRPC 9090 是 `grpc.NewServer()` 裸服务 + `reflection.Register` + 监听 `:9090`（`cmd/executor/main.go:95-98,109`），**任意能连到该端口的人 = 被管集群 cluster-admin**；`agent-gateway` 的内部 gRPC 9096 是**明文 + 无鉴权**，且提供 `IssueClientCert`（给任意 `cluster_id` 签发 agent 客户端证书）（`app/agent_gateway_service.py:68-83`）。
+2. **2 个 P0 级「内部端口零鉴权」**：`k8s-executor` 的 gRPC 9090 是 `grpc.NewServer()` 裸服务 + `reflection.Register` + 监听 `:9090`（`cmd/executor/main.go:95-98,109`），**任意能连到该端口的人 = 被管集群 cluster-admin**；`agent-gateway` 的内部 gRPC 9096 是**明文 + 无鉴权**，且提供 `IssueClientCert`（给任意 `cluster_id` 签发 agent 客户端证书）（`app/hub_service.py:68-83`）。
 3. **NetworkPolicy 有明确缺口**：`k8s/networkpolicy.yaml` 只保护 `k8s-executor` 与 `ai-service`，**没有保护 agent-gateway（9095/9096）、api-server（8080）**；而 `docker-compose.yml` 把 `9090:9090`、`9000:9000` 发布到宿主所有网卡。
 4. **密钥治理的最大问题是「一个密钥三用」**：`JWT_SECRET_KEY` 同时是用户 JWT 签名密钥、api-server→ai-service 的内部令牌、executor→api-server 回调令牌（`api/ai_proxy.py:23`、`clients/ai_client.py:28`、`api/alerts.py:539`、`executor/internal/config/config.go:66`、`ai/app/main.py:47`）。配置本身**无默认值**（`core/config.py:26,31,35` 均为必填），但 `.env.example` 给的是 `change-me` 占位符且**启动期没有强度校验**。
 5. **凭据传输位置不安全**：WebSocket 终端与全部 SSE 都用 `?token=<JWT>`（`api/terminal.py:45`、`api/screens.py:31`、`api/stats.py:1441`、`api/workload_logs.py:288`），会被 nginx access log / 反代日志 / 浏览器历史记录完整留存；前端 JWT 存 `localStorage`（`console/src/App.tsx:67`、`components/TerminalModal.tsx:29`），一旦 XSS 即全量泄露（当前无明显 XSS 面，见 4.5）。
@@ -31,7 +31,7 @@
 | DB / Redis 口令 | 走 `DATABASE_URL` / `REDIS_URL` | `.env.example:7,10` | 单点文件 |
 | 初始管理员口令 | `ADMIN_INITIAL_PASSWORD` 缺省为空 → 随机 12 字节并**打印到 WARNING 日志** | `core/config.py:39`、`main.py:39-55` | 凭据进日志聚合系统（P3，见 SEC-11） |
 | 内部服务令牌 | ≡ `JWT_SECRET_KEY` | `api/ai_proxy.py:23`、`clients/ai_client.py:28`、`api/alerts.py:539,553`、`ai/app/main.py:47` | 见 SEC-04 |
-| agent token | 每集群独立，存 `agent_token_hash`（sha256） | `agent_gateway.py:44-53`、`models/cluster.py` | 设计正确（哈希存储 + 常量凭证入 metadata） |
+| agent token | 每集群独立，存 `agent_token_hash`（sha256） | `hub.py:44-53`、`models/cluster.py` | 设计正确（哈希存储 + 常量凭证入 metadata） |
 | `.env` 入库 | **未入库** | `git ls-files` 只返回 `.env.example` | 合规 |
 | 示例配置含真实值 | 未发现真实主机/密钥；`192.168.6.99` 只出现在 `docker-compose.yml:1` 的注释与 `.env.example` 的注释里 | 实测 grep（`sk-`/`AKIA` 无命中） | 低 |
 | k8s Secret | `k8s/secret.example.yaml` 为示例；`k8s/generated/` 被 `.gitignore:43` 忽略 | `git status` 无 tracked 生成物 | 合规；但**仓库内无 SealedSecret/外部密钥管理**，实际 secret 靠人工 apply |
@@ -47,8 +47,8 @@
 | api-server :8080 | `0.0.0.0` | JWT（逐路由） | **无 NetworkPolicy** | `api/Dockerfile:16`、`start.sh:97-116`、`k8s/networkpolicy.yaml`（未选 api-server） | 集群内任意 Pod 可访问 `/mcp` 等未在 Ingress 暴露的路径 |
 | k8s-executor :9090 gRPC | `:9090` 全接口 | **无**（`grpc.NewServer()` 无拦截器）+ 开 reflection | NetworkPolicy 仅允许 `app=api-server` 入站 | `cmd/executor/main.go:95-98,109`、`k8s/networkpolicy.yaml:4-16` | k8s 内受保护；**compose/本地形态 = 裸奔**（`docker-compose.yml:23` 映射到宿主） |
 | k8s-executor :9099 HTTP（/logs /files /prom/range /watch） | `0.0.0.0` | **无** | 同上（同一 Pod 的 NP 覆盖全部端口） | `internal/logstream/server.go:44-52` | 本地/非 k8s 形态可被同网段任意读取 Pod 日志 |
-| agent-gateway :9095（mTLS） | `0.0.0.0` | mTLS（`require_client_auth=True`） | **无 NetworkPolicy** | `app/agent_gateway.py:398-406`、`k8s/services.yaml:73-82` | 需持有 CA 签发证书 |
-| agent-gateway :9096（内部 gRPC） | `0.0.0.0` | **无（明文）** | **无 NetworkPolicy** | `app/agent_gateway_service.py:87-95` | **集群内任意 Pod 可 `TunnelCall` 任意 method / `IssueClientCert`** |
+| agent-gateway :9095（mTLS） | `0.0.0.0` | mTLS（`require_client_auth=True`） | **无 NetworkPolicy** | `app/hub.py:398-406`、`k8s/services.yaml:73-82` | 需持有 CA 签发证书 |
+| agent-gateway :9096（内部 gRPC） | `0.0.0.0` | **无（明文）** | **无 NetworkPolicy** | `app/hub_service.py:87-95` | **集群内任意 Pod 可 `TunnelCall` 任意 method / `IssueClientCert`** |
 | ai-service :9000 | `0.0.0.0` | `X-Internal-Token`（≡JWT 密钥） | NP 仅 api-server | `ai/app/main.py:37-48`、`k8s/networkpolicy.yaml:18-31` | 可接受（前提：密钥不泄） |
 | frontend :80 | `0.0.0.0` | 静态资源 | 无 NP | `console/nginx.conf:1-19` | 低 |
 | api-server `/metrics` | 同 8080 | **无** | 无 | `main.py:618-660` | 泄露集群数/告警数/成本（P3） |
@@ -286,20 +286,20 @@
 所属模块：Agent 网关
 问题描述：
   AgentGatewayInternalServicer 暴露 4 个方法，全程无鉴权：
-   - TunnelCall(cluster_id, method, payload)  → agent_gateway.call(...)      # 任意 RPC 下发
+   - TunnelCall(cluster_id, method, payload)  → hub.call(...)      # 任意 RPC 下发
    - TunnelStreamCall(...)                     → 流式执行（可走 ExecPodStream）
    - IsConnected(...)
    - IssueClientCert(cluster_id, days)         → agent_pki.issue_client_cert(...)  # 签发客户端证书
-  （api/app/agent_gateway_service.py:27-83）
+  （api/app/hub_service.py:27-83）
   服务以明文启动：
       server.add_insecure_port(addr)     # addr = :9096
-  （agent_gateway_service.py:87-95）
+  （hub_service.py:87-95）
   而 k8s/networkpolicy.yaml 只保护 k8s-executor 与 ai-service，**没有选中 agent-gateway**，
   且 services.yaml 把 9096 暴露为 ClusterIP（k8s/services.yaml:84-97）→ 集群内任意 Pod 可达。
   另外 `IssueClientCert` 直接按请求里的 cluster_id 签发（不校验调用者身份、
   不校验该集群是否已登记），返回 cert_pem + key_pem + ca_pem。
 代码位置：
-  api/app/agent_gateway_service.py:27-83（4 个 RPC）、87-95（明文监听）
+  api/app/hub_service.py:27-83（4 个 RPC）、87-95（明文监听）
   k8s/services.yaml:73-97（9095/9096 ClusterIP）
   k8s/networkpolicy.yaml（无 agent-gateway 策略）
 涉及函数或类：AgentGatewayInternalServicer.TunnelCall / TunnelStreamCall / IssueClientCert、start_internal_server

@@ -58,7 +58,7 @@ class TestAgentCall(unittest.IsolatedAsyncioTestCase):
     """_agent_call 的三态返回：成功 / 版本过低 / 通用失败。"""
 
     async def test_success(self):
-        with patch("app.agent_gateway.call", return_value=b'{"ok": true}') as call:
+        with patch("app.hub.call", return_value=b'{"ok": true}') as call:
             data, err, unsupported = await db_connections._agent_call(7, "M", {"k": 1}, 30.0)
         self.assertEqual(data, {"ok": True})
         self.assertEqual(err, "")
@@ -66,38 +66,38 @@ class TestAgentCall(unittest.IsolatedAsyncioTestCase):
         call.assert_called_once()
 
     async def test_empty_raw_ok(self):
-        with patch("app.agent_gateway.call", return_value=b""):
+        with patch("app.hub.call", return_value=b""):
             data, err, unsupported = await db_connections._agent_call(7, "M", {}, 30.0)
         self.assertEqual(data, {})
         self.assertEqual(err, "")
         self.assertFalse(unsupported)
 
     async def test_unknown_method_is_unsupported(self):
-        with patch("app.agent_gateway.call", side_effect=RuntimeError("unknown method: CreateDatabase")):
+        with patch("app.hub.call", side_effect=RuntimeError("unknown method: CreateDatabase")):
             data, err, unsupported = await db_connections._agent_call(7, "CreateDatabase", {}, 30.0)
         self.assertIsNone(data)
         self.assertEqual(err, "")
         self.assertTrue(unsupported)
 
     async def test_unsupported_method_is_unsupported(self):
-        with patch("app.agent_gateway.call", side_effect=RuntimeError("unsupported method")):
+        with patch("app.hub.call", side_effect=RuntimeError("unsupported method")):
             _d, _e, unsupported = await db_connections._agent_call(7, "Backup", {}, 30.0)
         self.assertTrue(unsupported)
 
     async def test_chinese_method_missing_is_unsupported(self):
-        with patch("app.agent_gateway.call", side_effect=RuntimeError("方法不存在：Backup")):
+        with patch("app.hub.call", side_effect=RuntimeError("方法不存在：Backup")):
             _d, _e, unsupported = await db_connections._agent_call(7, "Backup", {}, 30.0)
         self.assertTrue(unsupported)
 
     async def test_generic_error_not_unsupported(self):
-        with patch("app.agent_gateway.call", side_effect=RuntimeError("connection refused")):
+        with patch("app.hub.call", side_effect=RuntimeError("connection refused")):
             data, err, unsupported = await db_connections._agent_call(7, "M", {}, 30.0)
         self.assertIsNone(data)
         self.assertEqual(err, "connection refused")
         self.assertFalse(unsupported)
 
     async def test_timeout_not_unsupported(self):
-        with patch("app.agent_gateway.call", side_effect=TimeoutError("agent 隧道超时（M）")):
+        with patch("app.hub.call", side_effect=TimeoutError("agent 隧道超时（M）")):
             data, err, unsupported = await db_connections._agent_call(7, "M", {}, 30.0)
         self.assertIsNone(data)
         self.assertIn("超时", err)
@@ -109,7 +109,7 @@ class TestRunSqlDispatch(unittest.IsolatedAsyncioTestCase):
 
     async def test_agent_dispatches_query_database_by_key(self):
         c = _agent_conn()
-        with patch("app.agent_gateway.call", return_value=b'{"columns":["a"],"rows":[[1]]}') as call:
+        with patch("app.hub.call", return_value=b'{"columns":["a"],"rows":[[1]]}') as call:
             data = await db_connections._run_sql(c, "select 1", limit=50)
         self.assertEqual(data, {"columns": ["a"], "rows": [[1]]})
         args = call.call_args.args
@@ -122,7 +122,7 @@ class TestRunSqlDispatch(unittest.IsolatedAsyncioTestCase):
 
     async def test_agent_write_flag_passthrough(self):
         c = _agent_conn()
-        with patch("app.agent_gateway.call", return_value=b"{}") as call:
+        with patch("app.hub.call", return_value=b"{}") as call:
             await db_connections._run_sql(c, "update t set x=1", allow_write=True)
         payload = json.loads(call.call_args.args[2].decode())
         self.assertTrue(payload["allow_write"])
