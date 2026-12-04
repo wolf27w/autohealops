@@ -13,49 +13,50 @@ cp .env.example .env      # 填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / J
 ```
 
 常用：`./install.sh --no-start`（只装不启动）、`./install.sh --skip-deps`（复用已有依赖）。
-本地默认端口（直进程，不用容器）：gateway 8000 / 前端 5173（大屏 `/screen`）/ api-server 8080 / agent-tunnel 9095+9096 / ai-service 9000 / executor 9090 / 日志流 9099。
+本地默认端口（直进程，不用容器）：edge 8000 / console 5173（大屏 `/screen`）/ api 8080 / hub 9095+9096 / ai 9000 / executor 9090 / executor-logs 9099。
 
-> Docker/K8s 部署统一入口是 `gateway`（Go 网关）：
-> - `8000`（HTTP）：`/api/v1/**`、`/mcp` → api-server，`/` → frontend
-> - `9095`（TCP）：被管集群 agent 反向隧道 → `agent-tunnel:9095`（网关 TCP 四层透传）
+> Docker/K8s 部署统一入口是 `edge`（Go 网关）：
+> - `8000`（HTTP）：`/api/v1/**`、`/mcp` → `api`，`/` → `console`
+> - `9095`（TCP）：被管集群 agent 反向隧道 → `hub:9095`（兼容期 edge TCP 四层透传；目标由 hub 直接暴露）
 >
 > 其余服务只走集群/容器内网；executor 的 gRPC 与日志流已拆成两个只监听单端口的实例（`EXECUTOR_ROLE`）。
 
 ## 架构
 
 ```
-用户/API ──8000(HTTP)──▶ gateway
-                         ├── /api/v1/**、/mcp ──▶ api-server ──gRPC──▶ k8s-executor
-                         │                              ├──HTTP──▶ ai-service
-                         │                              └──▶ MySQL / Redis
-                         └── / ──▶ frontend
+用户/API ──8000(HTTP)──▶ edge
+                         ├── /api/v1/**、/mcp ──▶ api ──gRPC──▶ executor
+                         │                          ├──HTTP──▶ ai
+                         │                          └──▶ MySQL / Redis
+                         └── / ──▶ console
 
-被管集群 agent ──9095(TCP/mTLS)──▶ gateway ──TCP 透传──▶ agent-tunnel ──9096──▶ api-server
+被管集群 agent ──9095(TCP/mTLS)──▶ edge ──TCP 透传──▶ hub:9095 ──9096──▶ api
 ```
 
-- **gateway**（Go 网关）：平台唯一对外入口。8000 走 HTTP（前端/API/MCP），9095 走 TCP（agent 隧道）；启动时从 api-server `/internal/routes` 拉取全部路由，逐条匹配 path/method，未注册直接 404。
-- **api-server**（Python/FastAPI）：控制面，业务逻辑/认证/RBAC/审批/审计；对外只经 gateway，内网另接 k8s-executor 告警回调。
-- **agent-tunnel**（Python，平台侧；原 `agent-gateway`）：agent 隧道接收服务；9095 只接受 gateway 转发，9096 只接受 api-server。
-- **k8s-executor**（Go/gRPC/client-go）：执行面，K8s 交互、故障检测（watch）、命令执行；9090。
-- **k8s-executor-logs**（Go）：日志流，9099（与 executor 拆分，保证一个进程一个端口）。
-- **ai-service**（Python/FastAPI）：AI 诊断、方案生成、多模型协同；只被 api-server 调用。
-- **frontend**（React+AntD）：UI 静态资源；只被 gateway 访问。
-- **autohealops-agent**（Go，被管集群）：agent 客户端，主动外连 `gateway:9095`。
+- **edge**（Go 网关）：客户端唯一对外入口。8000 走 HTTP（console/API/MCP），9095 兼容期走 TCP（agent 隧道）；启动时从 api `/internal/routes` 拉取全部路由，逐条匹配 path/method，未注册直接 404。
+- **api**（Python/FastAPI）：控制面，业务逻辑/认证/RBAC/审批/审计；对外只经 edge，内网另接 executor 告警回调。
+- **hub**（Python，平台侧；原 `agent-tunnel`）：Agent 连接枢纽；9095 只接受 edge 转发（目标直接暴露），9096 只接受 api。
+- **executor**（Go/gRPC/client-go）：执行面，K8s 交互、故障检测（watch）、命令执行；9090。
+- **executor-logs**（Go）：日志流，9099（与 executor 拆分，保证一个进程一个端口）。
+- **ai**（Python/FastAPI）：AI 诊断、方案生成、多模型协同；只被 api 调用。
+- **console**（React+AntD）：UI 静态资源；只被 edge 访问。
+- **agent**（Go，被管集群）：部署在被管环境的 Agent，主动外连 `hub:9095`；按 `--runtime k8s/docker/swarm/host` 扩展。
 
 ### 服务命名（一个服务一个端口）
 
 | 名称 | 位置 | 端口 | 说明 |
 | --- | --- | --- | --- |
-| `gateway` | 平台 | 8000 / 9095 | 统一入口（HTTP + agent TCP；本地 agent TCP 关闭） |
-| `api-server` | 平台 | 8080 | 控制面 API |
-| `ai-service` | 平台 | 9000 | AI 诊断 |
-| `k8s-executor` | 平台 | 9090 | K8s 执行器（gRPC） |
-| `k8s-executor-logs` | 平台 | 9099 | 日志流 |
-| `agent-tunnel` | 平台 | 9095 / 9096 | agent 隧道（内部；一个 Service 两个端口的必要例外） |
-| `frontend` | 平台 | 80 | UI 静态资源（仅内网） |
-| `autohealops-agent` | 被管集群 | — | agent 客户端（主动外连） |
+| `edge` | 平台 | 8000 / 9095 | 客户端 HTTP 入口；兼容期代理 agent TCP |
+| `api` | 平台 | 8080 | 控制面 API |
+| `ai` | 平台 | 9000 | AI 诊断 |
+| `executor` | 平台 | 9090 | K8s 执行器（gRPC） |
+| `executor-logs` | 平台 | 9099 | 日志流 |
+| `hub` | 平台 | 9095 / 9096 | Agent 连接枢纽（内部；一个 Service 两个端口的必要例外） |
+| `console` | 平台 | 80 | UI 静态资源（仅内网） |
+| `agent` | 被管环境 | — | 部署 Agent（主动外连 hub） |
 
-> 说明：环境变量 `AGENT_GATEWAY_*` 为兼容保留（指向 `agent-tunnel` 服务）；`k8s-executor-logs` 的端口变量仍是 `EXECUTOR_LOGSTREAM_ADDR`。
+> 兼容：旧名 `gateway / api-server / ai-service / agent-tunnel / k8s-executor / k8s-executor-logs / frontend` 暂留为 Service/网络别名，下一阶段删除。
+> 环境变量 `AGENT_GATEWAY_*` 为兼容保留（指向 hub）；`executor-logs` 的端口变量仍是 `EXECUTOR_LOGSTREAM_ADDR`。
 
 ## 核心能力
 

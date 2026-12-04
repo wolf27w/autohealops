@@ -1,5 +1,5 @@
-# Ingress：所有流量统一进 gateway（平台唯一对外 HTTP 入口）
-# gateway 内部再按路由表分发：/api/v1/**、/mcp -> api-server；/ -> frontend
+# Ingress：所有客户端流量统一进 edge（平台唯一对外 HTTP 入口）
+# edge 内部再按路由表分发：/api/v1/**、/mcp -> api；/ -> console
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -19,6 +19,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: gateway
+                name: edge
                 port:
                   number: 8000

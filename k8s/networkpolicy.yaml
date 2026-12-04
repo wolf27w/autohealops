@@ -1,66 +1,69 @@
 # ============================================================
 # 网络策略：默认只允许必要的服务间调用
 # 前提：集群 CNI 支持 NetworkPolicy（Calico/Cilium 等）
+#
+# 2026-12-04 命名迁移：edge/api/ai/hub/executor/executor-logs/console
+# 兼容期 edge 仍代理 agent 9095，因此 hub 9095 允许来自 edge。
 # ============================================================
 
-# 统一网关：唯一对外 HTTP 入口，允许所有入站（由 Ingress/LB 转发）
+# 客户端入口：允许 Ingress/LB 入站
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-gateway-ingress
+  name: allow-edge-ingress
   namespace: autohealops
 spec:
   podSelector:
     matchLabels:
-      app: gateway
+      app: edge
   policyTypes: [Ingress]
   ingress:
     - {}
 ---
-# 前端：只允许网关访问
+# console：只允许 edge 访问
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: restrict-frontend
+  name: restrict-console
   namespace: autohealops
 spec:
   podSelector:
     matchLabels:
-      app: frontend
+      app: console
   policyTypes: [Ingress]
   ingress:
     - from:
         - podSelector:
             matchLabels:
-              app: gateway
+              app: edge
       ports:
         - protocol: TCP
           port: 80
 ---
-# api-server：只允许网关（用户请求）与 k8s-executor（告警回调）
+# api：允许 edge（用户请求）与 executor（告警回调）
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: restrict-api-server
+  name: restrict-api
   namespace: autohealops
 spec:
   podSelector:
     matchLabels:
-      app: api-server
+      app: api
   policyTypes: [Ingress]
   ingress:
     - from:
         - podSelector:
             matchLabels:
-              app: gateway
+              app: edge
         - podSelector:
             matchLabels:
-              app: k8s-executor
+              app: executor
       ports:
         - protocol: TCP
           port: 8080
 ---
-# k8s-executor（gRPC）：只允许 api-server
+# executor（gRPC）：只允许 api
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -69,18 +72,18 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app: k8s-executor
+      app: executor
   policyTypes: [Ingress]
   ingress:
     - from:
         - podSelector:
             matchLabels:
-              app: api-server
+              app: api
       ports:
         - protocol: TCP
           port: 9090
 ---
-# k8s-executor 日志流：只允许 api-server
+# executor 日志流：只允许 api
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -89,60 +92,60 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app: k8s-executor-logs
+      app: executor-logs
   policyTypes: [Ingress]
   ingress:
     - from:
         - podSelector:
             matchLabels:
-              app: api-server
+              app: api
       ports:
         - protocol: TCP
           port: 9099
 ---
-# ai-service：只允许 api-server
+# ai：只允许 api
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: restrict-ai-service
+  name: restrict-ai
   namespace: autohealops
 spec:
   podSelector:
     matchLabels:
-      app: ai-service
+      app: ai
   policyTypes: [Ingress]
   ingress:
     - from:
         - podSelector:
             matchLabels:
-              app: api-server
+              app: api
       ports:
         - protocol: TCP
           port: 9000
 ---
-# agent-tunnel：9095 只接受 gateway 的 stream 转发（agent 不直连）；9096 只允许 api-server
+# hub：9095 兼容期只接受 edge 的 L4 转发；9096 只允许 api
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: agent-tunnel-policy
+  name: hub-policy
   namespace: autohealops
 spec:
   podSelector:
     matchLabels:
-      app: agent-tunnel
+      app: hub
   policyTypes: [Ingress]
   ingress:
     - from:
         - podSelector:
             matchLabels:
-              app: gateway
+              app: edge
       ports:
         - protocol: TCP
           port: 9095
     - from:
         - podSelector:
             matchLabels:
-              app: api-server
+              app: api
       ports:
         - protocol: TCP
           port: 9096

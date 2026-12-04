@@ -6,8 +6,8 @@
 #
 # 用法：
 #   ./scripts/rollback_platform.sh                       # 全部服务回滚上一版
-#   ./scripts/rollback_platform.sh --service api-server  # 只回滚一个服务
-#   ./scripts/rollback_platform.sh --service api-server --to-revision 3
+#   ./scripts/rollback_platform.sh --service api         # 只回滚一个服务
+#   ./scripts/rollback_platform.sh --service api --to-revision 3
 #   ./scripts/rollback_platform.sh --status              # 只看 rollout 历史
 #   ./scripts/rollback_platform.sh --help
 #
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 NS="${PLATFORM_NAMESPACE:-autohealops}"
-SERVICES="api-server,ai-service,k8s-executor,frontend"
+SERVICES="api,ai,executor,executor-logs,console,edge,hub"
 TO_REVISION=""
 STATUS_ONLY=0
 
@@ -35,6 +35,16 @@ command -v kubectl >/dev/null 2>&1 || { echo "缺少 kubectl" >&2; exit 1; }
 IFS=',' read -r -a SVC_ARR <<< "$SERVICES"
 for SVC in "${SVC_ARR[@]}"; do
   SVC="$(echo "$SVC" | xargs)"; [ -z "$SVC" ] && continue
+  # 兼容旧服务名
+  case "$SVC" in
+    api-server) SVC=api ;;
+    ai-service) SVC=ai ;;
+    k8s-executor-logs) SVC=executor-logs ;;
+    k8s-executor) SVC=executor ;;
+    frontend) SVC=console ;;
+    gateway) SVC=edge ;;
+    agent-tunnel) SVC=hub ;;
+  esac
   echo "==== $SVC 发布历史 ===="
   kubectl -n "$NS" rollout history "deploy/$SVC" || true
   if [ "$STATUS_ONLY" = "1" ]; then
