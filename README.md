@@ -151,6 +151,10 @@ make crypto-test
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 架构与业务全景（愿景/现状/业务逻辑/最终架构/路线图/加固 Backlog）
 - [docs/DEVELOPMENT-REQUIREMENTS.md](docs/DEVELOPMENT-REQUIREMENTS.md) — 开发需求、任务拆解、依赖与开发顺序
 - [docs/PHASE1-IMPLEMENTATION-SPEC.md](docs/PHASE1-IMPLEMENTATION-SPEC.md) — Phase 1 实现级规格（迁移/API/状态机/测试用例）
+- [docs/PHASE2-IMPLEMENTATION-SPEC.md](docs/PHASE2-IMPLEMENTATION-SPEC.md) — Phase 2 实现级规格（A1/B1-B3/E1-E2/C2-C3）
+- [docs/PHASE3-5-IMPLEMENTATION-SPEC.md](docs/PHASE3-5-IMPLEMENTATION-SPEC.md) — Phase 3–5 实现级规格（D/F2/E3/F1/H/G/F3）
+- [docs/DEVELOPMENT-PLAYBOOK.md](docs/DEVELOPMENT-PLAYBOOK.md) — 开发流程手册（AI 驱动：任务卡/门禁/迁移/部署/回滚）
+- [docs/DEVELOPMENT-TRACKER.md](docs/DEVELOPMENT-TRACKER.md) — 开发进度跟踪（状态/百分比/下一步）
 - [docs/API.md](docs/API.md) — API 列表
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — 部署与备份恢复
 - [docs/ENCRYPTION.md](docs/ENCRYPTION.md) — 跨语言加密格式约定
