@@ -7,7 +7,7 @@ import { getRiskPolicy, updateRiskPolicy } from '../services/api'
 const OP_LABELS = ['READ', 'UPDATE', 'CREATE', 'DELETE']
 const RES_LABELS = ['pod', 'configmap', 'secret', 'deployment', 'statefulset', 'daemonset', 'service', 'ingress', 'namespace', 'node']
 const IMPACT_LABELS = ['multi_replica', 'unknown', 'stateful', 'single_replica']
-const ENV_LABELS = ['qa', 'release', 'prod']
+const ENV_LABELS = ['qa', 'uat', 'release', 'prod']
 
 interface RiskPolicy {
   approval_threshold?: number

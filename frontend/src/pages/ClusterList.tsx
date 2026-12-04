@@ -5,9 +5,12 @@ import { PlusOutlined, ReloadOutlined, MoreOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { getClusters, createCluster, updateCluster, deleteCluster, healthCheckCluster, replaceClusterKubeconfig, parseClusterKubeconfig, importMultiClusters, agentOnboardCluster, getAgentImage, agentUpgrade, agentsBatchUpgrade, setClusterAutoHeal, regenerateClusterAgentToken } from '../services/api'
 import StatusTag from '../components/StatusTag'
+import { ENV_OPTIONS } from '../utils/env'
 import type { Cluster } from '../types'
 
 const ENV_TAG_COLOR: Record<string, string> = { qa: 'green', uat: 'orange', release: 'gold', prod: 'red' }
+// 全站统一环境枚举（含 uat），下拉展示为「值（中文）」
+const ENV_SELECT_OPTIONS = ENV_OPTIONS.map((e) => ({ value: e.value, label: `${e.value}（${e.label}）` }))
 const SOURCE_LABEL: Record<string, string> = { kubeconfig: 'kubeconfig', 'in-cluster': '集群内', agent: 'Agent' }
 const SOURCE_COLOR: Record<string, string> = { kubeconfig: 'default', 'in-cluster': 'blue', agent: 'cyan' }
 
@@ -334,12 +337,7 @@ export default function ClusterList() {
           )}
           <Form.Item name="description" label="描述"><Input /></Form.Item>
           <Form.Item name="env_tag" label="环境标签" rules={[{ required: true }]}>
-            <Select options={[
-              { value: 'qa', label: 'qa（测试）' },
-              { value: 'uat', label: 'uat（UAT）' },
-              { value: 'release', label: 'release（预发）' },
-              { value: 'prod', label: 'prod（生产）' },
-            ]} />
+            <Select options={ENV_SELECT_OPTIONS} />
           </Form.Item>
           {editing && (
             <>
@@ -444,9 +442,7 @@ export default function ClusterList() {
           </Form.Item>
           <Space style={{ marginBottom: 8 }}>
             <Button onClick={handleParseKc} loading={batchBusy}>解析 context</Button>
-            <Select value={batchEnv} onChange={setBatchEnv} style={{ width: 140 }} options={[
-              { value: 'qa', label: 'qa（测试）' }, { value: 'release', label: 'release（预发）' }, { value: 'prod', label: 'prod（生产）' },
-            ]} />
+            <Select value={batchEnv} onChange={setBatchEnv} style={{ width: 140 }} options={ENV_SELECT_OPTIONS} />
           </Space>
           {batchCtxs.length > 0 && (
             <Form.Item label={`选择要接入的 context（共 ${batchCtxs.length} 个）`}>
@@ -467,9 +463,7 @@ export default function ClusterList() {
           <Form layout="vertical">
             <Form.Item label="集群名称" required><Input value={agentName} onChange={(e) => setAgentName(e.target.value)} placeholder="如 uat-cluster-a" /></Form.Item>
             <Form.Item label="环境标签">
-              <Select value={agentEnv} onChange={setAgentEnv} style={{ width: 180 }} options={[
-                { value: 'qa', label: 'qa（测试）' }, { value: 'release', label: 'release（预发）' }, { value: 'prod', label: 'prod（生产）' },
-              ]} />
+              <Select value={agentEnv} onChange={setAgentEnv} style={{ width: 180 }} options={ENV_SELECT_OPTIONS} />
             </Form.Item>
             <Form.Item label="接入模式" extra="push=agent 主动连平台（集群可出网）；pull=平台直连 agent 端口（集群不出网）">
               <Select value={agentMode} onChange={(v) => setAgentMode(v as 'push' | 'pull')} style={{ width: 320 }} options={[
