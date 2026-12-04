@@ -47,7 +47,7 @@
 | 控制面 | Python 3.11 + FastAPI + SQLAlchemy 2.x(async) + Alembic | `api/requirements.txt`、`app/main.py` |
 | 执行面 | Go（`go.mod` 声明 **1.26.6**，Dockerfile 却是 **1.22**）+ gRPC + client-go | `executor/go.mod:3`、`Dockerfile:2` |
 | AI 服务 | Python FastAPI + 多模型适配（DeepSeek/OpenAI/Claude 兼容） | `ai/app/services/model_*.py` |
-| Agent | Go 单二进制，gRPC 双向流（`AgentService.Tunnel`），**不是 WebSocket** | `proto/agent.proto:10-12`、`cmd/runtime-agent/main.go:242-262` |
+| Agent | Go 单二进制，gRPC 双向流（`AgentService.Tunnel`），**不是 WebSocket** | `proto/agent.proto:10-12`、`cmd/agent/main.go:242-262` |
 | 数据库 | MySQL（平台库），**executor 也直连同一个库写 alerts** | `internal/database/db.go:18`、`watcher/sink.go:215` |
 | 缓存 | Redis（锁、缓存、登录防爆破、token 黑名单） | `core/redis_client.py` |
 | 消息队列 | **无**（用 Redis 锁 + 数据库轮询 + HTTP 回调替代） | 02 号报告 |
@@ -159,7 +159,7 @@ api-server (FastAPI, :8080) ──HTTP──► ai-service (:9000) ──► 大
 |---|---|---|
 | AUTH-01 | `X-Internal-Token` 直接复用 `JWT_SECRET_KEY` → 拿到内部令牌即可伪造 admin JWT | `alerts.py:540`、`ai_client.py:28`、`ai_proxy.py:23` |
 | AUTH-02 | 默认 `change-me` 且无强度校验，install.sh 原样复制 | `.env.example:13`、`config.py` |
-| AGT-02 | agent 接入令牌明文写在 Deployment `args`，install.yaml 匿名可取 | `runtime-agent/examples/install.yaml.example:93` |
+| AGT-02 | agent 接入令牌明文写在 Deployment `args`，install.yaml 匿名可取 | `agent/examples/install.yaml.example:93` |
 
 ### E. 任意执行 / SSRF（2 个）
 

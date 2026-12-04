@@ -75,7 +75,7 @@ docker compose up -d
 
 # 被管环境 Agent 镜像（构建上下文是仓库根）
 make agent-image
-# 等价：docker build -f runtime-agent/Dockerfile -t autohealops-runtime-agent:latest .
+# 等价：docker build -f agent/Dockerfile -t autohealops-agent:latest .
 ```
 
 服务名与镜像/构建目录的对应关系（目录名已改，镜像仓库名暂未改）：
@@ -89,7 +89,7 @@ make agent-image
 | `executor` | `autohealops/k8s-executor` | `executor/` | gRPC 执行器 |
 | `executor-logs` | `autohealops/k8s-executor` | `executor/` | 同镜像，角色不同 |
 | `console` | `autohealops/frontend` | `console/` | Web 控制台 |
-| `agent` | `autohealops-runtime-agent` | 仓库根 + `runtime-agent/Dockerfile` | 被管环境 Agent |
+| `agent` | `autohealops-agent` | 仓库根 + `agent/Dockerfile` | 被管环境 Agent |
 
 #### K8s 发布
 

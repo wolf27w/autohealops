@@ -72,11 +72,11 @@ def _call(req, timeout=None, metadata=None, **kwargs):
 
 **支持，且两条子模式都真实可用。**
 
-- **push（默认）**：agent 在集群内起 gRPC 客户端，连平台 9095（mTLS），建流后第一帧 `register` 上报 `cluster_id`/`token`/版本/能力（`cmd/runtime-agent/main.go:261`）。平台校验 `sha256(token)==clusters.agent_token_hash`（`hub.py:44-58`，`Tunnel` 在 `:253-350`）。
+- **push（默认）**：agent 在集群内起 gRPC 客户端，连平台 9095（mTLS），建流后第一帧 `register` 上报 `cluster_id`/`token`/版本/能力（`cmd/agent/main.go:261`）。平台校验 `sha256(token)==clusters.agent_token_hash`（`hub.py:44-58`，`Tunnel` 在 `:253-350`）。
 - **agent 侧执行真实 K8s API**：agent 进程内用 `rest.InClusterConfig()`（或传入 kubeconfig）+ `kubernetes.Clientset`，并在 `127.0.0.1:0` 起一个**真实的 ExecutorService gRPC server**（raw codec），隧道请求按「方法名 + 原始 protobuf 字节」转发进去（`internal/agentbridge/bridge.go:104-140`）→ 因此 49 个 RPC 全量可用，不需要逐个写 switch。
 - **平台侧路由**：`_TunnelAwareStub` 按 `req.cluster_id` 判断在线（见 2.1），流式方法另有 `ExecutePlan`/`BatchExecute`（服务端流）与 `ExecPodStream`（双向流，先窥探首帧取 cluster_id）的特化实现（`executor_client.py:301-371`）。
-- **pull 模式**：平台 `_PULL_TARGETS` 进程内表（30s 刷新，`main.py:299-338`），直连 agent `:9100`，`authorization: Bearer <pull_token>`（`executor_client.py:399-464`）；agent 侧 `bridge.ServePull`（`cmd/runtime-agent/main.go:212-220`）。
-- **能力差异（源码明确）**：pull 模式**不启动** Pod/Node watcher、Pod/DB/主机指标上报、K8s 事件、配额快照（只在 push 分支创建协程，`cmd/runtime-agent/main.go:207-220,264-300`）。UI 没有按模式置灰。
+- **pull 模式**：平台 `_PULL_TARGETS` 进程内表（30s 刷新，`main.py:299-338`），直连 agent `:9100`，`authorization: Bearer <pull_token>`（`executor_client.py:399-464`）；agent 侧 `bridge.ServePull`（`cmd/agent/main.go:212-220`）。
+- **能力差异（源码明确）**：pull 模式**不启动** Pod/Node watcher、Pod/DB/主机指标上报、K8s 事件、配额快照（只在 push 分支创建协程，`cmd/agent/main.go:207-220,264-300`）。UI 没有按模式置灰。
 - **能力协商**：平台按 `_FEATURE_REQUIRED` 拦截（HPA 4 方法、日志时间段 2 字段），缺能力返回「请升级 agent」而不是原始 `unknown method`（`executor_client.py:161-172`、`:197-215`）。
 
 ### 2.4 namespace 管理与权限过滤（SQL 还是应用层）
@@ -187,7 +187,7 @@ def _call(req, timeout=None, metadata=None, **kwargs):
 | 2 | kubeconfig 加密存储 | 已实现（有代码依据） | `security.py:18-31`；`k8sclient/crypto.go:22-56` | AES-256-GCM，单密钥 |
 | 3 | kubeconfig 回显/下载 | 完全未实现 | `clusters.py:787-806` | 有意为之（安全正向） |
 | 4 | agent push 接入（隧道 + mTLS） | 已实现（有代码依据） | `clusters.py:212-500`；`hub.py:253-350` | — |
-| 5 | agent pull 接入 | 部分实现 | `executor_client.py:378-464`；`cmd/runtime-agent/main.go:207-220` | 推送类能力（watcher/指标/事件）不启用 |
+| 5 | agent pull 接入 | 部分实现 | `executor_client.py:378-464`；`cmd/agent/main.go:207-220` | 推送类能力（watcher/指标/事件）不启用 |
 | 6 | in-cluster 自动接入 | 部分实现 | `bootstrap/incluster.go:33-106` | `k8s/` 无平台自身 RBAC → 权限不足 |
 | 7 | 集群健康检查 | 已实现（有代码依据） | `health/checker.go:44-58` | 仅 `ServerVersion`，权限不足时仍 healthy |
 | 8 | namespace 列表 | 已实现（有代码依据） | `resources.py:181-243` | 快照 + 实时回退 + 300s 缓存 |

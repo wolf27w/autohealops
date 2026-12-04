@@ -37,7 +37,7 @@
 │ 能力层        │ 执行层                       │ 数据层                │
 │ ai-service    │ k8s-executor :9090 (gRPC)    │ MySQL（平台库）        │
 │ :9000 HTTP    │ G/internal/grpc/server.go    │ Redis（锁/黑名单/代次）│
-│ 诊断/ReAct/   │ G/cmd/runtime-agent → :9095 mTLS     │ ES / Prometheus        │
+│ 诊断/ReAct/   │ G/cmd/agent → :9095 mTLS     │ ES / Prometheus        │
 │ Prompt/RAG    │ G/internal/watcher 直写 DB   │ 外部 LLM / IM 回调     │
 ├───────────────┴──────────────────────────────┴───────────────────────┤
 │ 被管对象：多 K8s 集群 / VM 主机 / MySQL·PG·Oracle 实例                 │
@@ -56,7 +56,7 @@
 | :8080 | api-server | frontend | HTTP，Bearer JWT | `A/main.py:573` |
 | :9000 | ai-service | api-server | HTTP，`X-Internal-Token` | `A/clients/ai_client.py:28`、`I/main.py:44-48` |
 | :9090 | k8s-executor | api-server | gRPC，无应用层鉴权 | `A/clients/executor_client.py:544-1407`、`G/cmd/executor/main.go:95-109` |
-| :9095 | agent-gateway（inproc） | 集群内 agent | gRPC 双向流 + mTLS + token sha256 | `A/hub.py:253,396-399`、`G/cmd/runtime-agent/main.go:246-247` |
+| :9095 | agent-gateway（inproc） | 集群内 agent | gRPC 双向流 + mTLS + token sha256 | `A/hub.py:253,396-399`、`G/cmd/agent/main.go:246-247` |
 | :9096 | agent-gateway（remote 模式） | api-server | 内部 gRPC | `A/hub_main.py:22-27`、`A/main.py:551-558` |
 | :9100 | agent（pull 模式） | api-server | gRPC，Bearer token | `G/internal/agentbridge/bridge.go:164`、`A/clients/executor_client.py:382-464` |
 | :9099 | executor 日志流 | api-server | gRPC stream | `G/internal/grpc/server.go` |
@@ -73,7 +73,7 @@
 | api-server | 对外 API、业务编排、schema owner、调度 | Alert / RepairPlan / Approval / Cluster / Ticket / KnowledgeEntry | 内嵌 gRPC 网关；api 层直接写 SQL、直调 executor |
 | ai-service | AI 能力：诊断、ReAct 决策、方案、验证、RAG、Prompt | AIModelConfig / PromptTemplate / AIDiagnosisResult | 直连平台库并维护自有 ORM（`I/models/__init__.py:2`） |
 | k8s-executor | K8s 动作执行、watch 故障检测、指标与日志采集 | kubeconfig / Pod / Watcher 事件 | 直接 GORM 写平台中心库 `alerts` |
-| agent | 跨网络接入，集群内采集与执行 | 隧道帧、集群内采集数据 | 二进制内嵌完整 `ExecutorService`（`G/cmd/runtime-agent/main.go:142-143`） |
+| agent | 跨网络接入，集群内采集与执行 | 隧道帧、集群内采集数据 | 二进制内嵌完整 `ExecutorService`（`G/cmd/agent/main.go:142-143`） |
 
 【推断】`agent` 与 `executor` 共用同一 Go module 与同一套 `internal/`，本质上是**同一份能力的两种部署形态**，而非两个独立服务；`agent/` 一级目录只是构建/部署物料，0 个 `.go` 文件（01 §2）。
 
@@ -119,7 +119,7 @@
 | watcher 内存去重表 | `G/internal/watcher/pod_watcher.go:76-78,521` | 重启丢失、多实例不一致 |
 | 内部令牌 = JWT 签名密钥 | `A/clients/ai_client.py:28`、`A/api/ai_proxy.py:23`、`G/internal/config/config.go:66` | 服务间信任与用户身份共用一把密钥 |
 | 状态字符串字面量 | `ticket_service.py:455,547,701`、`db_approval_service.py:119,143,251` 等 | 跨语言靠字面量对齐，无编译期保证 |
-| 应用层心跳缺失 | `G/cmd/runtime-agent/main.go:352-353` 只有 `ping→pong`，`A/hub.py:318-319` 只忽略 `pong` | 【推断】ping/pong 为遗留死代码，实际保活靠 HTTP/2 keepalive |
+| 应用层心跳缺失 | `G/cmd/agent/main.go:352-353` 只有 `ping→pong`，`A/hub.py:318-319` 只忽略 `pong` | 【推断】ping/pong 为遗留死代码，实际保活靠 HTTP/2 keepalive |
 
 ---
 

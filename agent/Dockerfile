@@ -1,9 +1,9 @@
 # ============================================================
 # AutoHealOps Agent 镜像 —— 自包含构建（只要有 Docker + 源码即可，无需本机 Go）
 #
-#   docker build -f runtime-agent/Dockerfile -t autohealops-agent:latest .
+#   docker build -f agent/Dockerfile -t autohealops-agent:latest .
 #   # 指定版本 / 换基础镜像（内网或国内环境）：
-#   docker build -f runtime-agent/Dockerfile \
+#   docker build -f agent/Dockerfile \
 #     --build-arg VERSION=0.2.7 \
 #     --build-arg GO_IMAGE=golang:1.22-alpine \
 #     --build-arg BASE_IMAGE=debian:bookworm-slim \
@@ -35,7 +35,7 @@ COPY executor/ ./
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
       -ldflags "-s -w -X main.version=${VERSION}" \
-      -o /out/agent ./cmd/runtime-agent
+      -o /out/agent ./cmd/agent
 
 # ---------- 运行阶段 ----------
 FROM ${BASE_IMAGE}
