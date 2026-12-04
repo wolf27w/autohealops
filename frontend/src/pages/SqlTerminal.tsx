@@ -102,6 +102,17 @@ function splitStatements(text: string, dbType?: string): { list: string[]; tail:
 }
 
 const isReadStmt = (st: string) => READ_HEADS.has((st.trim().split(/\s+/)[0] || '').toLowerCase())
+// 审批 kind 分类（与后端 sql_guard 口径对齐；WITH...DELETE 归 write/DDL，不误报 query）
+const DDL_HEADS = new Set(['create', 'alter', 'drop', 'rename', 'truncate', 'grant', 'revoke', 'set', 'use', 'lock', 'unlock', 'analyze', 'optimize', 'repair', 'flush', 'kill'])
+const WRITE_HEADS = new Set(['insert', 'update', 'delete', 'replace', 'merge', 'call', 'load', 'handler', 'import'])
+const classifySql = (st: string): 'query' | 'write' | 'ddl' => {
+  const s = st.trim().replace(/^\(+/, '')
+  const first = (s.split(/\s+/)[0] || '').toLowerCase()
+  if (DDL_HEADS.has(first)) return 'ddl'
+  if (WRITE_HEADS.has(first)) return 'write'
+  if (first === 'with' && /\b(delete|update|insert|replace|merge|truncate|create|alter|drop)\b/i.test(s)) return 'write'
+  return 'query'
+}
 const errMsg = (e: unknown) => {
   const x = e as { response?: { data?: { message?: string } }; message?: string }
   return x?.response?.data?.message || x?.message || '执行失败'
@@ -461,7 +472,7 @@ export default function SqlTerminal() {
       } catch (e) {
         const ea = e as { needApproval?: boolean; approvalData?: { kind?: DbApprovalKind } }
         if (ea?.needApproval) {
-          const kind: DbApprovalKind = ea.approvalData?.kind || (isReadStmt(st) ? 'query' : 'write')
+          const kind: DbApprovalKind = ea.approvalData?.kind || classifySql(st)
           openApprovalModal(kind, st, { conn_id: cur.id, kind, sql: st })
           pushGroup([{ sql: st, ok: false, pendingApproval: true, elapsed: Date.now() - t0 }], label)
           break

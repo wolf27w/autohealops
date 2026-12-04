@@ -65,14 +65,16 @@ async def needs_approval(session, conn_id: int, kind: str) -> bool:
 
 
 async def classify_sql(sql: str) -> str:
-    """按首词把 SQL 归为 query/write/ddl；无法识别按 write 处理（从严）。"""
-    head = (sql or "").strip().split(None, 1)[0].lower()
-    if head in _QUERY_HEADS:
+    """按 sql_guard 保守分类归为 query/write/ddl（含 WITH...DELETE、多语句等）。
+
+    无法识别按 write 处理（从严）。
+    """
+    from app.utils.sql_guard import classify_sql as _classify
+    kind = _classify(sql)
+    if kind == "read":
         return "query"
-    if head in _DDL_HEADS:
+    if kind == "ddl":
         return "ddl"
-    if head in _WRITE_HEADS:
-        return "write"
     return "write"
 
 
