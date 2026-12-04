@@ -100,14 +100,18 @@ def _parse_ref(image: str) -> tuple[str, str, str]:
 
 
 def _creds(host: str):
-    """httpx auth 元组或 None：REGISTRY_CREDS[host] 优先，其次全局，最后匿名。"""
+    """httpx auth 元组或 None：REGISTRY_CREDS[host] 优先；全局凭据只用于默认仓库 host（SEC-01）。"""
     try:
         m = json.loads(settings.REGISTRY_CREDS) if settings.REGISTRY_CREDS else {}
     except json.JSONDecodeError:
         m = {}
     c = (m.get(host) if isinstance(m, dict) else None) or {}
-    user = c.get("username") or settings.REGISTRY_USERNAME
-    pwd = c.get("password") or settings.REGISTRY_PASSWORD
+    user = c.get("username")
+    pwd = c.get("password")
+    if not user:
+        default_host = (getattr(settings, "REGISTRY_DEFAULT_HOST", "") or "").strip()
+        if default_host and host == default_host:
+            user, pwd = settings.REGISTRY_USERNAME, settings.REGISTRY_PASSWORD
     return (user, pwd) if user else None
 
 
@@ -115,11 +119,18 @@ def _parse_wwwauth(header: str) -> dict:
     return {k: v for k, v in re.findall(r'(\w+)="([^"]*)"', header or "")}
 
 
-async def _fetch_token(client: httpx.AsyncClient, challenge: str, creds):
-    """解析 Bearer challenge，向 realm 取 token。失败返回 None。"""
+async def _fetch_token(client: httpx.AsyncClient, challenge: str, creds, registry_host: str = ""):
+    """解析 Bearer challenge，向 realm 取 token；realm host 不可信则不请求（防 SSRF/凭据外泄）。"""
     p = _parse_wwwauth(challenge)
     realm = p.get("realm")
     if not realm:
+        return None
+    from urllib.parse import urlparse
+    realm_host = (urlparse(realm).hostname or "").lower()
+    rh = (urlparse(f"//{registry_host}").hostname or registry_host or "").lower()
+    allowed = {(h.strip().lower()) for h in (getattr(settings, "REGISTRY_ALLOWED_HOSTS", "") or "").split(",") if h.strip()}
+    trusted = realm_host == rh or (rh == "registry-1.docker.io" and realm_host == "auth.docker.io") or realm_host in allowed
+    if not trusted:
         return None
     params = {k: v for k, v in (("service", p.get("service")), ("scope", p.get("scope"))) if v}
     try:
@@ -141,7 +152,7 @@ async def _registry_get(client: httpx.AsyncClient, host: str, path: str, creds, 
     headers = {"Accept": accept} if accept else {}
     r = await client.get(url, headers=headers, auth=creds)
     if r.status_code == 401:
-        token = await _fetch_token(client, r.headers.get("www-authenticate", ""), creds)
+        token = await _fetch_token(client, r.headers.get("www-authenticate", ""), creds, registry_host=host)
         if token:
             headers["Authorization"] = f"Bearer {token}"
             r = await client.get(url, headers=headers)
@@ -382,7 +393,7 @@ async def _open_blob_stream(client: httpx.AsyncClient, host: str, repo: str, dig
     req = client.build_request("GET", url)
     r = await client.send(req, stream=True, auth=creds)
     if r.status_code == 401:
-        token = await _fetch_token(client, r.headers.get("www-authenticate", ""), creds)
+        token = await _fetch_token(client, r.headers.get("www-authenticate", ""), creds, registry_host=host)
         if token:
             await r.aclose()
             req = client.build_request("GET", url, headers={"Authorization": f"Bearer {token}"})

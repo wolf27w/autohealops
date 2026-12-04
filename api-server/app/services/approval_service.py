@@ -375,6 +375,15 @@ async def create_approval(plan_id: int, decision_level: int, current_user=None, 
 
     now_str = time.strftime("%Y-%m-%d %H:%M:%S")
     async with async_session() as session:
+        # 审批绑定参数哈希：记录当前 plan_json 的 SHA256（EXE-23）
+        plan = None
+        params_hash = ""
+        if plan_id:
+            result = await session.execute(select(RepairPlan).where(RepairPlan.id == plan_id))
+            plan = result.scalar_one_or_none()
+            if plan:
+                import hashlib
+                params_hash = hashlib.sha256((plan.plan_json or "").encode("utf-8")).hexdigest()
         approval = Approval(
             plan_id=plan_id if plan_id else None,
             alert_id=alert_id,
@@ -388,6 +397,7 @@ async def create_approval(plan_id: int, decision_level: int, current_user=None, 
             current_node_index=0,
             current_approver_index=0,
             last_notified_at=now_str,
+            params_hash=params_hash,
         )
         session.add(approval)
         await session.commit()
@@ -395,10 +405,6 @@ async def create_approval(plan_id: int, decision_level: int, current_user=None, 
         approval_id = approval.id
 
         # 摘要：集群/命名空间/资源/故障类型 + 修复方案（人工协助单展示告警详情）
-        plan = None
-        if plan_id:
-            result = await session.execute(select(RepairPlan).where(RepairPlan.id == plan_id))
-            plan = result.scalar_one_or_none()
         summary, risk = await _build_approval_summary(session, plan, alert_id)
 
     await _notify_current_node(approval, summary, risk)
@@ -890,6 +896,15 @@ async def execute_approved_plan(plan_id: int) -> None:
             logger.warning("计划 %d 对应审批单状态=%s（非 approved），跳过执行", plan_id, appr.status)
             return
         approval_id = appr.id if appr else None
+        # EXE-23：审批单绑定参数哈希，执行前重算校验；计划内容被换/改 → 拒绝执行
+        if appr and appr.params_hash:
+            import hashlib
+            current_hash = hashlib.sha256((plan.plan_json or "").encode("utf-8")).hexdigest()
+            if current_hash != appr.params_hash:
+                plan.status = "failed"
+                await session.commit()
+                logger.error("计划 %d 参数哈希与审批单不一致，已拒绝执行（审批后计划被修改）", plan_id)
+                return
         # 从关联告警拿 cluster_id（修复原 plan.alert_id 占位 bug）
         alert = await session.get(Alert, plan.alert_id)
         cluster_id = alert.cluster_id if alert else 0

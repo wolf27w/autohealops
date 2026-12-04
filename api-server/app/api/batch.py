@@ -4,10 +4,9 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
 from app.core.database import async_session
-from app.core.security import generate_trace_id
 from app.middleware.permission import require_any_user, require_operator
 from app.models import BatchOperation
-from app.services import audit_service, batch_service
+from app.services import action_gateway, batch_service
 
 router = APIRouter(prefix="/api/v1/batch")
 
@@ -29,10 +28,9 @@ async def create_batch(payload: dict, user=Depends(require_operator)):
         payload.get("failure_policy", "continue"),
         payload.get("batch_size", 5),
     )
-    await audit_service.create_audit_record(
-        generate_trace_id(),
-        trigger_snapshot=f"batch:create:{bid}",
-        execution_detail=f"user={user.username} clusters={cluster_ids} plan={payload.get('plan_id')}",
+    await action_gateway.audit(
+        user, "batch.create", cluster_id=None, namespace="",
+        params={"batch_id": bid, "cluster_ids": cluster_ids, "plan_id": payload.get("plan_id")},
     )
     return {"code": 200, "message": "success", "data": {"batch_operation_id": bid}}
 
@@ -43,10 +41,8 @@ async def execute_batch(batch_id: int, user=Depends(require_operator)):
     ok, msg = await batch_service.validate_batch_execute(batch_id, user)
     if not ok:
         return {"code": 403, "message": msg, "data": None}
-    await audit_service.create_audit_record(
-        generate_trace_id(),
-        trigger_snapshot=f"batch:execute:{batch_id}",
-        execution_detail=f"user={user.username} batch={batch_id}",
+    await action_gateway.audit(
+        user, "batch.execute", cluster_id=None, namespace="", params={"batch_id": batch_id},
     )
     asyncio.create_task(batch_service.execute_batch(batch_id))
     return {"code": 200, "message": "success", "data": {"status": "running"}}

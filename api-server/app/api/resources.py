@@ -755,7 +755,10 @@ async def object_yaml(cluster_id: int, kind: str, namespace: str, name: str, use
         return {"code": 400, "message": f"不支持的对象类型 {kind}", "data": None}
     if denied := await _deny_cluster(user, cluster_id, namespace):
         return denied
-    r = await executor_client.acall(executor_client.get_workload_yaml, cluster_id, kind, namespace, name)
+    # Secret 明文仅对有 operate 权限的用户返回；只读用户拿到打码值（K8S-03）
+    can_reveal = await check_cluster_permission(user, cluster_id, namespace, "operate")
+    r = await executor_client.acall(executor_client.get_workload_yaml, cluster_id, kind, namespace, name,
+                                    reveal_secret=can_reveal)
     if not r.get("success"):
         return {"code": 500, "message": r.get("error", "YAML 获取失败"), "data": None}
     return {"code": 200, "message": "success", "data": {"yaml": r.get("yaml", "")}}
@@ -772,12 +775,14 @@ async def apply_object_yaml(cluster_id: int, kind: str, payload: dict, user=Depe
     yaml_content = (payload.get("yaml") or "").strip()
     if not yaml_content:
         return {"code": 400, "message": "yaml 必填", "data": None}
-    # 命名空间权限：从 YAML 粗略提取 namespace 做校验（缺省则用集群级读）
-    ns = ""
-    for line in yaml_content.splitlines():
-        if line.strip().startswith("namespace:"):
-            ns = line.split(":", 1)[1].strip().strip('"\'')
-            break
+    # 命名空间权限：用 YAML 解析结果（而不是按行扫）确定目标 namespace；
+    # executor 侧还会二次校验「YAML namespace == 鉴权 namespace」防跨 ns 写（K8S-01）。
+    import yaml as _yaml
+    try:
+        parsed = _yaml.safe_load(yaml_content) or {}
+    except Exception as e:  # noqa: BLE001
+        return {"code": 400, "message": f"YAML 解析失败: {e}", "data": None}
+    ns = ((parsed.get("metadata") or {}).get("namespace") or "")
     if denied := await _deny_cluster(user, cluster_id, ns, required="operate"):
         return denied
     r = await executor_client.acall(executor_client.apply_workload_yaml, cluster_id, kind, ns, "", yaml_content)
@@ -811,7 +816,9 @@ async def object_detail(cluster_id: int, kind: str, namespace: str, name: str, u
         namespace = ""
     if denied := await _deny_cluster(user, cluster_id, namespace):
         return denied
-    r = await executor_client.acall(executor_client.get_workload_yaml, cluster_id, kind, namespace, name)
+    can_reveal = await check_cluster_permission(user, cluster_id, namespace, "operate")
+    r = await executor_client.acall(executor_client.get_workload_yaml, cluster_id, kind, namespace, name,
+                                    reveal_secret=can_reveal)
     if not r.get("success"):
         return {"code": 500, "message": r.get("error", "获取失败"), "data": None}
     try:
@@ -837,7 +844,10 @@ async def object_detail(cluster_id: int, kind: str, namespace: str, name: str, u
 
 async def _load_object_or_err(cluster_id, kind, namespace, name):
     import yaml as _yaml
-    r = await executor_client.acall(executor_client.get_workload_yaml, cluster_id, kind, namespace, name)
+    # 内部读-改-写：必须拿到完整对象（含 Secret 明文），否则 apply 会把数据覆盖成 ***；
+    # 该函数仅被 require_operator + operate 权限校验后的路由使用。
+    r = await executor_client.acall(executor_client.get_workload_yaml, cluster_id, kind, namespace, name,
+                                    reveal_secret=True)
     if not r.get("success"):
         return None, {"code": 500, "message": r.get("error", "获取失败"), "data": None}
     try:

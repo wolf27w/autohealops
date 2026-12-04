@@ -94,8 +94,12 @@ func (e *Executor) ApplyPodYaml(ctx context.Context, namespace, yamlContent stri
 	if obj.GetKind() != "Pod" {
 		return fmt.Errorf("仅支持修改 Pod YAML，当前 Kind=%q", obj.GetKind())
 	}
-	if ns := obj.GetNamespace(); ns != "" {
-		namespace = ns
+	// 安全（K8S-01）：YAML 内 namespace 必须与鉴权用的 namespace 一致
+	if yamlNS := obj.GetNamespace(); yamlNS != "" {
+		if namespace != "" && yamlNS != namespace {
+			return fmt.Errorf("YAML namespace(%s) 与目标 namespace(%s) 不一致", yamlNS, namespace)
+		}
+		namespace = yamlNS
 	}
 	if namespace == "" {
 		namespace = "default"

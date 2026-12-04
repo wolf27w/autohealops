@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -15,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
+	"google.golang.org/grpc/metadata"
 	"sigs.k8s.io/yaml"
 )
 
@@ -437,7 +439,12 @@ func (e *Executor) GetWorkloadYaml(ctx context.Context, kind, namespace, name st
 	u.SetUID("")
 	u.SetCreationTimestamp(metav1.Time{})
 	if kind == "secret" {
-		revealSecretData(u)
+		// 安全（K8S-03）：默认只返回打码值；明文需显式 x-reveal-secret（api-server 按 operate 权限放行）
+		if revealSecretRequested(ctx) {
+			revealSecretData(u)
+		} else {
+			maskSecretData(u)
+		}
 	}
 	data, err := yaml.Marshal(u.Object)
 	if err != nil {
@@ -464,8 +471,13 @@ func (e *Executor) ApplyWorkloadYaml(ctx context.Context, kind, namespace, name,
 		return fmt.Errorf("YAML Kind=%q 与目标类型 %q 不一致", k, kind)
 	}
 	clusterScoped := clusterScopedKinds[kind]
-	if ns := obj.GetNamespace(); ns != "" {
-		namespace = ns
+	// 安全（K8S-01）：YAML 内 namespace 必须与鉴权用的 namespace 一致，
+	// 不允许用 YAML 里的 metadata.namespace 覆盖已授权目标（防跨 ns 写）。
+	if yamlNS := obj.GetNamespace(); yamlNS != "" {
+		if namespace != "" && yamlNS != namespace {
+			return fmt.Errorf("YAML namespace(%s) 与目标 namespace(%s) 不一致", yamlNS, namespace)
+		}
+		namespace = yamlNS
 	}
 	if !clusterScoped && namespace == "" {
 		namespace = "default"
@@ -523,6 +535,34 @@ func (e *Executor) DeleteResource(ctx context.Context, kind, namespace, name str
 		return fmt.Errorf("删除失败: %w", delErr)
 	}
 	return nil
+}
+
+// revealSecretRequested 是否请求 Secret 明文（gRPC metadata x-reveal-secret=true）
+func revealSecretRequested(ctx context.Context) bool {
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return false
+	}
+	for _, v := range md.Get("x-reveal-secret") {
+		if strings.EqualFold(v, "true") {
+			return true
+		}
+	}
+	return false
+}
+
+// maskSecretData 把 Secret 的 data 值全部打码（保留 key），并移除 stringData，
+// 防止只读用户直接拿到 Secret 明文。
+func maskSecretData(u *unstructured.Unstructured) {
+	dataMap, found, _ := unstructured.NestedStringMap(u.Object, "data")
+	if found && len(dataMap) > 0 {
+		masked := map[string]interface{}{}
+		for k := range dataMap {
+			masked[k] = "***"
+		}
+		_ = unstructured.SetNestedMap(u.Object, masked, "data")
+	}
+	delete(u.Object, "stringData")
 }
 
 // revealSecretData 把 Secret 的 data（base64）解码为 stringData（明文），便于查看/编辑

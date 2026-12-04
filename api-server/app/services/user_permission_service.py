@@ -44,12 +44,15 @@ async def get_visible_cluster_ids(user) -> list[int] | None:
     return list(direct_ids | project_ids)
 
 
-async def check_cluster_permission(user, cluster_id: int, namespace: str = "", required: str = "read") -> bool:
+async def check_cluster_permission(user, cluster_id: int, namespace: str = "", required: str = "read",
+                                   allow_any_namespace: bool = False) -> bool:
     """检查用户对集群/namespace 的权限（admin 全量通过）；直接授权 ∪ 项目授权取最高
 
     required: read | operate
-    - namespace 为空：表示只校验集群级（任意 namespace 授权即可）
-    - 授权条目 namespace 为空：表示该集群全部 namespace
+    - namespace 非空：校验该 namespace（授权条目 namespace 为空=全集群匹配）
+    - namespace 为空：表示**集群级**操作，只认集群级授权（namespace 为空的条目）；
+      默认不再"任意一个 namespace 有权限就放行"（K8S-02 越权修复）。
+      allow_any_namespace=True 仅限明确需要跨 ns 聚合且由调用方自行按范围过滤的场景。
     """
     if user.role == "admin":
         return True
@@ -63,9 +66,14 @@ async def check_cluster_permission(user, cluster_id: int, namespace: str = "", r
         )
         perms = list(result.scalars())
     for p in perms:
-        # namespace 过滤：指定 namespace 时，跳过不匹配的授权条目（空=全集群匹配）
-        if namespace and p.namespace and p.namespace != namespace:
-            continue
+        if namespace:
+            # 指定 namespace 时，跳过不匹配的授权条目（空=全集群匹配）
+            if p.namespace and p.namespace != namespace:
+                continue
+        else:
+            # 集群级操作：只认集群级授权（namespace 为空），除非显式允许任意 ns
+            if p.namespace and not allow_any_namespace:
+                continue
         if _PERM_WEIGHT.get(p.permission, 0) >= required_w:
             return True
     # 项目授权：用户被授权的项目里，关联了该集群（+namespace）即算有权限
@@ -80,6 +88,9 @@ async def check_cluster_permission(user, cluster_id: int, namespace: str = "", r
         )
         if namespace:
             query = query.where(ProjectClusterNS.namespace == namespace)
+        elif not allow_any_namespace:
+            # 集群级操作：项目授权条目都是具体 namespace，不能作为集群级授权
+            query = query.where(ProjectClusterNS.namespace == "")
         result = await session.execute(query)
         proj_perms = [row[0] for row in result.all()]
     for p in proj_perms:

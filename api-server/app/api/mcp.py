@@ -12,11 +12,9 @@ import json
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from app.core.security import generate_trace_id
 from app.middleware.permission import require_any_user
-from app.services import audit_service
+from app.services import action_gateway
 from app.services.tool_registry import TOOL_REGISTRY, coerce_args, validate_args
-from app.services.user_permission_service import check_cluster_permission, check_db_permission
 
 router = APIRouter(prefix="/mcp")
 
@@ -107,49 +105,40 @@ async def mcp_endpoint(request: Request, user=Depends(require_any_user)):
         if not ok:
             return _resp(req_id, error={"code": -32602, "message": msg})
 
-        # ---- 权限闸门（P0：MCP 不能成为绕过授权/集群归属的后门）----
-        # 1) 写类工具（operate）只允许 admin/operator；viewer 一律拒绝。
-        # 2) 所有带集群的工具都必须校验该用户对目标集群/namespace 的资源级授权。
-        # 3) DB 诊断工具校验数据库连接授权。
+        # ---- 统一动作网关（Action Gateway）：角色 + 资源级权限 + 审计 ----
         permission = td.get("permission", "readonly")
-        if permission == "operate" and getattr(user, "role", "") not in ("admin", "operator"):
-            return _resp(req_id, error={"code": -32003, "message": "无操作权限（需要 operator/admin）"})
-
-        if name == "query_db_health":
-            try:
-                conn_id = int(args.get("conn_id"))
-            except (TypeError, ValueError):
-                return _resp(req_id, error={"code": -32602, "message": "conn_id 非法"})
-            if not await check_db_permission(user, conn_id, required="read"):
-                return _resp(req_id, error={"code": -32003, "message": "无该数据库连接权限"})
-        elif name == "rag_search":
-            pass  # 只查平台知识库，不涉及集群/DB 资源
-        else:
-            cluster_id = context.get("cluster_id")
-            if cluster_id is None:
-                return _resp(req_id, error={"code": -32602, "message": "缺少 cluster_id"})
-            try:
-                cluster_id = int(cluster_id)
-            except (TypeError, ValueError):
-                return _resp(req_id, error={"code": -32602, "message": "cluster_id 非法"})
-            required = "operate" if permission == "operate" else "read"
-            if not await check_cluster_permission(
-                user, cluster_id, context.get("namespace", "") or "", required=required
-            ):
-                return _resp(req_id, error={"code": -32003, "message": "无该集群/命名空间权限"})
+        try:
+            if name == "query_db_health":
+                try:
+                    conn_id = int(args.get("conn_id"))
+                except (TypeError, ValueError):
+                    return _resp(req_id, error={"code": -32602, "message": "conn_id 非法"})
+                await action_gateway.guard(user, "mcp.db.read", db_conn_id=conn_id)
+            elif name == "rag_search":
+                pass  # 只查平台知识库，不涉及集群/DB 资源
+            else:
+                cluster_id = context.get("cluster_id")
+                if cluster_id is None:
+                    return _resp(req_id, error={"code": -32602, "message": "缺少 cluster_id"})
+                try:
+                    cluster_id = int(cluster_id)
+                except (TypeError, ValueError):
+                    return _resp(req_id, error={"code": -32602, "message": "cluster_id 非法"})
+                act = "mcp.tool.operate" if permission == "operate" else "mcp.tool.read"
+                await action_gateway.guard(
+                    user, act, cluster_id=cluster_id, namespace=context.get("namespace", "") or ""
+                )
+        except action_gateway.ActionDenied as e:
+            return _resp(req_id, error={"code": -32003, "message": str(e)})
 
         # 写类工具落审计（失败则拒绝执行，保证变更可追溯）
         if permission == "operate":
             try:
-                await audit_service.create_audit_record(
-                    generate_trace_id(),
-                    trigger_snapshot=json.dumps({"source": "mcp", "tool": name}, ensure_ascii=False),
-                    execution_detail=json.dumps({
-                        "user": getattr(user, "username", ""),
-                        "role": getattr(user, "role", ""),
-                        "tool": name,
-                        "args": args,
-                    }, ensure_ascii=False, default=str),
+                await action_gateway.audit(
+                    user, "mcp.tool.operate",
+                    cluster_id=context.get("cluster_id"),
+                    namespace=context.get("namespace", "") or "",
+                    params={"tool": name, "args": args},
                 )
             except Exception as e:  # noqa: BLE001
                 return _resp(req_id, error={"code": -32000, "message": f"审计写入失败，已拒绝执行：{e}"})

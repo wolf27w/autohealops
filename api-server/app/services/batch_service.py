@@ -10,19 +10,19 @@ from app.core.database import async_session
 from app.core.logging import get_logger
 from app.core.redis_client import acquire_lock, redis_pool, release_lock
 from app.models import Alert, Approval, BatchOperation, BatchOperationItem, RepairPlan
-from app.services.user_permission_service import check_cluster_permission
+from app.services import action_gateway
 
 logger = get_logger("api-server.batch")
 
 
 
 async def validate_batch_create(cluster_ids: list[int], user) -> tuple[bool, str]:
-    """创建批量操作前校验：操作者必须对每个目标集群有 operate 权限"""
-    if getattr(user, "role", "") == "admin":
-        return True, ""
-    for cid in cluster_ids:
-        if not await check_cluster_permission(user, int(cid), required="operate"):
-            return False, f"无集群 {cid} 的操作权限"
+    """创建批量操作前校验：走统一动作网关（角色 + 每个目标集群的 operate 权限）"""
+    try:
+        for cid in cluster_ids:
+            await action_gateway.guard(user, "batch.create", cluster_id=int(cid))
+    except action_gateway.ActionDenied as e:
+        return False, str(e)
     return True, ""
 
 
@@ -38,8 +38,10 @@ async def validate_batch_execute(batch_operation_id: int, user) -> tuple[bool, s
         items = list(rows.scalars())
         if getattr(user, "role", "") != "admin":
             for it in items:
-                if not await check_cluster_permission(user, it.cluster_id, required="operate"):
-                    return False, f"无集群 {it.cluster_id} 的操作权限"
+                try:
+                    await action_gateway.guard(user, "batch.execute", cluster_id=it.cluster_id)
+                except action_gateway.ActionDenied as e:
+                    return False, str(e)
             if batch.plan_id:
                 ap = await session.execute(
                     select(Approval.id).where(

@@ -430,6 +430,10 @@ async def _check_approval(conn_id: int, kind: str):
 async def _run_sql(c: DBConnection, sql: str, limit: int = 200, allow_write: bool = False,
                    timeout: float = 40.0, database: str | None = None) -> dict:
     """执行 SQL：agent 库走隧道，直连库由平台直接连（两种来源共用一套控制台）。"""
+    if not allow_write:
+        # 只读闸门：不依赖首词白名单（堵 WITH...DELETE / SELECT...INTO OUTFILE / FOR UPDATE）
+        from app.utils.sql_guard import assert_readonly
+        assert_readonly(sql)
     if (getattr(c, "source", "direct") or "direct") == "agent":
         from app import agent_gateway
         raw = await asyncio.to_thread(
