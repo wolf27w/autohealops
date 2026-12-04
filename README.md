@@ -148,10 +148,7 @@ make crypto-test
 
 ## 文档
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 架构详解
-- [docs/FINAL-ARCHITECTURE-AND-BUSINESS.md](docs/FINAL-ARCHITECTURE-AND-BUSINESS.md) — 最终架构与业务逻辑（完整版）
-- [docs/ARCHITECTURE-HARDENING-BACKLOG.md](docs/ARCHITECTURE-HARDENING-BACKLOG.md) — 架构加固 Backlog
-- [docs/VISION-AND-ROADMAP-2026-12-04.md](docs/VISION-AND-ROADMAP-2026-12-04.md) — 愿景与现状对齐、目标架构、路线图
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 架构与业务全景（愿景/现状/业务逻辑/最终架构/路线图/加固 Backlog）
 - [docs/API.md](docs/API.md) — API 列表
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — 部署与备份恢复
 - [docs/ENCRYPTION.md](docs/ENCRYPTION.md) — 跨语言加密格式约定
