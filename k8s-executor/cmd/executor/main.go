@@ -27,7 +27,9 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/reflection"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 func main() {
@@ -57,6 +59,27 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	// 5.4 角色拆分（一个进程只监听一个端口）：
+	//   logstream 角色只提供实时日志 HTTP（9099），不跑 watcher/采集/gRPC；
+	//   由独立 Deployment/Service 承载，避免同一进程同时占用 9090 与 9099。
+	if cfg.Role == "logstream" {
+		if cfg.LogStreamAddr == "" {
+			cfg.LogStreamAddr = ":9099"
+		}
+		srv := logstream.NewServer(manager, cfg.LogStreamAddr, logger)
+		if err := srv.Start(ctx); err != nil {
+			logger.Fatal("日志流服务启动失败", zap.Error(err))
+		}
+		logger.Info("k8s-executor 启动（logstream 角色）", zap.String("addr", cfg.LogStreamAddr))
+		sigCh := make(chan os.Signal, 1)
+		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+		<-sigCh
+		logger.Info("收到退出信号，优雅关闭...")
+		srv.Stop()
+		cancel()
+		return
+	}
 
 	// 5.5 本集群自动接入（P3-a）：仅在集群内运行时生效（本地开发 / 集群外自动跳过）
 	if id, err := bootstrap.EnsureInCluster(ctx, manager, logger); err != nil {
@@ -91,15 +114,17 @@ func main() {
 	// 8. 脚本执行器
 	scriptRunner := script.NewRunner(manager, logger)
 
-	// 9. gRPC server
-	grpcServer := grpc.NewServer()
+	// 9. gRPC server（服务间鉴权：必须带 x-internal-token；关闭 reflection 减面）
+	grpcServer := grpc.NewServer(
+		grpc.UnaryInterceptor(internalAuthUnary(cfg.InternalToken)),
+		grpc.StreamInterceptor(internalAuthStream(cfg.InternalToken)),
+	)
 	server := execgrpc.NewServer(cfg, manager, watchManager, healthChecker, quotaCollector, scriptRunner, logger)
 	pb.RegisterExecutorServiceServer(grpcServer, server)
-	reflection.Register(grpcServer)
 
-	// 9.6 实时日志跟随 HTTP（P1-R5，可选）
+	// 9.6 实时日志跟随 HTTP（P1-R5，可选；仅 all 角色；grpc 角色不监听第二个端口）
 	var logStreamSrv *logstream.Server
-	if cfg.LogStreamAddr != "" {
+	if cfg.LogStreamAddr != "" && cfg.Role == "all" {
 		logStreamSrv = logstream.NewServer(manager, cfg.LogStreamAddr, logger)
 		if err := logStreamSrv.Start(ctx); err != nil {
 			logger.Warn("日志流服务启动失败", zap.Error(err))
@@ -129,6 +154,42 @@ func main() {
 		logStreamSrv.Stop()
 	}
 	cancel()
+}
+
+// internalAuthUnary gRPC 一元调用鉴权：仅接受带正确 x-internal-token 的调用
+func internalAuthUnary(token string) grpc.UnaryServerInterceptor {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+		if !hasInternalToken(ctx, token) {
+			return nil, status.Error(codes.Unauthenticated, "internal token required")
+		}
+		return handler(ctx, req)
+	}
+}
+
+// internalAuthStream gRPC 流式调用鉴权
+func internalAuthStream(token string) grpc.StreamServerInterceptor {
+	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+		if !hasInternalToken(ss.Context(), token) {
+			return status.Error(codes.Unauthenticated, "internal token required")
+		}
+		return handler(srv, ss)
+	}
+}
+
+func hasInternalToken(ctx context.Context, token string) bool {
+	if token == "" {
+		return false
+	}
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return false
+	}
+	for _, v := range md.Get("x-internal-token") {
+		if v == token {
+			return true
+		}
+	}
+	return false
 }
 
 // loadKubeconfig 从数据库加载并解密 kubeconfig（供 k8sclient.Manager 回调）

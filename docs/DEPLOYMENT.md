@@ -74,7 +74,7 @@ curl http://localhost:8080/health
 | configmap.yaml | 三个服务各自的非敏感配置（含集群内 Service 地址） |
 | secret.example.yaml | 敏感配置**模板**（占位值，不能直接上线） |
 | deployments.yaml | 4 个 Deployment（探针 + envFrom + agent CA 卷） |
-| services.yaml | 各服务 Service（含 agent 网关 9095、日志流 9099） |
+| services.yaml | 各服务 Service（一个 Service 一个端口；含 gateway、agent 网关 9095/内部 9096、日志流 9099） |
 | pvc-agent-ca.yaml | 平台自建 CA 持久卷（agent 隧道 mTLS 用） |
 | ingress.yaml | 入口（/ → frontend，/api/v1 → api-server） |
 | hpa.yaml | ai-service 自动扩缩容（api-server 暂不做 HPA，见下） |

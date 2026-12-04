@@ -164,8 +164,12 @@ spec:
           ports:
             - containerPort: 9090
               name: grpc
-            - containerPort: 9099
-              name: logstream
+          env:
+            # 只跑 gRPC 角色：不监听 9099（日志流拆到独立 Deployment）
+            - name: EXECUTOR_ROLE
+              value: "grpc"
+            - name: LOGSTREAM_ADDR
+              value: ""
           envFrom:
             - configMapRef:
                 name: k8s-executor-config
@@ -189,6 +193,61 @@ spec:
             limits:
               cpu: 1
               memory: 1Gi
+---
+# k8s-executor 日志流：独立进程，只监听 9099（一个服务一个端口）
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-executor-logstream
+  namespace: autohealops
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 600
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: k8s-executor-logstream
+  template:
+    metadata:
+      labels:
+        app: k8s-executor-logstream
+    spec:
+      containers:
+        - name: k8s-executor-logstream
+          image: autohealops/k8s-executor:latest
+          ports:
+            - containerPort: 9099
+              name: logstream
+          env:
+            - name: EXECUTOR_ROLE
+              value: "logstream"
+            - name: LOGSTREAM_ADDR
+              value: ":9099"
+          envFrom:
+            - configMapRef:
+                name: k8s-executor-config
+            - secretRef:
+                name: autohealops-secrets
+          livenessProbe:
+            tcpSocket:
+              port: 9099
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            tcpSocket:
+              port: 9099
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
 ---
 apiVersion: apps/v1
 kind: Deployment

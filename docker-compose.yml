@@ -1,41 +1,88 @@
 # AutoHealOps 自愈平台 docker-compose（数据库/缓存使用外部中间件 192.168.6.99）
 # 配置统一从项目根 .env 读取
+#
+# 端口口径（一个服务一个端口）：
+#   gateway            80   ← 唯一对外入口
+#   api-server         8080 ← 仅容器网络内
+#   ai-service         9000 ← 仅容器网络内
+#   k8s-executor       9090 ← 仅容器网络内（gRPC）
+#   k8s-executor-logstream 9099 ← 仅容器网络内（HTTP 日志流）
+#   agent-gateway      9095 ← 对外（被管集群 agent 连接）；9096 仅容器网络内
+#   frontend           80   ← 仅容器网络内
 services:
+  gateway:
+    build: ./gateway
+    container_name: autohealops-gateway
+    ports:
+      - "80:80"
+    depends_on:
+      - api-server
+      - frontend
+    restart: unless-stopped
+
   api-server:
     build: ./api-server
     container_name: autohealops-api-server
     env_file: .env
     environment:
       K8S_EXECUTOR_GRPC_ADDR: k8s-executor:9090
+      EXECUTOR_LOGSTREAM_ADDR: http://k8s-executor-logstream:9099
       AI_SERVICE_HTTP_ADDR: http://ai-service:9000
-    ports:
-      - "8080:8080"
+      # 网关拆到独立进程：api-server 只监听 8080
+      AGENT_GATEWAY_MODE: remote
+      AGENT_GATEWAY_INTERNAL_ADDR: agent-gateway:9096
+      # 平台对外地址 = 网关地址（生成 agent 安装命令/回调用）
+      PLATFORM_PUBLIC_URL: http://localhost
     depends_on:
       - k8s-executor
+      - k8s-executor-logstream
       - ai-service
+      - agent-gateway
+    restart: unless-stopped
+
+  agent-gateway:
+    build: ./api-server
+    container_name: autohealops-agent-gateway
+    command: ["python", "-m", "app.agent_gateway_main"]
+    env_file: .env
+    environment:
+      AGENT_CA_DIR: /var/lib/autohealops/agent-ca
+    ports:
+      # 仅暴露 agent 隧道端口；内部 gRPC 9096 只在容器网络内
+      - "9095:9095"
+    volumes:
+      - ./data/agent-ca:/var/lib/autohealops/agent-ca
     restart: unless-stopped
 
   k8s-executor:
     build: ./k8s-executor
     container_name: autohealops-executor
     env_file: .env
-    ports:
-      - "9090:9090"
+    environment:
+      EXECUTOR_ROLE: grpc
+      LOGSTREAM_ADDR: ""
+    depends_on:
+      - k8s-executor-logstream
+    restart: unless-stopped
+
+  k8s-executor-logstream:
+    build: ./k8s-executor
+    container_name: autohealops-executor-logstream
+    env_file: .env
+    environment:
+      EXECUTOR_ROLE: logstream
+      LOGSTREAM_ADDR: ":9099"
     restart: unless-stopped
 
   ai-service:
     build: ./ai-service
     container_name: autohealops-ai-service
     env_file: .env
-    ports:
-      - "9000:9000"
     restart: unless-stopped
 
   frontend:
     build: ./frontend
     container_name: autohealops-frontend
-    ports:
-      - "80:80"
     depends_on:
       - api-server
     restart: unless-stopped

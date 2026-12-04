@@ -15,12 +15,13 @@ import (
 // Config 全局配置
 type Config struct {
 	DatabaseURL      string   // MySQL DSN: user:pass@tcp(host:3306)/db?charset=utf8mb4&parseTime=True&loc=Local
+	Role             string   // 实例角色：all(默认)/grpc/logstream；一个进程只监听一个端口
 	GRPCPort         string   // gRPC 监听端口，默认 9090
 	LogLevel         string   // debug/info/warn/error
 	EncryptionKey    string   // 32 字节，kubeconfig 解密（与 Python 端一致）
 	CommandWhitelist []string // 命令白名单
 	APIURL           string   // api-server 基地址（告警写入后回调触发立即处理）
-	InternalToken    string   // 内部服务令牌（X-Internal-Token，与 api-server JWT_SECRET_KEY 一致）
+	InternalToken    string   // 内部服务令牌（X-Internal-Token；优先 INTERNAL_TOKEN，未配置时回退 JWT_SECRET_KEY）
 
 	// 实时日志跟随（P1-R5）：executor 本地 HTTP 端口，供 api-server 代理流式日志（空=关闭）
 	LogStreamAddr string // 监听地址，如 :9099
@@ -62,11 +63,12 @@ func Load() (*Config, error) {
 
 	cfg := &Config{
 		DatabaseURL:   v.GetString("DATABASE_URL"),
+		Role:          v.GetString("EXECUTOR_ROLE"),
 		GRPCPort:      v.GetString("GRPC_PORT"),
 		LogLevel:      v.GetString("LOG_LEVEL"),
 		EncryptionKey: v.GetString("ENCRYPTION_KEY"),
 		APIURL:        v.GetString("API_SERVER_URL"),
-		InternalToken: v.GetString("JWT_SECRET_KEY"),
+		InternalToken: internalToken(v),
 
 		LogStreamAddr: v.GetString("LOGSTREAM_ADDR"),
 
@@ -78,6 +80,12 @@ func Load() (*Config, error) {
 	}
 	if cfg.GRPCPort == "" {
 		cfg.GRPCPort = "9090"
+	}
+	if cfg.Role == "" {
+		cfg.Role = "all"
+	}
+	if cfg.Role != "all" && cfg.Role != "grpc" && cfg.Role != "logstream" {
+		return nil, fmt.Errorf("EXECUTOR_ROLE 非法: %q（可选 all/grpc/logstream）", cfg.Role)
 	}
 	if cfg.LogLevel == "" {
 		cfg.LogLevel = "info"
@@ -98,6 +106,14 @@ func Load() (*Config, error) {
 	}
 	cfg.CommandWhitelist = strings.Split(wl, ",")
 	return cfg, nil
+}
+
+// internalToken 内部服务令牌：优先 INTERNAL_TOKEN，未配置时回退 JWT_SECRET_KEY（兼容旧部署）
+func internalToken(v *viper.Viper) string {
+	if t := v.GetString("INTERNAL_TOKEN"); t != "" {
+		return t
+	}
+	return v.GetString("JWT_SECRET_KEY")
 }
 
 // toGormDSN 将 SQLAlchemy 格式的 DATABASE_URL 转换为 GORM MySQL DSN
