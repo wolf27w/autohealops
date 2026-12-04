@@ -1,0 +1,161 @@
+# AutoHealOps 需求清单（可执行版）
+
+> 基线：`docs/DEVELOPMENT-REQUIREMENTS.md`（SRS）。
+> 本文件是**索引/清单**，不替代 FR/AC；实现前仍以 SRS + 对应 Phase 规格为准。
+> 更新：2026-12-04。
+
+---
+
+## 0. 状态图例
+
+| 标记 | 含义 |
+|---|---|
+| ✅ | 已实现并通过验收 |
+| 🟡 | 部分实现，缺项明确 |
+| 🟠 | 未实现 |
+| 📄 | 只有文档/设计，未落代码 |
+| ⏸ | 候选/待定，未纳入基线 |
+
+优先级：`P0` 地基 / `P1` 核心 / `P2` 扩展 / `P3` 远期。
+阶段：Phase 0–5，见 SRS 第 6 节。
+
+---
+
+## 1. 基线需求（A–I）
+
+### A. 架构地基
+
+| ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
+|---|---|---|---|---|---|---|
+| A1 | 网关路由清单去环（静态 manifest + strict） | P0 | 2 | 🟡 45% | — | `routes.json` 生成 + 加载 + fail-closed |
+| A2 | 统一审批引擎（biz_type + 执行分发） | P0 | 1 | 🟡 35% | A3/A4 | approvals 泛化迁移、状态机、执行分发 |
+| A3 | 项目权限 PDP + `project_hosts`/`project_app_env` | P0 | 1 | 🟡 55% | C1 | 主机/应用 ACL、行级过滤 |
+| A4 | 一致性与幂等（幂等键/outbox/告警 active key） | P0 | 1 | 🟡 25% | — | `idempotency_keys`、`outbox_events`、`active_alert_keys` |
+| A5 | 安全覆盖面（SSRF/脱敏/轮换/供应链/证书） | P0 | 持续 | 🟡 45% | — | URL 白名单、LLM 脱敏、密钥轮换、exec 审计 |
+| A6 | 可观测/测试/交付（SLO/OTel/e2e/镜像） | P1 | 持续 | 🟡 30% | I1 | SLO 看板、OTel、自告警 |
+
+### B. 统一 Agent 接入
+
+| ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
+|---|---|---|---|---|---|---|
+| B1 | AgentEndpoint 统一模型 | P0 | 2 | 🟡 20% | A3 | 统一表 + K8s 回填 |
+| B2 | 接入向导（K8s/Docker/Swarm/Host） | P0 | 2 | 🟡 15% | B1/B3 | 4 种安装模板、状态轮询 |
+| B3 | Agent runtime 抽象（`--runtime`） | P0 | 2 | 🟡 15% | B1 | `internal/runtime` + k8s/docker/host 适配器 |
+| B4 | 证书/版本管理（90 天 + 自动续期 + 吊销） | P1 | 2 | 🟡 10% | B1 | `RenewAgentCert`、CRL、证书字段 |
+
+### C. 应用/资源中心
+
+| ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
+|---|---|---|---|---|---|---|
+| C1 | Application 模型（4 runtime） | P0 | 1 | 🟠 0% | A3 | `applications` 表 + CRUD |
+| C2 | 资源中心/应用中心 | P0 | 2 | 🟡 15% | C1/A3 | 聚合 API + 统一页面 |
+| C3 | 跨域时间线（告警→诊断→审批→执行→工单） | P0 | 2 | 🟡 55% | C2 | 对象级 timeline |
+
+### D. 多 Agent 诊断
+
+| ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
+|---|---|---|---|---|---|---|
+| D1 | Orchestrator（调度/预算/合并） | P1 | 3 | 🟡 20% | D2/D3 | 总控服务 + 预算 |
+| D2 | Evidence Bus + Finding schema | P1 | 3 | 🟡 20% | A2 | `findings` 表 + API |
+| D3 | App Agent / DB Agent | P1 | 3 | 🟡 40% | D2 | 封装现有工具为 Agent |
+| D4 | 深度诊断报告（根因/证据/回滚） | P1 | 3 | 🟡 45% | D1/D3 | 判定 + 证据不足补采 |
+| D5 | Host/Docker/Log Agent | P2 | 4 | 🟠 0% | E1/F1 | 运行时/日志证据 |
+| D6 | Code/Security Agent | P3 | 5 | 🟠 0% | G1/G2 | 代码/安全证据 |
+
+### E. 运行时扩展
+
+| ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
+|---|---|---|---|---|---|---|
+| E1 | Docker 单机 adapter | P1 | 2 | 🟠 0% | B3/C1 | 容器列表/启停/日志/stats/exec |
+| E2 | Host/JAR adapter | P1 | 2 | 🟡 30% | B3/C1 | systemd/JAR 生命周期 |
+| E3 | Swarm adapter | P2 | 4 | 🟠 0% | E1 | service/task/node |
+| E4 | 应用生命周期（启停/发布/回滚） | P2 | 4 | 🟠 0% | C1/E1–E3 | 跨 runtime 操作 |
+
+### F. 日志/工单/发布
+
+| ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
+|---|---|---|---|---|---|---|
+| F1 | Log Agent（模式/异常/告警关联） | P2 | 4 | 🟡 35% | D2 | 日志模式挖掘 + Finding |
+| F2 | 工单与审批双向打通 | P1 | 3 | 🟡 25% | A2 | `biz_type=ticket` |
+| F3 | 发布审批（Jenkins/K8s） | P2 | 5 | 🟡 55% | A2 | `app_release` 审批 + 回滚 |
+
+### G. 代码/安全
+
+| ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
+|---|---|---|---|---|---|---|
+| G1 | Code Agent（仓库/堆栈/变更关联） | P3 | 5 | 🟠 0% | D2 | 代码索引 + 堆栈映射 |
+| G2 | Security Agent（SAST/SCA/镜像/配置） | P3 | 5 | 🟠 0% | D2 | 扫描 + 风险工单 |
+| G3 | 跨域闭环（代码→构建→发布→告警→安全） | P3 | 5 | 🟠 0% | G1/G2 | 统一 trace |
+
+### H. 跨地域
+
+| ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
+|---|---|---|---|---|---|---|
+| H1 | 通用 TCP 隧道 + 目标白名单 | P2 | 4 | 🟠 0% | B3 | TcpTunnel + mTLS + 白名单 |
+| H2 | 北京/上海部署验证 | P2 | 4 | 🟠 0% | H1 | 延迟/断线重连验证 |
+
+### I. 测试/交付
+
+| ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
+|---|---|---|---|---|---|---|
+| I1 | e2e/集成/混沌/压测 | P1 | 持续 | 🟡 30% | 各功能 | 关键链路 e2e、混沌恢复 |
+| I2 | CI 门禁（lint/type/test/security） | P1 | 持续 | 🟡 60% | — | 补 lint/security scan |
+| I3 | 文档/Runbook（部署/故障/回滚） | P1 | 持续 | 🟡 40% | — | 故障/回滚手册 |
+
+---
+
+## 2. 已完成/已落地的基础设施（非需求基线）
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| 服务命名切换 | ✅ | `edge/api/ai/hub/executor/executor-logs/console`；旧名保留 alias |
+| 本地目录重命名 | ✅ | `edge/ api/ ai/ executor/ console/` |
+| Hub 服务端文件重命名 | ✅ | `hub.py / hub_main.py / hub_service.py`；proto `hub_internal.proto` |
+| Agent 运行对象统一 | ✅ | Deployment/容器/Service/镜像统一 `autohealops-agent` |
+| 测试环境 Agent 0.2.21 | ✅ | 已重建，平台连接 `cluster=999025 version=0.2.21` |
+| 本地平台 | ✅ | edge/api/ai/hub/executor/console 全部 UP |
+
+> 这些是工程基础设施变更，不计入 A–I 产品需求进度。
+
+---
+
+## 3. 候选/待定（未纳入基线）
+
+> 老板 2026-12-04 决定：先不并入需求基线，后续再定。
+
+| 候选 | 现状 | 备注 |
+|---|---|---|
+| PKI 证书体系（Edge/Agent/内部 mTLS） | 📄 设计完成 | `docs/PKI-DESIGN.md`；有效期/双根轮换已定 |
+| K8s/应用安全加固 | 📄 清单完成 | `docs/SECURITY-HARDENING.md`；NetworkPolicy/Pod 安全/镜像签名等 |
+| Agent 证书自动续期 | 🟡 需求 B4 | 当前证书 5 年、无续期；要并入 B4 需确认优先级 |
+| 用户客户端证书/WebAuthn | ⏸ 候选 | 管理后台 mTLS 可选 |
+| 代码混淆/防逆向 | ⏸ 候选 | 证书不解决；核心逻辑服务端化优先 |
+
+---
+
+## 4. 建议下一步（按依赖）
+
+1. **A3-1** `project_hosts` / `project_app_env` 迁移
+2. **C1-1** `applications` 表/模型
+3. **A2-1** `approvals` 泛化迁移
+4. **A4-3** `idempotency_keys` / `outbox_events`
+5. **A2-2** 状态机/四眼/参数哈希
+6. **A2-3** 执行分发
+7. **A3-2** 主机/应用 ACL
+8. **C1-2** 应用 API/UI
+9. **A1-1** 静态 `routes.json`
+10. **B1** 统一 AgentEndpoint
+
+---
+
+## 5. 变更记录
+
+| 日期 | 变更 | 说明 |
+|---|---|---|
+| 2026-12-04 | 初版需求清单 | 按 A–I 汇总，标注状态/依赖/下一步 |
+| 2026-12-04 | 基础设施变更 | 服务/目录/Agent 命名统一；不计入需求进度 |
+| 2026-12-04 | 候选区 | PKI/安全加固/证书续期暂不并入基线 |
+
+---
+
+*清单是索引；详细 FR/AC 见 `DEVELOPMENT-REQUIREMENTS.md` 与 Phase 规格。*
