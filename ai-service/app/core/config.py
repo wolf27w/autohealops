@@ -16,8 +16,14 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     REDIS_URL: str = ""
 
-    # 内部服务通信鉴权 token（与 api-server 共享 JWT_SECRET_KEY，作为 X-Internal-Token）
+    # 内部服务通信鉴权 token（api-server 通过 X-Internal-Token 调用）
+    # 优先 INTERNAL_TOKEN；留空时回退 JWT_SECRET_KEY（兼容旧部署）
+    INTERNAL_TOKEN: str = ""
     JWT_SECRET_KEY: str
+
+    @property
+    def internal_token(self) -> str:
+        return self.INTERNAL_TOKEN or self.JWT_SECRET_KEY
 
     # kubeconfig/密钥加密密钥（32 字节，与 api-server 一致；API Key 加密存储用）
     ENCRYPTION_KEY: str

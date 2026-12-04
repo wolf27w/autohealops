@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_HOURS: int = 24
 
+    # 内部服务通信令牌（X-Internal-Token）：与用户 JWT 密钥分离，避免 JWT 泄露后可直接调用内部服务。
+    # 留空时回退 JWT_SECRET_KEY（兼容旧部署）；生产建议在 .env/Secret 单独配置随机值。
+    INTERNAL_TOKEN: str = ""
+
     # kubeconfig 加密密钥（32 字节 = 256 位，与 Go 端一致）
     ENCRYPTION_KEY: str
 
@@ -57,6 +61,12 @@ class Settings(BaseSettings):
 
     # 日志
     LOG_LEVEL: str = "INFO"
+
+    # 运行环境：development / production；production 下启动校验密钥强度
+    ENVIRONMENT: str = "development"
+
+    # 是否对外暴露 FastAPI 文档（/docs、/redoc、/openapi.json）；生产默认关闭
+    ENABLE_API_DOCS: bool = False
 
     # 命令白名单（逗号分隔的 kubectl 子命令；知识库命中/修复执行前校验）
     COMMAND_WHITELIST: str = "get,list,describe,logs,top,explain,rollout,scale,set,apply,patch,delete,exec,create,edit"
@@ -130,6 +140,11 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def internal_token(self) -> str:
+        """内部服务令牌：优先 INTERNAL_TOKEN，未配置时兼容回退 JWT_SECRET_KEY"""
+        return self.INTERNAL_TOKEN or self.JWT_SECRET_KEY
 
 
 @lru_cache

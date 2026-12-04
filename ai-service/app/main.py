@@ -3,7 +3,6 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.aux_api import router as aux_router
@@ -31,7 +30,15 @@ async def lifespan(app: FastAPI):
     await close_http_clients()
 
 
-app = FastAPI(title="AI-Service", version="1.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="AI-Service",
+    version="1.0.0",
+    lifespan=lifespan,
+    # 内部服务：不对外暴露 API 文档（仅 api-server 通过 X-Internal-Token 调用）
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 
 @app.middleware("http")
@@ -40,11 +47,12 @@ async def internal_auth_middleware(request: Request, call_next):
 
     ai-service 不直接对外，只被 api-server 调用（ai_client 内部直连 / ai_proxy 转发）。
     /health 豁免（容器探活）。
+    仅 /health、/live、/ready 豁免；/docs、/openapi.json 不豁免且已关闭。
     """
-    if request.url.path in ("/health", "/live", "/ready", "/docs", "/openapi.json"):
+    if request.url.path in ("/health", "/live", "/ready"):
         return await call_next(request)
     token = request.headers.get("X-Internal-Token", "")
-    if not token or token != settings.JWT_SECRET_KEY:
+    if not token or token != settings.internal_token:
         return JSONResponse(status_code=401, content={"code": 401, "message": "未认证", "data": None})
     return await call_next(request)
 
@@ -53,14 +61,6 @@ async def internal_auth_middleware(request: Request, call_next):
 async def embedding_config_error_handler(request: Request, exc: EmbeddingConfigError):
     """Embedding 未配置/调用失败：返回明确错误，前端可读"""
     return JSONResponse(status_code=503, content={"code": 503, "message": str(exc), "data": None})
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 app.include_router(core_router)
 app.include_router(aux_router)

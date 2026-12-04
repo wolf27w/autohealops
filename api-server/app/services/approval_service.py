@@ -495,8 +495,11 @@ def _schedule_plan_execution(plan_id: int, scheduled_at: str) -> None:
         logger.error("定时执行安排失败: %s", e)
 
 
-async def add_approver(approval_id: int, username: str) -> dict:
-    """加签：把指定用户追加为审批人（并通知）"""
+async def add_approver(approval_id: int, username: str, operator_username: str = "", is_admin: bool = False) -> dict:
+    """加签：把指定用户追加为审批人（并通知）
+
+    安全：只有本单审批人（或管理员）可以加签，防止 operator 给自己加签后自批。
+    """
     approvers: list[str] = []
     async with async_session() as session:
         approval = await session.get(Approval, approval_id)
@@ -504,6 +507,10 @@ async def add_approver(approval_id: int, username: str) -> dict:
             return {"ok": False, "reason": "审批不存在"}
         if approval.status != "pending":
             return {"ok": False, "reason": f"当前状态不可加签：{approval.status}"}
+        if operator_username:
+            deny = _check_approver_permission(approval, operator_username, is_admin=is_admin)
+            if deny:
+                return {"ok": False, "reason": "无权加签（非本单审批人）"}
         u = (await session.execute(select(User).where(User.username == username))).scalars().first()
         if not u:
             return {"ok": False, "reason": f"用户不存在：{username}"}
@@ -523,14 +530,21 @@ async def add_approver(approval_id: int, username: str) -> dict:
     return {"ok": True, "approvers": approvers}
 
 
-async def transfer(approval_id: int, to_username: str, by_username: str = "") -> dict:
-    """转办：把审批人改为目标用户（单人接收），并通知目标"""
+async def transfer(approval_id: int, to_username: str, by_username: str = "", is_admin: bool = False) -> dict:
+    """转办：把审批人改为目标用户（单人接收），并通知目标
+
+    安全：只有本单审批人（或管理员）可以转办。
+    """
     async with async_session() as session:
         approval = await session.get(Approval, approval_id)
         if not approval:
             return {"ok": False, "reason": "审批不存在"}
         if approval.status != "pending":
             return {"ok": False, "reason": f"当前状态不可转办：{approval.status}"}
+        if by_username:
+            deny = _check_approver_permission(approval, by_username, is_admin=is_admin)
+            if deny:
+                return {"ok": False, "reason": "无权转办（非本单审批人）"}
         u = (await session.execute(select(User).where(User.username == to_username))).scalars().first()
         if not u:
             return {"ok": False, "reason": f"用户不存在：{to_username}"}

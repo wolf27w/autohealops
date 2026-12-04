@@ -25,7 +25,7 @@ class AIClient:
         不传则沿用 120s。连接超时统一 5s（内网直连，连不上就没必要等）。
         """
         url = f"{self.base_url}{path}"
-        headers = {"X-Internal-Token": settings.JWT_SECRET_KEY}
+        headers = {"X-Internal-Token": settings.internal_token}
         if trace_id:
             headers["X-Trace-Id"] = trace_id
         # trust_env=False：内部服务间通信不走系统代理（避免 localhost/内网被代理拦截返回 502）

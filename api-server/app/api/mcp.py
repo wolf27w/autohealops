@@ -12,8 +12,11 @@ import json
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
+from app.core.security import generate_trace_id
 from app.middleware.permission import require_any_user
+from app.services import audit_service
 from app.services.tool_registry import TOOL_REGISTRY, coerce_args, validate_args
+from app.services.user_permission_service import check_cluster_permission, check_db_permission
 
 router = APIRouter(prefix="/mcp")
 
@@ -103,6 +106,46 @@ async def mcp_endpoint(request: Request, user=Depends(require_any_user)):
         ok, msg = validate_args(td, args)
         if not ok:
             return _resp(req_id, error={"code": -32602, "message": msg})
+
+        # ---- 权限闸门（P0：MCP 不能成为绕过授权/集群归属的后门）----
+        # 1) 写类工具（operate）只允许 admin/operator；viewer 一律拒绝。
+        # 2) 所有带集群的工具都必须校验该用户对目标集群/namespace 的资源级授权。
+        # 3) DB 诊断工具校验数据库连接授权。
+        permission = td.get("permission", "readonly")
+        if permission == "operate" and getattr(user, "role", "") not in ("admin", "operator"):
+            return _resp(req_id, error={"code": -32003, "message": "无操作权限（需要 operator/admin）"})
+
+        if name == "query_db_health":
+            conn_id = args.get("conn_id")
+            if not conn_id or not await check_db_permission(user, int(conn_id), required="read"):
+                return _resp(req_id, error={"code": -32003, "message": "无该数据库连接权限"})
+        elif name == "rag_search":
+            pass  # 只查平台知识库，不涉及集群/DB 资源
+        else:
+            cluster_id = context.get("cluster_id")
+            if cluster_id is None:
+                return _resp(req_id, error={"code": -32602, "message": "缺少 cluster_id"})
+            required = "operate" if permission == "operate" else "read"
+            if not await check_cluster_permission(
+                user, int(cluster_id), context.get("namespace", "") or "", required=required
+            ):
+                return _resp(req_id, error={"code": -32003, "message": "无该集群/命名空间权限"})
+
+        # 写类工具落审计（失败则拒绝执行，保证变更可追溯）
+        if permission == "operate":
+            try:
+                await audit_service.create_audit_record(
+                    generate_trace_id(),
+                    trigger_snapshot=json.dumps({"source": "mcp", "tool": name}, ensure_ascii=False),
+                    execution_detail=json.dumps({
+                        "user": getattr(user, "username", ""),
+                        "role": getattr(user, "role", ""),
+                        "tool": name,
+                        "args": args,
+                    }, ensure_ascii=False, default=str),
+                )
+            except Exception as e:  # noqa: BLE001
+                return _resp(req_id, error={"code": -32000, "message": f"审计写入失败，已拒绝执行：{e}"})
 
         try:
             r = await td["handler"](args, context)

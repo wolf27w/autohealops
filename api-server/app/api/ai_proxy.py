@@ -20,7 +20,7 @@ def _internal_headers(headers: dict) -> dict:
     fwd.pop("host", None)
     fwd.pop("content-length", None)
     fwd.pop("authorization", None)  # 不外传用户 JWT 给 ai-service
-    fwd["X-Internal-Token"] = settings.JWT_SECRET_KEY
+    fwd["X-Internal-Token"] = settings.internal_token
     return fwd
 
 

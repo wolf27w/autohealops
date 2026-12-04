@@ -537,7 +537,7 @@ async def auto_process_alert(alert_id: int, request: Request):
     异步执行不阻塞回调；保护：X-Internal-Token 必须等于内部令牌（与 ai-service 一致）。
     """
     token = request.headers.get("X-Internal-Token", "")
-    if not token or token != settings.JWT_SECRET_KEY:
+    if not token or token != settings.internal_token:
         return {"code": 401, "message": "未认证", "data": None}
     from app.services.alert_auto_service import process_alert
     asyncio.create_task(process_alert(alert_id))
@@ -551,7 +551,7 @@ async def recovery_notify_alert(alert_id: int, request: Request):
     保护：X-Internal-Token 必须等于内部令牌（与 auto-process 一致）。异步执行不阻塞回调。
     """
     token = request.headers.get("X-Internal-Token", "")
-    if not token or token != settings.JWT_SECRET_KEY:
+    if not token or token != settings.internal_token:
         return {"code": 401, "message": "未认证", "data": None}
     from app.services.notification_service import send_recovery_notification
     # 外部（Go watcher）直接改库不会触发 api-server 的 ORM 缓存代次 → 此处显式递增，

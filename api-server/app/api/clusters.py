@@ -356,7 +356,9 @@ async def agent_install_yaml(cluster_id: int, token: str = "", image: str = "", 
             from app.proto import agent_gateway_internal_pb2 as _ag_pb2
             from app.proto import agent_gateway_internal_pb2_grpc as _ag_grpc
             _addr = getattr(settings, "AGENT_GATEWAY_INTERNAL_ADDR", "127.0.0.1:9096")
-            _stub = _ag_grpc.AgentGatewayInternalStub(_grpc.insecure_channel(_addr))
+            from app.clients.executor_client import _InternalTokenClientInterceptor
+            _ch = _grpc.intercept_channel(_grpc.insecure_channel(_addr), _InternalTokenClientInterceptor())
+            _stub = _ag_grpc.AgentGatewayInternalStub(_ch)
             _resp = _stub.IssueClientCert(_ag_pb2.IssueClientCertRequest(cluster_id=cluster_id, days=1825))
             if not _resp.ok:
                 raise RuntimeError(_resp.error or "签发 agent 证书失败")
