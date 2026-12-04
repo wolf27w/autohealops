@@ -156,6 +156,7 @@ make crypto-test
 - [docs/DEVELOPMENT-PLAYBOOK.md](docs/DEVELOPMENT-PLAYBOOK.md) — 开发流程手册（AI 驱动：任务卡/门禁/迁移/部署/回滚）
 - [docs/DEVELOPMENT-TRACKER.md](docs/DEVELOPMENT-TRACKER.md) — 开发进度跟踪（状态/百分比/下一步）
 - [docs/NAMING.md](docs/NAMING.md) — 服务命名规范（Client/Agent/Executor/Specialist 分离）
+- [docs/AGENT-AUTH-LIFECYCLE.md](docs/AGENT-AUTH-LIFECYCLE.md) — Agent Token/证书生命周期与自动续期口径
 - [docs/API.md](docs/API.md) — API 列表
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — 部署与备份恢复
 - [docs/ENCRYPTION.md](docs/ENCRYPTION.md) — 跨语言加密格式约定
