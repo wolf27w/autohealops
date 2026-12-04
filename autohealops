@@ -6,19 +6,19 @@
 #   ./autohealops stop       停止全部服务
 #   ./autohealops restart    重启
 #   ./autohealops status     查看状态（无参数时默认显示）
-#   ./autohealops logs [api|ai|tunnel|gateway|exec|logs|fe]   实时跟踪日志
+#   ./autohealops logs [api|ai|hub|edge|exec|logs|console]   实时跟踪日志
 #
 # 服务与端口（本地开发，直进程，不用容器）:
-#   agent-tunnel  :9095 (agent 反向隧道) + :9096 (内部 gRPC)   同一进程
-#   api-server    :8080 (HTTP；remote 模式，不再开 9095/9096)
-#   ai-service    :9000 (FastAPI)
-#   k8s-executor  :9090 (gRPC)
-#   k8s-executor-logs :9099 (日志流)
-#   frontend      :5173 (Vite)
-#   gateway       :8000 (Go 网关；本地关闭 agent TCP，agent 直连 agent-tunnel:9095)
+#   hub           :9095 (agent 反向隧道) + :9096 (内部 gRPC)   同一进程
+#   api           :8080 (HTTP；remote 模式，不再开 9095/9096)
+#   ai            :9000 (FastAPI)
+#   executor      :9090 (gRPC)
+#   executor-logs :9099 (日志流)
+#   console       :5173 (Vite)
+#   edge          :8000 (Go 网关；本地关闭 agent TCP，agent 直连 hub:9095)
 #
-# 本地启动 Go gateway :8000 作为用户/API/前端统一入口；agent TCP 本地不经过 gateway（避免与 agent-tunnel 抢 9095）。
-# agent-tunnel 独立进程后，api-server 不再多端口；也不再需要校验 8080/9095 同 PID。
+# 本地启动 Go edge :8000 作为客户端/API/控制台统一入口；agent TCP 本地不经过 edge（避免与 hub 抢 9095）。
+# hub 独立进程后，api 不再多端口；也不再需要校验 8080/9095 同 PID。
 #
 # 本文件是唯一启停实现（2026-11-30 起合并原 start.sh，不再单独维护 start.sh）。
 # ============================================================
@@ -306,23 +306,23 @@ stop_all() {
 status() {
   echo "== 服务状态 =="
   if [ -n "$(pids_listening 8080)" ]; then
-    echo "  api-server     :8080  UP  (health $(http_code http://localhost:8080/health))"
+    echo "  api            :8080  UP  (health $(http_code http://localhost:8080/health))"
   else
-    echo "  api-server     :8080  DOWN"
+    echo "  api            :8080  DOWN"
   fi
   if [ -n "$(pids_listening 9095)" ]; then
-    echo "  agent-tunnel   :9095  UP  (:9096 $( [ -n "$(pids_listening 9096)" ] && echo UP || echo DOWN ))"
+    echo "  hub            :9095  UP  (:9096 $( [ -n "$(pids_listening 9096)" ] && echo UP || echo DOWN ))"
   else
-    echo "  agent-tunnel   :9095  DOWN（agent 无法接入）"
+    echo "  hub            :9095  DOWN（agent 无法接入）"
   fi
-  if [ -n "$(pids_listening 9000)" ]; then echo "  ai-service     :9000  UP  (docs $(http_code http://localhost:9000/docs))"; else echo "  ai-service     :9000  DOWN"; fi
-  if [ -n "$(pids_listening 9090)" ]; then echo "  k8s-executor   :9090  UP"; else echo "  k8s-executor   :9090  DOWN"; fi
+  if [ -n "$(pids_listening 9000)" ]; then echo "  ai             :9000  UP  (docs $(http_code http://localhost:9000/docs))"; else echo "  ai             :9000  DOWN"; fi
+  if [ -n "$(pids_listening 9090)" ]; then echo "  executor       :9090  UP"; else echo "  executor       :9090  DOWN"; fi
   if [ -n "$(pids_listening 9099)" ]; then echo "  executor-logs  :9099  UP"; else echo "  executor-logs  :9099  DOWN"; fi
-  if [ -n "$(pids_listening 5173)" ]; then echo "  frontend       :5173  UP"; else echo "  frontend       :5173  DOWN"; fi
+  if [ -n "$(pids_listening 5173)" ]; then echo "  console        :5173  UP"; else echo "  console        :5173  DOWN"; fi
   if [ -n "$(pids_listening 8000)" ]; then
-    echo "  gateway        :8000  UP  (Go 网关；本地 agent TCP 关闭)"
+    echo "  edge           :8000  UP  (Go 网关；本地 agent TCP 关闭)"
   else
-    echo "  gateway        :8000  DOWN"
+    echo "  edge           :8000  DOWN"
   fi
 }
 
@@ -332,11 +332,11 @@ show_logs() {
   case "$target" in
     api|api-server)      file="$LOG_DIR/api-server.log" ;;
     ai|ai-service)       file="$LOG_DIR/ai-service.log" ;;
-    tunnel|agent-tunnel) file="$LOG_DIR/agent-tunnel.log" ;;
-    gateway|gw)         file="$LOG_DIR/gateway.log" ;;
+    hub|tunnel|agent-tunnel) file="$LOG_DIR/agent-tunnel.log" ;;
+    edge|gateway|gw)     file="$LOG_DIR/gateway.log" ;;
     exec|executor|k8s)   file="$LOG_DIR/executor.log" ;;
     logs|exec-logs|executor-logs) file="$LOG_DIR/executor-logs.log" ;;
-    fe|frontend|vite)    file="$LOG_DIR/frontend.log" ;;
+    console|fe|frontend|vite)    file="$LOG_DIR/frontend.log" ;;
     *) echo "未知日志目标: $target（可选 api|ai|exec|fe）" >&2; exit 1 ;;
   esac
   if [ ! -f "$file" ]; then
@@ -355,7 +355,7 @@ usage() {
   stop         停止全部服务（含 :8080/:9095/:9096 残留清理）
   restart      重启（stop + start）
   status       查看各服务与端口状态
-  logs [目标]  实时跟踪日志，目标 = api | ai | tunnel | gateway | exec | logs | fe（默认 api）
+  logs [目标]  实时跟踪日志，目标 = api | ai | hub | edge | exec | logs | console（默认 api）
 
 无参数时显示状态。
 USAGE

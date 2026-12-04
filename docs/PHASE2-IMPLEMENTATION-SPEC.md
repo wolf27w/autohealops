@@ -76,7 +76,7 @@
 - AC-A1-4：method 不匹配 404。
 
 ### 1.5 影响文件
-`gateway/routes.go`、`gateway/main.go`、`scripts/gen_gateway_routes.py`（新增）、`gateway/Dockerfile`、`docker-compose.yml`、`k8s/gateway.yaml`。
+`gateway/routes.go`、`gateway/main.go`、`scripts/gen_gateway_routes.py`（新增）、`gateway/Dockerfile`、`docker-compose.yml`、`k8s/edge.yaml`。
 
 ---
 

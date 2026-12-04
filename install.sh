@@ -158,7 +158,7 @@ migrate() {
 }
 migrate_docker() {
   log "数据库迁移（容器内）"
-  docker compose exec -T api-server alembic upgrade head && ok "迁移完成" || warn "容器内迁移失败（可手动 docker compose exec api-server alembic upgrade head）"
+  docker compose exec -T api alembic upgrade head && ok "迁移完成" || warn "容器内迁移失败（可手动 docker compose exec api alembic upgrade head）"
 }
 
 # ---------------- 汇总 ----------------
@@ -166,13 +166,13 @@ summary() {
   echo
   log "完成。访问入口："
   if [ "$MODE" = "docker" ]; then
-    echo "  前端/大屏   http://localhost/        (compose 前端 :80)"
-    echo "  api-server  http://localhost:8080/health"
-    echo "  ai-service  http://localhost:9000/docs"
+    echo "  前端/大屏   http://localhost/        (compose console :80)"
+    echo "  api         http://localhost:8080/health"
+    echo "  ai          http://localhost:9000/docs"
   else
     echo "  前端/大屏   http://localhost:5173/   （大屏 /screen）"
-    echo "  api-server  http://localhost:8080/health"
-    echo "  ai-service  http://localhost:9000/docs"
+    echo "  api         http://localhost:8080/health"
+    echo "  ai          http://localhost:9000/docs"
     echo "  executor    gRPC :9090 / 日志流 HTTP :9099"
   fi
   [ "$NO_START" = "1" ] && echo "  （未启动：./autohealops start 手动启动）" || true

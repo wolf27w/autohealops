@@ -16,10 +16,10 @@ metadata:
   namespace: autohealops
 data:
   # ---------- 服务间通信（集群内 DNS，不能是 localhost）----------
-  K8S_EXECUTOR_GRPC_ADDR: "k8s-executor:9090"
+  K8S_EXECUTOR_GRPC_ADDR: "executor:9090"
   # executor 日志流 HTTP（P1-R5）：独立 Deployment/Service 承载，一个服务一个端口
-  EXECUTOR_LOGSTREAM_ADDR: "http://k8s-executor-logs:9099"
-  AI_SERVICE_HTTP_ADDR: "http://ai-service:9000"
+  EXECUTOR_LOGSTREAM_ADDR: "http://executor-logs:9099"
+  AI_SERVICE_HTTP_ADDR: "http://ai:9000"
   EXECUTOR_MAX_CONCURRENCY: "8"
   # ---------- AI 调用超时（R76-P0，必须与 ReAct 循环预算对齐）----------
   # Agent 单步决策（一次 LLM 输出，要快）
@@ -95,9 +95,9 @@ data:
   # 接入令牌生效期（分钟；0=永不过期）与 pending 集群清理时长（小时；0=不清理）
   AGENT_TOKEN_TTL_MINUTES: "1440"
   AGENT_PENDING_EXPIRE_HOURS: "24"
-  # ---------- R2 拆网关：api-server 不再进程内跑隧道网关（由独立 agent-tunnel 承载）----------
+  # ---------- R2 拆网关：api 不再进程内跑隧道网关（由独立 hub 承载）----------
   AGENT_GATEWAY_MODE: "remote"
-  AGENT_GATEWAY_INTERNAL_ADDR: "agent-tunnel:9096"
+  AGENT_GATEWAY_INTERNAL_ADDR: "hub:9096"
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -116,7 +116,7 @@ data:
   # 当前部署是 UAT；生产部署改成 prod
   CLUSTER_ENV_TAG: "uat"
   # 写入告警后回调平台立即处理（X-Internal-Token 复用 JWT_SECRET_KEY）
-  API_SERVER_URL: "http://api-server:8080"
+  API_SERVER_URL: "http://api:8080"
   COMMAND_WHITELIST: "get,list,describe,logs,top,explain,rollout,scale,set,apply,patch,delete,exec,create,edit,cordon,uncordon,drain,label,taint"
   # 原始采样保留小时数（R27-1，与 api-server 同值）
   POD_METRICS_RAW_RETENTION_HOURS: "24"

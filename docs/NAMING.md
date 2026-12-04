@@ -2,6 +2,8 @@
 
 > 目的：解决当前命名混用——`gateway` 同时接客户端和 Agent、`agent-tunnel` 实际是 Agent 连接枢纽、`k8s-executor` 里同时有 executor 和 agent、AI Agent 与部署 Agent 都叫 Agent。
 > 原则：**一个词只表示一个东西**；客户端面与 Agent 面分开命名、分端口、分证书、分鉴权。
+>
+> **实施状态（2026-12-04）**：docker-compose 与 k8s 已切换新名（edge/api/ai/hub/executor/executor-logs/console），旧名保留 Service/网络 alias；Go module、目录名、镜像仓库名暂未改。
 
 ---
 
@@ -172,6 +174,40 @@
 - `edge` 与 `hub` 分端口：8000/443（client）、9095（agent）。
 - 镜像先双 tag：`autohealops/agent-tunnel` + `autohealops/hub`。
 - 验证 Agent 连接、客户端登录、监控。
+
+### 5.1 本次切换步骤（2026-12-04，已执行配置改动）
+
+**Docker Compose**
+```bash
+docker compose down --remove-orphans      # 先清旧容器，避免 8000/9095 被占
+docker compose up -d --build
+```
+
+**K8s（新老并存 → 删旧）**
+```bash
+# 1) 先应用新配置（旧 Deployment 还在跑，先不要删）
+kubectl apply -f k8s/generated/configmap.yaml
+kubectl apply -f k8s/generated/secret.yaml
+kubectl apply -f k8s/deployments.yaml
+kubectl apply -f k8s/edge.yaml
+kubectl apply -f k8s/services.yaml
+kubectl apply -f k8s/hpa.yaml -f k8s/pdb.yaml -f k8s/networkpolicy.yaml -f k8s/ingress.yaml
+
+# 2) 等新 Deployment 就绪
+kubectl -n autohealops rollout status deploy/api
+kubectl -n autohealops rollout status deploy/ai
+kubectl -n autohealops rollout status deploy/executor
+kubectl -n autohealops rollout status deploy/executor-logs
+kubectl -n autohealops rollout status deploy/hub
+kubectl -n autohealops rollout status deploy/edge
+kubectl -n autohealops rollout status deploy/console
+
+# 3) 删除旧 Deployment（否则 executor 双 watcher 会重复告警）
+kubectl -n autohealops delete deploy api-server agent-tunnel k8s-executor k8s-executor-logs ai-service frontend gateway --ignore-not-found
+```
+
+> 旧名 Service（gateway/api-server/...）仍在 `services.yaml` 中作为 alias，指向新 Pod；确认无调用方后再删。
+> 重点：**必须删旧 `k8s-executor` Deployment**，否则新旧两个 watcher 同时 watch 同一集群，告警会重复。
 
 ### 阶段 3：代码/仓库改名（Phase 2/3）
 - Go module/repo `k8s-executor` → `runtime`（可选，成本高；先保持，只改二进制名）。

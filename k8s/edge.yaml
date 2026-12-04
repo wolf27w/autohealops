@@ -1,8 +1,8 @@
-# 统一入口网关 Deployment（Go 实现：HTTP 8000 + agent TCP 9095）
+# 客户端 HTTP 入口 Deployment（Go 实现：HTTP 8000；兼容期仍代理 agent TCP 9095）
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: gateway
+  name: edge
   namespace: autohealops
 spec:
   replicas: 2
@@ -15,19 +15,19 @@ spec:
       maxSurge: 1
   selector:
     matchLabels:
-      app: gateway
+      app: edge
   template:
     metadata:
       labels:
-        app: gateway
+        app: edge
     spec:
       containers:
-        - name: gateway
+        - name: edge
           image: autohealops/gateway:latest
           ports:
             - containerPort: 8000
               name: http
-            # agent 隧道 L4 入口（TCP 透传到 agent-tunnel:9095）
+            # 兼容期：agent 隧道 L4 入口（TCP 透传到 hub:9095）
             - containerPort: 9095
               name: agent-tunnel
           env:
@@ -36,15 +36,15 @@ spec:
             - name: GATEWAY_AGENT_ADDR
               value: ":9095"
             - name: API_SERVER_URL
-              value: "http://api-server:8080"
+              value: "http://api:8080"
             - name: FRONTEND_URL
-              value: "http://frontend:80"
+              value: "http://console:80"
             - name: AGENT_TUNNEL_ADDR
-              value: "agent-tunnel:9095"
+              value: "hub:9095"
             - name: GATEWAY_AUTH_ENABLED
               value: "true"
           envFrom:
-            # JWT_SECRET_KEY（边缘校验用，与 api-server 一致）
+            # JWT_SECRET_KEY（边缘校验用，与 api 一致）
             - secretRef:
                 name: autohealops-secrets
           livenessProbe:

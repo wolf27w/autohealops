@@ -1,14 +1,14 @@
-# HPA：api-server（R2 拆网关后已可多副本）+ ai-service 自动扩缩容
+# HPA：api（R2 拆网关后已可多副本）+ ai 自动扩缩容
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: api-server-hpa
+  name: api-hpa
   namespace: autohealops
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: api-server
+    name: api
   minReplicas: 2
   maxReplicas: 5
   metrics:
@@ -22,13 +22,13 @@ spec:
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: ai-service-hpa
+  name: ai-hpa
   namespace: autohealops
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: ai-service
+    name: ai
   minReplicas: 2
   maxReplicas: 4
   metrics:

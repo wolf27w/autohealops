@@ -6,7 +6,7 @@
 #
 # 用法：
 #   ./scripts/release_platform.sh --version v2026.10.15            # 默认全量 4 服务
-#   ./scripts/release_platform.sh --version abc123 --services api-server,frontend
+#   ./scripts/release_platform.sh --version abc123 --services api,console
 #   ./scripts/release_platform.sh --version t1 --dry-run          # 只打印将执行的动作
 #   ./scripts/release_platform.sh --version t1 --skip-build       # 只 set image（镜像已就绪）
 #   ./scripts/release_platform.sh --help
@@ -20,7 +20,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REGISTRY="${PLATFORM_REGISTRY:-autohealops}"
 NS="${PLATFORM_NAMESPACE:-autohealops}"
-SERVICES="api-server,ai-service,k8s-executor,frontend"
+SERVICES="api,ai,executor,executor-logs,console,edge,hub"
 VERSION=""
 SKIP_BUILD=0
 DRY_RUN=0
@@ -63,15 +63,36 @@ IFS=',' read -r -a SVC_ARR <<< "$SERVICES"
 for SVC in "${SVC_ARR[@]}"; do
   SVC="$(echo "$SVC" | xargs)"   # trim
   [ -z "$SVC" ] && continue
-  IMG="$REGISTRY/$SVC:$VERSION"
+  # 兼容旧服务名（2026-12-04 命名迁移）
+  case "$SVC" in
+    api-server) SVC=api ;;
+    ai-service) SVC=ai ;;
+    k8s-executor-logs) SVC=executor-logs ;;
+    k8s-executor) SVC=executor ;;
+    frontend) SVC=console ;;
+    gateway) SVC=edge ;;
+    agent-tunnel) SVC=hub ;;
+  esac
+  # 服务名 → 构建上下文 / 镜像仓库名（镜像仓库暂不改名，避免发布断档）
+  case "$SVC" in
+    api) CTX=api-server; REPO=api-server ;;
+    hub) CTX=api-server; REPO=api-server ;;
+    ai) CTX=ai-service; REPO=ai-service ;;
+    executor) CTX=k8s-executor; REPO=k8s-executor ;;
+    executor-logs) CTX=k8s-executor; REPO=k8s-executor ;;
+    console) CTX=frontend; REPO=frontend ;;
+    edge) CTX=gateway; REPO=gateway ;;
+    *) echo "未知服务：$SVC" >&2; exit 2 ;;
+  esac
+  IMG="$REGISTRY/$REPO:$VERSION"
   echo "---- $SVC ----"
   if [ "$SKIP_BUILD" = "1" ]; then
     echo "[skip-build] 跳过构建，直接用 $IMG"
   elif [ "$DRY_RUN" = "1" ]; then
-    echo "[dry-run] $ENGINE build -t $IMG $ROOT/$SVC && $ENGINE push $IMG"
+    echo "[dry-run] $ENGINE build -t $IMG $ROOT/$CTX && $ENGINE push $IMG"
   else
     [ -n "$ENGINE" ] || { echo "缺少容器引擎（podman/docker）" >&2; exit 1; }
-    "$ENGINE" build -t "$IMG" "$ROOT/$SVC"
+    "$ENGINE" build -t "$IMG" "$ROOT/$CTX"
     "$ENGINE" push "$IMG"
   fi
   # 记录回滚前的当前镜像
@@ -93,6 +114,15 @@ fi
 if command -v kubectl >/dev/null 2>&1; then
   for SVC in "${SVC_ARR[@]}"; do
     SVC="$(echo "$SVC" | xargs)"; [ -z "$SVC" ] && continue
+    case "$SVC" in
+      api-server) SVC=api ;;
+      ai-service) SVC=ai ;;
+      k8s-executor-logs) SVC=executor-logs ;;
+      k8s-executor) SVC=executor ;;
+      frontend) SVC=console ;;
+      gateway) SVC=edge ;;
+      agent-tunnel) SVC=hub ;;
+    esac
     echo "等待 $SVC 滚动完成…"
     kubectl -n "$NS" rollout status "deploy/$SVC" --timeout=300s || {
       echo "❌ $SVC 滚动未在超时内完成，请检查：kubectl -n $NS describe deploy/$SVC" >&2

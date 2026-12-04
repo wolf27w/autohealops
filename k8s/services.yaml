@@ -1,16 +1,126 @@
 # ============================================================
 # 各服务 Service（一个 Service 只暴露一个端口）
 #
-# 说明：Pod 内进程监听哪些端口与 Service 暴露几个端口是两件事。
-#       这里按「一个 Service 一个端口」拆分，便于网络策略与审计。
+# 2026-12-04 命名迁移：
+#   新名：edge / api / ai / hub / executor / executor-logs / console
+#   旧名：gateway / api-server / ai-service / agent-tunnel / k8s-executor /
+#         k8s-executor-logs / frontend
+# 旧名 Service 暂时保留为 alias（selector 指向新 Pod），下一阶段删除。
 # ============================================================
 
-# 统一 API 网关：平台唯一对外入口（HTTP + agent 隧道 L4）
-#   8000 -> HTTP（/api/v1/**、/mcp、前端；容器内 nginx 监听 80）
-#   9095 -> stream(TCP) 转发到 agent-tunnel:9095（被管集群 agent）
-# 对外暴露方式：
-#   - HTTP 8000：Ingress -> gateway:8000（或直接 NodePort/LB 暴露 8000）
-#   - TCP 9095：LoadBalancer / NodePort / SamWaf 四层转发 -> gateway:9095
+# ---------- 新名 Service ----------
+
+# 客户端 HTTP 入口（兼容期仍代理 agent TCP 9095；目标由 hub 直接暴露）
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge
+  namespace: autohealops
+spec:
+  selector:
+    app: edge
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+    - name: agent-tunnel
+      port: 9095
+      targetPort: 9095
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: autohealops
+spec:
+  selector:
+    app: api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP
+---
+# executor（gRPC，仅 9090）
+apiVersion: v1
+kind: Service
+metadata:
+  name: executor
+  namespace: autohealops
+spec:
+  selector:
+    app: executor
+  ports:
+    - name: grpc
+      port: 9090
+      targetPort: 9090
+  type: ClusterIP
+---
+# executor 日志流（HTTP，仅 9099）
+apiVersion: v1
+kind: Service
+metadata:
+  name: executor-logs
+  namespace: autohealops
+spec:
+  selector:
+    app: executor-logs
+  ports:
+    - name: logstream
+      port: 9099
+      targetPort: 9099
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai
+  namespace: autohealops
+spec:
+  selector:
+    app: ai
+  ports:
+    - name: http
+      port: 9000
+      targetPort: 9000
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: console
+  namespace: autohealops
+spec:
+  selector:
+    app: console
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+  type: ClusterIP
+---
+# Agent 连接枢纽：9095 隧道（mTLS）、9096 内部 gRPC。
+# 两个端口必须在同一进程：agent 连接注册表在内存，拆进程会丢连接。
+apiVersion: v1
+kind: Service
+metadata:
+  name: hub
+  namespace: autohealops
+spec:
+  selector:
+    app: hub
+  ports:
+    - name: agent-tunnel
+      port: 9095
+      targetPort: 9095
+    - name: internal
+      port: 9096
+      targetPort: 9096
+  type: ClusterIP
+---
+# ---------- 旧名兼容 Service（alias） ----------
+
 apiVersion: v1
 kind: Service
 metadata:
@@ -18,7 +128,7 @@ metadata:
   namespace: autohealops
 spec:
   selector:
-    app: gateway
+    app: edge
   ports:
     - name: http
       port: 8000
@@ -35,14 +145,13 @@ metadata:
   namespace: autohealops
 spec:
   selector:
-    app: api-server
+    app: api
   ports:
     - name: http
       port: 8080
       targetPort: 8080
   type: ClusterIP
 ---
-# k8s-executor（gRPC，仅 9090）
 apiVersion: v1
 kind: Service
 metadata:
@@ -50,14 +159,13 @@ metadata:
   namespace: autohealops
 spec:
   selector:
-    app: k8s-executor
+    app: executor
   ports:
     - name: grpc
       port: 9090
       targetPort: 9090
   type: ClusterIP
 ---
-# k8s-executor 日志流（HTTP，仅 9099；独立 Deployment 承载）
 apiVersion: v1
 kind: Service
 metadata:
@@ -65,7 +173,7 @@ metadata:
   namespace: autohealops
 spec:
   selector:
-    app: k8s-executor-logs
+    app: executor-logs
   ports:
     - name: logstream
       port: 9099
@@ -79,7 +187,7 @@ metadata:
   namespace: autohealops
 spec:
   selector:
-    app: ai-service
+    app: ai
   ports:
     - name: http
       port: 9000
@@ -93,20 +201,13 @@ metadata:
   namespace: autohealops
 spec:
   selector:
-    app: frontend
+    app: console
   ports:
     - name: http
       port: 80
       targetPort: 80
   type: ClusterIP
 ---
-# Agent 反向隧道网关（被管集群的 agent 主动连这里，9095）
-#
-# 说明（唯一必要的「一个服务两个端口」例外）：
-#   - 9095：agent 反向隧道（mTLS）；只接受 gateway 的 stream 转发，不直接对外
-#   - 9096：内部 gRPC（仅 api-server 调用，转发隧道 RPC）
-#   两个端口必须在同一进程内：agent 连接注册表在内存，拆进程会丢连接。
-#   因此只保留一个 Service（两个端口），不再单独建 agent-tunnel-internal。
 apiVersion: v1
 kind: Service
 metadata:
@@ -114,7 +215,7 @@ metadata:
   namespace: autohealops
 spec:
   selector:
-    app: agent-tunnel
+    app: hub
   ports:
     - name: agent-tunnel
       port: 9095

@@ -114,14 +114,14 @@ func loadConfig() config {
 	if v, ok := os.LookupEnv("GATEWAY_AGENT_ADDR"); ok {
 		agentAddr = v // 显式置空 = 关闭 agent TCP
 	}
-	apiServer := env("API_SERVER_URL", "http://api-server:8080")
+	apiServer := env("API_SERVER_URL", "http://api:8080")
 	manifestURL := env("GATEWAY_MANIFEST_URL", strings.TrimRight(apiServer, "/")+"/internal/routes")
 	return config{
 		HTTPAddr:        env("GATEWAY_HTTP_ADDR", ":8000"),
 		AgentAddr:       agentAddr,
 		APIServer:       apiServer,
-		Frontend:        env("FRONTEND_URL", "http://frontend:80"),
-		AgentTunnel:     env("AGENT_TUNNEL_ADDR", "agent-tunnel:9095"),
+		Frontend:        env("FRONTEND_URL", "http://console:80"),
+		AgentTunnel:     env("AGENT_TUNNEL_ADDR", "hub:9095"),
 		AuthEnabled:     envBool("GATEWAY_AUTH_ENABLED", false),
 		JWTSecret:       os.Getenv("JWT_SECRET_KEY"),
 		ManifestEnabled: envBool("GATEWAY_MANIFEST_ENABLED", true),

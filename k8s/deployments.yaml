@@ -10,10 +10,10 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: api-server
+  name: api
   namespace: autohealops
 spec:
-  # R2 拆网关后：隧道网关已拆到独立 agent-tunnel Deployment，api-server 可多副本
+  # R2 拆网关后：隧道网关已拆到独立 hub Deployment，api 可多副本
   replicas: 2
   revisionHistoryLimit: 5
   progressDeadlineSeconds: 600
@@ -24,14 +24,14 @@ spec:
       maxSurge: 1
   selector:
     matchLabels:
-      app: api-server
+      app: api
   template:
     metadata:
       labels:
-        app: api-server
+        app: api
     spec:
       containers:
-        - name: api-server
+        - name: api
           image: autohealops/api-server:latest
           ports:
             - containerPort: 8080
@@ -76,11 +76,11 @@ spec:
               cpu: 500m
               memory: 1Gi
 ---
-# Agent 反向隧道网关（R2 拆网关：从 api-server 拆出，单副本 + Recreate，独占 CA PVC）
+# Agent 连接枢纽（R2 拆网关：从 api 拆出，单副本 + Recreate，独占 CA PVC）
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: agent-tunnel
+  name: hub
   namespace: autohealops
 spec:
   replicas: 1
@@ -90,19 +90,19 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app: agent-tunnel
+      app: hub
   template:
     metadata:
       labels:
-        app: agent-tunnel
+        app: hub
     spec:
       containers:
-        - name: agent-tunnel
+        - name: hub
           image: autohealops/api-server:latest
           command: ["python", "-m", "app.agent_gateway_main"]
           ports:
             - containerPort: 9095
-              name: agent-tunnel
+              name: hub
             - containerPort: 9096
               name: internal
           envFrom:
@@ -141,7 +141,7 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: k8s-executor
+  name: executor
   namespace: autohealops
 spec:
   replicas: 1
@@ -152,14 +152,14 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app: k8s-executor
+      app: executor
   template:
     metadata:
       labels:
-        app: k8s-executor
+        app: executor
     spec:
       containers:
-        - name: k8s-executor
+        - name: executor
           image: autohealops/k8s-executor:latest
           ports:
             - containerPort: 9090
@@ -194,11 +194,11 @@ spec:
               cpu: 1
               memory: 1Gi
 ---
-# k8s-executor 日志流：独立进程，只监听 9099（一个服务一个端口）
+# executor 日志流：独立进程，只监听 9099（一个服务一个端口）
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: k8s-executor-logs
+  name: executor-logs
   namespace: autohealops
 spec:
   replicas: 1
@@ -208,14 +208,14 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app: k8s-executor-logs
+      app: executor-logs
   template:
     metadata:
       labels:
-        app: k8s-executor-logs
+        app: executor-logs
     spec:
       containers:
-        - name: k8s-executor-logs
+        - name: executor-logs
           image: autohealops/k8s-executor:latest
           ports:
             - containerPort: 9099
@@ -252,7 +252,7 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ai-service
+  name: ai
   namespace: autohealops
 spec:
   replicas: 2
@@ -265,14 +265,14 @@ spec:
       maxSurge: 1
   selector:
     matchLabels:
-      app: ai-service
+      app: ai
   template:
     metadata:
       labels:
-        app: ai-service
+        app: ai
     spec:
       containers:
-        - name: ai-service
+        - name: ai
           image: autohealops/ai-service:latest
           ports:
             - containerPort: 9000
@@ -306,7 +306,7 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: frontend
+  name: console
   namespace: autohealops
 spec:
   replicas: 2
@@ -319,14 +319,14 @@ spec:
       maxSurge: 1
   selector:
     matchLabels:
-      app: frontend
+      app: console
   template:
     metadata:
       labels:
-        app: frontend
+        app: console
     spec:
       containers:
-        - name: frontend
+        - name: console
           image: autohealops/frontend:latest
           ports:
             - containerPort: 80

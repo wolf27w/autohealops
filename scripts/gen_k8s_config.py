@@ -33,12 +33,12 @@ SECRET_KEYS = {
 
 # 集群内地址覆盖（.env 里是本地开发地址，进集群必须换 Service DNS）
 OVERRIDES = {
-    "K8S_EXECUTOR_GRPC_ADDR": "k8s-executor:9090",
-    "EXECUTOR_LOGSTREAM_ADDR": "http://k8s-executor-logs:9099",
-    "AI_SERVICE_HTTP_ADDR": "http://ai-service:9000",
+    "K8S_EXECUTOR_GRPC_ADDR": "executor:9090",
+    "EXECUTOR_LOGSTREAM_ADDR": "http://executor-logs:9099",
+    "AI_SERVICE_HTTP_ADDR": "http://ai:9000",
     "LOGSTREAM_ADDR": ":9099",
-    "API_SERVER_URL": "http://api-server:8080",
-    "AGENT_GATEWAY_INTERNAL_ADDR": "agent-tunnel:9096",
+    "API_SERVER_URL": "http://api:8080",
+    "AGENT_GATEWAY_INTERNAL_ADDR": "hub:9096",
     "AGENT_CA_DIR": "/var/lib/autohealops/agent-ca",
     "AGENT_SESSION_DIR": "/var/lib/autohealops/agent-sessions",
 }

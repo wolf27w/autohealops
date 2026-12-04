@@ -39,8 +39,8 @@ curl http://localhost:8080/health
 
 ### 首次启动注意
 
-- `ai-service` 镜像构建时安装 sentence-transformers（含 torch），体积较大、构建较慢，属正常。
-- k8s-executor 启动时从数据库加载 kubeconfig（加密），需 `ENCRYPTION_KEY` 正确。
+- `ai` 镜像（构建目录 `ai-service/`）构建时安装 sentence-transformers（含 torch），体积较大、构建较慢，属正常。
+- `executor`（构建目录 `k8s-executor/`）启动时从数据库加载 kubeconfig（加密），需 `ENCRYPTION_KEY` 正确。
 
 ## 方式二：Kubernetes
 
@@ -74,28 +74,28 @@ curl http://localhost:8080/health
 | configmap.yaml | 三个服务各自的非敏感配置（含集群内 Service 地址） |
 | secret.example.yaml | 敏感配置**模板**（占位值，不能直接上线） |
 | deployments.yaml | 各服务 Deployment（探针 + envFrom + agent CA 卷；executor 拆 grpc/logs 两个实例） |
-| gateway.yaml | 统一入口 Deployment（Go 网关：8000 HTTP + 9095 agent TCP） |
-| services.yaml | 各服务 Service（一个 Service 一个端口；agent-tunnel 是唯一例外：一个 Service 两个端口 9095 隧道 + 9096 内部；日志流 9099） |
+| edge.yaml | 客户端 HTTP 入口 Deployment（Go 网关：8000 HTTP；兼容期仍代理 agent TCP 9095） |
+| services.yaml | 各服务 Service（新名 + 旧名 alias；hub 是唯一例外：一个 Service 两个端口 9095 隧道 + 9096 内部；日志流 9099） |
 | pvc-agent-ca.yaml | 平台自建 CA 持久卷（agent 隧道 mTLS 用） |
-| ingress.yaml | HTTP 入口（全部 HTTP 流量 → gateway；gateway 内再分发 /api/v1、/mcp、/）；agent 9095 走 gateway 的 TCP 端口 |
-| hpa.yaml | ai-service 自动扩缩容（api-server 暂不做 HPA，见下） |
+| ingress.yaml | HTTP 入口（全部 HTTP 流量 → edge；edge 内再分发 /api/v1、/mcp、/）；agent 9095 兼容期走 edge 的 TCP 端口 |
+| hpa.yaml | ai 自动扩缩容（api 暂不做 HPA，见下） |
 | pdb.yaml | Pod 中断预算 |
-| networkpolicy.yaml | 网络策略（gateway→frontend/api-server；api-server→executor/ai-service/agent-tunnel；最小调用面） |
+| networkpolicy.yaml | 网络策略（edge→console/api；api→executor/ai/hub；最小调用面） |
 | backup-cronjob.yaml | 每日备份 |
 
 ### 关键部署约束
 
-1. **api-server 可多副本**：`AGENT_GATEWAY_MODE=remote`，隧道网关由独立 `agent-tunnel` Deployment 承载
-   （agent 连接注册表不再在 api-server 进程内）。agent-tunnel 自身固定 1 副本（Recreate + RWO CA 卷）。
-2. **k8s-executor 固定 1 副本**：有状态 watcher，多副本会重复 watch 同一集群导致告警重复，**不配置 HPA**。
+1. **api 可多副本**：`AGENT_GATEWAY_MODE=remote`，隧道网关由独立 `hub` Deployment 承载
+   （agent 连接注册表不再在 api 进程内）。hub 自身固定 1 副本（Recreate + RWO CA 卷）。
+2. **executor 固定 1 副本**：有状态 watcher，多副本会重复 watch 同一集群导致告警重复，**不配置 HPA**。
    - **in-cluster 自动接入的环境标签**由 `k8s-executor-config` 的 `CLUSTER_ENV_TAG` 控制（`qa/uat/release/prod`）；
      当前模板为 `uat`，生产部署改成 `prod`。kubeconfig/agent 接入的集群在 UI 里选环境，不受此变量影响。
 3. **`autohealops-agent-ca` PVC 必须持久化**：CA 私钥丢了 → 所有已下发 agent 的客户端证书失效，
    要逐集群重新拉 install.yaml。
 4. **agent 网关地址（`AGENT_GATEWAY_PUBLIC_ADDR`）是 mTLS 证书 SAN 的来源**：
-   改地址后必须重启 api-server 才会重签服务端证书，否则 agent 报
+   改地址后必须重启 api 才会重签服务端证书，否则 agent 报
    `certificate is valid for <旧地址>, not <新地址>`。
-5. **数据库 migration 由 api-server 统一管理**：api-server 启动时执行 `alembic upgrade head`。
+5. **数据库 migration 由 api 统一管理**：api 启动时执行 `alembic upgrade head`。
 6. **备份必须包含 ENCRYPTION_KEY**：否则恢复后 kubeconfig 密文无法解密。
 
 ### 部署
@@ -108,7 +108,7 @@ kubectl apply -f k8s/pvc-agent-ca.yaml
 kubectl apply -f k8s/generated/configmap.yaml
 kubectl apply -f k8s/generated/secret.yaml
 kubectl apply -f k8s/deployments.yaml
-kubectl apply -f k8s/gateway.yaml
+kubectl apply -f k8s/edge.yaml
 kubectl apply -f k8s/services.yaml
 kubectl apply -f k8s/hpa.yaml -f k8s/pdb.yaml -f k8s/networkpolicy.yaml
 kubectl apply -f k8s/ingress.yaml
@@ -118,21 +118,22 @@ kubectl apply -f k8s/ingress.yaml
 > `k8s/generated/configmap.yaml` 是从本机 `.env` 生成的真实值版本。
 > **只 apply 其中一个**（同名 ConfigMap，后 apply 的覆盖前一个）；推荐用 generated。
 
-### 对外暴露 agent 隧道（9095，经统一网关）
+### 对外暴露 agent 隧道（9095，经 edge 兼容转发）
 
-平台只保留 **gateway** 一个对外入口，agent 流量也走它：
+兼容期平台仍保留 **edge** 作为对外入口，agent 流量也走它：
 
 ```
-agent ──TCP 9095──▶ gateway(Go, TCP 四层透传) ──▶ agent-tunnel:9095 ──9096──▶ api-server
+agent ──TCP 9095──▶ edge(Go, TCP 四层透传) ──▶ hub:9095 ──9096──▶ api
 ```
 
-- **不要**再把 `agent-tunnel` 直接暴露到集群外（它现在是 ClusterIP，只接 gateway 的转发）。
-- 对外的 9095 要落在 **gateway** 上，三选一：
-  1. `gateway` Service 改 `type: NodePort`，给 `agent-tunnel` 端口加 `nodePort: 30905`；`AGENT_GATEWAY_PUBLIC_ADDR=<节点IP>:30905`
-  2. `gateway` Service 改 `type: LoadBalancer`（云环境，一个 IP 同时承载 8000 + 9095）
-  3. 保持 ClusterIP + 外层 nginx/SamWaf 做 **TCP 四层**转发到 `gateway:9095`（不要 HTTP 反代）
+- **目标架构**：`edge` 只做客户端 HTTP；`hub` 直接暴露 9095（mTLS），不再经 edge 转发。
+- 兼容期**不要**把 `hub` 直接暴露到集群外（它现在是 ClusterIP，只接 edge 的转发）。
+- 对外的 9095 要落在 **edge** 上，三选一：
+  1. `edge` Service 改 `type: NodePort`，给 `agent-tunnel` 端口加 `nodePort: 30905`；`AGENT_GATEWAY_PUBLIC_ADDR=<节点IP>:30905`
+  2. `edge` Service 改 `type: LoadBalancer`（云环境，一个 IP 同时承载 8000 + 9095）
+  3. 保持 ClusterIP + 外层 nginx/SamWaf 做 **TCP 四层**转发到 `edge:9095`（不要 HTTP 反代）
 
-> 这样对外只有 gateway 的 8000（HTTP）和 9095（TCP）两个入口，agent 也经过平台统一入口。
+> 这样对外只有 edge 的 8000（HTTP）和 9095（TCP）两个入口。下一阶段把 9095 切到 hub 后，edge 只保留 8000。
 
 ## 备份与恢复
 
@@ -153,9 +154,9 @@ mysql -uroot -p autohealops < backup.sql
 3. 重启服务
 
 ```bash
-kubectl rollout restart deployment/api-server
-kubectl rollout restart deployment/k8s-executor
-kubectl rollout restart deployment/ai-service
+kubectl rollout restart deployment/api
+kubectl rollout restart deployment/executor
+kubectl rollout restart deployment/ai
 ```
 
 ## 中间件
@@ -198,7 +199,7 @@ kubectl rollout restart deployment/ai-service
 ```
 
 产物是 `agent-ca-<时间戳>.tgz`（600），含 `ca.crt/ca.key/server.crt/server.key`。
-**恢复**：`tar -xzf agent-ca-<ts>.tgz -C <仓库根>/data`（保持目录名 `agent-ca`），重启 api-server。
+**恢复**：`tar -xzf agent-ca-<ts>.tgz -C <仓库根>/data`（保持目录名 `agent-ca`），重启 api。
 `ca.key` 属于最高敏感级，别放 git、别进普通文件共享。
 
 ### 3. 接入前置（常见卡点）

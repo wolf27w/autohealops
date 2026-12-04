@@ -1,69 +1,83 @@
 # AutoHealOps 自愈平台 docker-compose（数据库/缓存使用外部中间件 192.168.6.99）
 # 配置统一从项目根 .env 读取
 #
-# 端口口径（一个服务一个端口）：
-#   gateway            8000 ← 唯一对外入口（Go 网关监听 8000；agent TCP 9095）
-#   api-server         8080 ← 仅容器网络内
-#   ai-service         9000 ← 仅容器网络内
-#   k8s-executor       9090 ← 仅容器网络内（gRPC）
-#   k8s-executor-logs 9099 ← 仅容器网络内（HTTP 日志流）
-#   agent-tunnel      9095 ← 对外（被管集群 agent 连接）；9096 仅容器网络内
-#   frontend           80   ← 仅容器网络内
+# 服务命名（2026-12-04 起）：
+#   edge            8000 ← 客户端 HTTP 唯一入口（Go 网关；兼容期仍代理 agent TCP 9095）
+#   api             8080 ← 控制面 API（仅容器网络内）
+#   ai              9000 ← AI 诊断引擎（仅容器网络内）
+#   hub             9095/9096 ← Agent 连接枢纽（9095 隧道；9096 内部 gRPC）
+#   executor        9090 ← 服务端执行器（gRPC）
+#   executor-logs   9099 ← 实时日志流执行器（HTTP）
+#   console         80   ← 用户 Web 控制台（仅容器网络内）
+#
+# 兼容：网络别名保留旧名（gateway/api-server/ai-service/agent-tunnel/k8s-executor/
+#       k8s-executor-logs/frontend），旧代码/旧配置仍能解析；下一阶段再删。
 services:
-  gateway:
+  edge:
     build: ./gateway
-    container_name: autohealops-gateway
+    container_name: autohealops-edge
     env_file: .env
     environment:
       GATEWAY_HTTP_ADDR: ":8000"
+      # 兼容期：edge 仍做 9095 L4 透传；目标架构由 hub 直接暴露 9095
       GATEWAY_AGENT_ADDR: ":9095"
-      API_SERVER_URL: http://api-server:8080
-      FRONTEND_URL: http://frontend:80
-      AGENT_TUNNEL_ADDR: agent-tunnel:9095
+      API_SERVER_URL: http://api:8080
+      FRONTEND_URL: http://console:80
+      AGENT_TUNNEL_ADDR: hub:9095
       GATEWAY_AUTH_ENABLED: "true"
     ports:
-      # 统一入口：8000 HTTP（用户/API）+ 9095 TCP（被管集群 agent 隧道）
       - "8000:8000"
       - "9095:9095"
     depends_on:
-      - api-server
-      - frontend
-      - agent-tunnel
+      - api
+      - console
+      - hub
+    networks:
+      default:
+        aliases:
+          - gateway
     restart: unless-stopped
 
-  api-server:
+  api:
     build: ./api-server
-    container_name: autohealops-api-server
+    container_name: autohealops-api
     env_file: .env
     environment:
-      K8S_EXECUTOR_GRPC_ADDR: k8s-executor:9090
-      EXECUTOR_LOGSTREAM_ADDR: http://k8s-executor-logs:9099
-      AI_SERVICE_HTTP_ADDR: http://ai-service:9000
-      # 网关拆到独立进程：api-server 只监听 8080
+      K8S_EXECUTOR_GRPC_ADDR: executor:9090
+      EXECUTOR_LOGSTREAM_ADDR: http://executor-logs:9099
+      AI_SERVICE_HTTP_ADDR: http://ai:9000
+      # 网关拆到独立进程：api 只监听 8080
       AGENT_GATEWAY_MODE: remote
-      AGENT_GATEWAY_INTERNAL_ADDR: agent-tunnel:9096
-      # 平台对外地址 = 网关地址（生成 agent 安装命令/回调用）
+      AGENT_GATEWAY_INTERNAL_ADDR: hub:9096
       PLATFORM_PUBLIC_URL: http://localhost:8000
     depends_on:
-      - k8s-executor
-      - k8s-executor-logs
-      - ai-service
-      - agent-tunnel
+      - executor
+      - executor-logs
+      - ai
+      - hub
+    networks:
+      default:
+        aliases:
+          - api-server
     restart: unless-stopped
 
-  agent-tunnel:
+  hub:
     build: ./api-server
-    container_name: autohealops-agent-tunnel
+    container_name: autohealops-hub
     command: ["python", "-m", "app.agent_gateway_main"]
     env_file: .env
     environment:
       AGENT_CA_DIR: /var/lib/autohealops/agent-ca
-    # 不直接对外：9095 由 gateway 的四层 stream 转发进来，9096 仅容器内网
     volumes:
       - ./data/agent-ca:/var/lib/autohealops/agent-ca
+    # 9095 由 edge 四层转发进来（兼容期）；9096 仅容器内网
+    networks:
+      default:
+        aliases:
+          - agent-tunnel
     restart: unless-stopped
 
-  k8s-executor:
+  executor:
     build: ./k8s-executor
     container_name: autohealops-executor
     env_file: .env
@@ -71,27 +85,43 @@ services:
       EXECUTOR_ROLE: grpc
       LOGSTREAM_ADDR: ""
     depends_on:
-      - k8s-executor-logs
+      - executor-logs
+    networks:
+      default:
+        aliases:
+          - k8s-executor
     restart: unless-stopped
 
-  k8s-executor-logs:
+  executor-logs:
     build: ./k8s-executor
     container_name: autohealops-executor-logs
     env_file: .env
     environment:
       EXECUTOR_ROLE: logstream
       LOGSTREAM_ADDR: ":9099"
+    networks:
+      default:
+        aliases:
+          - k8s-executor-logs
     restart: unless-stopped
 
-  ai-service:
+  ai:
     build: ./ai-service
-    container_name: autohealops-ai-service
+    container_name: autohealops-ai
     env_file: .env
+    networks:
+      default:
+        aliases:
+          - ai-service
     restart: unless-stopped
 
-  frontend:
+  console:
     build: ./frontend
-    container_name: autohealops-frontend
+    container_name: autohealops-console
     depends_on:
-      - api-server
+      - api
+    networks:
+      default:
+        aliases:
+          - frontend
     restart: unless-stopped
