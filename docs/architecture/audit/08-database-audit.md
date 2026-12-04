@@ -16,7 +16,7 @@
 5. **审核机制存在结构性绕过**：审核单的 `kind`（query/write/ddl/export）与 `action`（sql/import/create_db/drop_db）**由请求方自填且不与 SQL 内容校验**（`db_approvals.py:120-155`），执行时先看 `action`（`db_approval_service.py:155-179`）；同时**申请人可自己审批**（`db_approvals.py:270-298` 无 requested_by≠approver 校验）→ 单账号即可完成「提交 DDL → 自批 → 执行」全链路。
 6. **审计只覆盖 8 类操作、且有 5 处缺口**：`_audit_sql` 11 个调用点（`db_connections.py:382,752,825,922,1042,1067,1207,1344,1377,1976,1978`），但**建库、删库、备份、对象导出、审批单执行（`db_approval_service.execute_request`）都不写 audit_records 哈希链**；SQL 文本只留前 500 字符（`db_connections.py:490-494`）。
 7. **直连执行没有语句超时、也没有服务端 LIMIT**：`_run_sql` 的 `timeout` 参数只作用于 agent 路径（`db_connections.py:431-441`），直连走 `db_direct_service` 时被丢弃；MySQL 用默认缓冲游标（`mysql.py:381-392`），`fetchmany(limit)` 只是「返回前 N 行」，**整份结果集已先读进 api-server 内存**；MySQL/PG 连接均无 `read_timeout`/`command_timeout`（`mysql.py:374-379`、`pg.py:123-131`）。
-8. **慢 SQL 采集有两套、常态开销明确**：摘要级（`events_statements_summary_by_digest`，按 `collect_interval` 默认 5 分钟，`db_collector.py:26-55`）+ 明细级（`events_statements_history_long`，**每 30 秒一轮**，`main.py:376-378`），明细采集每轮还要额外跑 `information_schema.COLUMNS` 与 `setup_consumers` 探测（`db_slow_event_service.py:243-256`）；agent 侧另每 10 秒一连接采集（`cmd/runtime-agent/main.go:615-640`）。
+8. **慢 SQL 采集有两套、常态开销明确**：摘要级（`events_statements_summary_by_digest`，按 `collect_interval` 默认 5 分钟，`db_collector.py:26-55`）+ 明细级（`events_statements_history_long`，**每 30 秒一轮**，`main.py:376-378`），明细采集每轮还要额外跑 `information_schema.COLUMNS` 与 `setup_consumers` 探测（`db_slow_event_service.py:243-256`）；agent 侧另每 10 秒一连接采集（`cmd/agent/main.go:615-640`）。
 
 ---
 
@@ -136,7 +136,7 @@
 | `db_collector.collect_connection_slow_sql` | `performance_schema.events_statements_summary_by_digest`（按 SCHEMA_NAME 过滤 + `NOT REGEXP '^(ALTER|CREATE|...)'` + `ORDER BY SUM_TIMER_WAIT DESC LIMIT 200`）；PG `pg_stat_statements`；Oracle `v$sqlstats` | 每连接 `collect_interval`（默认 5 分钟，`models/db_connection.py:29`） | **主账号**（`db_collector.py:212-213`） | 只读 SQL | 实例级内存表全量聚合 + REGEXP + 排序，digest 多（万级）时有 CPU 开销 |
 | `db_slow_event_service.collect_connection_slow_events` | `performance_schema.events_statements_history_long` → 退化 `events_statements_history`，JOIN `performance_schema.threads`，`TIMER_WAIT > 阈值 AND TIMER_START > 水位 ORDER BY TIMER_START LIMIT 500` | **每 30 秒一轮**（`main.py:376-378`） | 只读账号优先（`db_slow_event_service.py:377-383`） | 只读 SQL | 每轮 3~4 条元数据查询（`information_schema.COLUMNS`、`setup_consumers`、`global_status`）+ 环形缓冲有界扫描 500 行；连接多时是**常态负载** |
 | `db_collector.collect_db_health` | `SHOW GLOBAL STATUS`、`information_schema`、`data_lock_waits`、`memory_summary_global_by_event_name` | 每 `collect_interval` | 只读账号优先（`db_collector.py:1206`） | 只读 | 中等（`SHOW GLOBAL STATUS` 数百变量） |
-| agent `CollectOnce` | `SHOW GLOBAL STATUS` + `data_lock_waits` 计数 + 变量；withSlow 时加表空间 TOP10 + 慢 SQL TOP5 | **每 10 秒**（`cmd/runtime-agent/main.go:620-636`），慢段 60 秒 | agent 本地账号（单一账号） | 只读 | 每库每 10s 新建/关闭一次连接（连接 churn），生产实例上属持续小幅负载 |
+| agent `CollectOnce` | `SHOW GLOBAL STATUS` + `data_lock_waits` 计数 + 变量；withSlow 时加表空间 TOP10 + 慢 SQL TOP5 | **每 10 秒**（`cmd/agent/main.go:620-636`），慢段 60 秒 | agent 本地账号（单一账号） | 只读 | 每库每 10s 新建/关闭一次连接（连接 churn），生产实例上属持续小幅负载 |
 
 诊断：`db_diagnosis_service.diagnose_db` 采集健康指标 + 慢 SQL → 汇总文本给 ai-service `/db-diagnose`，**只出方案不执行**（`db_diagnosis_service.py:83-120`，文件头注释明确红线）；慢 SQL 优化 `sql_optimize_service` 只跑 `EXPLAIN`（`653-655`）、`SHOW INDEX`、`pg_indexes`，`_explain` 对非 select/with 直接跳过（`509-514`），Oracle 跳过。
 
@@ -551,7 +551,7 @@
 - 服务层：`db_direct_service.py`（72，全文）、`db_approval_service.py`（421，全文）、`db_diagnosis_service.py`（前 120）、`db_collector.py`（关键段：慢 SQL 采集、凭据构造、健康采集入口、`collect_db_health`）、`db_slow_event_service.py`（采集段 100-452 + 查询/清理）、`db_agent_service.py`（前 80）、`db_result_export_service.py`（相关段）、`sql_task_service.py`（全文 320 行）、`sql_optimize_service.py`（EXPLAIN/索引/风险规则相关 415-660、908-960）、`slow_sql_fulltext_service.py`（关键段）、`db_anomaly_service.py`（`sql_suggestions` 段）、`db_schema_diff.py`（函数清单）、`command_guard.py`（全文）、`action_registry.py`（全文，确认无 DB 动作）、`oracle_client_service.py`（`install_package` 段）
 - 方言：`dialects/base.py`（全文 312 行，含 `split_sql_statements`）、`dialects/mysql.py`（连接/查询/执行/导入/DDL 生成关键段）、`dialects/pg.py`（连接/查询/执行）、`dialects/oracle.py`（OracleDialect 连接/查询/执行/能力集）、`dialects/__init__.py`（全文）
 - 模型：`db_connection.py`、`db_approval.py`、`sql_task.py`（全文）；`slow_sql*.py`（字段级）；`audit.py`（全文）
-- Go agentdb：`config.go`、`query.go`、`import_sql.go`、`backup.go`、`ddl.go`、`dialect.go`（全文）、`objects.go`（openByKey/导出/导入/quoteIdent/sqlValue）、`schema.go`（能力判断）、`collect.go`（QueryByKey/CollectOne）、`health.go`（采集 SQL 与频率注释）；`cmd/runtime-agent/main.go:615-640`（推送周期）
+- Go agentdb：`config.go`、`query.go`、`import_sql.go`、`backup.go`、`ddl.go`、`dialect.go`（全文）、`objects.go`（openByKey/导出/导入/quoteIdent/sqlValue）、`schema.go`（能力判断）、`collect.go`（QueryByKey/CollectOne）、`health.go`（采集 SQL 与频率注释）；`cmd/agent/main.go:615-640`（推送周期）
 - 其它：`core/security.py`（加解密）、`core/database.py`（平台连接池）、`core/config.py`（ENCRYPTION_KEY）、`audit_service.py:48-73`、`main.py:355-380,436`（后台循环）、`user_permission_service.py:91-120`、`host_terminal.py:253`（command_guard 唯一调用点）
 - 前端：`pages/SqlTerminal.tsx`（执行/多语句/审核弹窗/READ_HEADS 段，共 1244 行中约 1/3）、`pages/DbResourceList.tsx`（类型下拉/表单）、`pages/DbDetail.tsx`（接口面）、`pages/ApprovalList.tsx`（审核单展示）、`services/api.ts`（DB 相关 715-1098 段）
 

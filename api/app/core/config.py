@@ -83,8 +83,8 @@ class Settings(BaseSettings):
     CODE_DECOMPILER_URL: str = "https://repo1.maven.org/maven2/org/benf/cfr/0.152/cfr-0.152.jar"
 
     # Agent 接入（M3 / P3）：镜像、镜像拉取凭据、网关对外地址
-    #   AGENT_IMAGE：目标集群能拉到的镜像（构建见 runtime-agent/Dockerfile）
-    AGENT_IMAGE: str = "harbor.efreight.cn/ops/autohealops-runtime-agent:0.2.21"
+    #   AGENT_IMAGE：目标集群能拉到的镜像（构建见 agent/Dockerfile）
+    AGENT_IMAGE: str = "harbor.efreight.cn/ops/autohealops-agent:0.2.21"
     #   AGENT_IMAGE_PULL_SECRET：目标集群里已存在的 imagePullSecrets 名称（harbor 私有仓库时需要）
     AGENT_IMAGE_PULL_SECRET: str = "autohealops"
     #   接入时自动创建 imagePullSecrets 用的仓库凭据（留空则不创建，要求目标集群已存在同名 Secret）

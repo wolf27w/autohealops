@@ -111,8 +111,8 @@
 | 构建 | `CGO_ENABLED=0 go build -o /executor ./cmd/executor` | `executor/Dockerfile:12` |
 | 运行镜像 | alpine + grpc_health_probe v0.4.24 | `executor/Dockerfile:15-20` |
 | 构建镜像 | golang:1.22-alpine（**与 go.mod 1.26.6 不一致**） | `executor/Dockerfile:2` |
-| Agent 构建 | 同一 Go module，`./cmd/runtime-agent`，静态 linux/amd64，debian bookworm-slim 运行 | `runtime-agent/Dockerfile:15-38,41` |
-| Agent 版本注入 | `-X main.version=${VERSION}` | `runtime-agent/Dockerfile:36-38`、`runtime-agent/Makefile:22-23` |
+| Agent 构建 | 同一 Go module，`./cmd/agent`，静态 linux/amd64，debian bookworm-slim 运行 | `agent/Dockerfile:15-38,41` |
+| Agent 版本注入 | `-X main.version=${VERSION}` | `agent/Dockerfile:36-38`、`agent/Makefile:22-23` |
 | 包结构 | 19 个 internal 包（executor/watcher/agentbridge/agentdb/logstream/metrics/quota/jvm/rbac/script/hostagent…） | `ls executor/internal` |
 
 gRPC 契约：`ExecutorService` 共 **49 个 rpc**，含 `ExecutePlan`(stream)、`ExecPodStream`(双向流)、`QueryPrometheus`、`JvmDiagnose` 等（`proto/executor.proto:9-104`）；Agent 侧只有一条双向流 `AgentService.Tunnel`（`proto/agent/agent.proto:11-12`）。
@@ -308,6 +308,6 @@ gRPC 契约：`ExecutorService` 共 **49 个 rpc**，含 `ExecutePlan`(stream)�
 
 ## 14. 覆盖范围
 
-**读了**：`api/requirements.txt`、`Dockerfile`、`app/core/config.py`、`app/core/redis_client.py`、`app/core/logging.py`、`app/main.py`、`app/models/ai_model.py`、`app/services/metrics_rollup.py`（关键段）、`app/services/es_client.py`（头部）、`ai/requirements.txt`、`Dockerfile`、`app/main.py`、`app/core/config.py`、`app/services/model_adapter.py`、`model_openai.py`、`model_deepseek.py`、`executor/go.mod`、`Dockerfile`、`proto/*.proto`、`internal/database/db.go`、`internal/watcher/sink.go`、`runtime-agent/Dockerfile`、`runtime-agent/Makefile`、`console/package.json`、`vite.config.ts`、`nginx.conf`、`docker-compose.yml`、`k8s/*.yaml`、`.github/workflows/ci.yml`、`scripts/ci_check.sh`、`Makefile`。
+**读了**：`api/requirements.txt`、`Dockerfile`、`app/core/config.py`、`app/core/redis_client.py`、`app/core/logging.py`、`app/main.py`、`app/models/ai_model.py`、`app/services/metrics_rollup.py`（关键段）、`app/services/es_client.py`（头部）、`ai/requirements.txt`、`Dockerfile`、`app/main.py`、`app/core/config.py`、`app/services/model_adapter.py`、`model_openai.py`、`model_deepseek.py`、`executor/go.mod`、`Dockerfile`、`proto/*.proto`、`internal/database/db.go`、`internal/watcher/sink.go`、`agent/Dockerfile`、`agent/Makefile`、`console/package.json`、`vite.config.ts`、`nginx.conf`、`docker-compose.yml`、`k8s/*.yaml`、`.github/workflows/ci.yml`、`scripts/ci_check.sh`、`Makefile`。
 
 **没读**：三个 `internal/` 包的实现细节（只看依赖与包名）、前端 `src/services/api.ts` 全文、AI 提示词工程实现（`prompt_engine.py` 等）、`docs/*.md` 技术说明（以代码为准，不采信文档）。

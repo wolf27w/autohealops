@@ -15,7 +15,7 @@ build:
 
 # 被管环境 Agent 镜像（构建上下文是仓库根）
 agent-image:
-	docker build -f runtime-agent/Dockerfile -t autohealops-agent:latest .
+	docker build -f agent/Dockerfile -t autohealops-agent:latest .
 
 # docker compose 启动（数据库/缓存使用外部 192.168.6.99）
 up:

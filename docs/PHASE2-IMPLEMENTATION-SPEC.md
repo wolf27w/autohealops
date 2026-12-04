@@ -276,7 +276,7 @@ WantedBy=multi-user.target
 ## 4. B3 Agent runtime 抽象
 
 ### 4.1 现状
-`executor/cmd/runtime-agent/main.go` 只做 K8s：构建 clientset、agentbridge、watcher、hostagent。
+`executor/cmd/agent/main.go` 只做 K8s：构建 clientset、agentbridge、watcher、hostagent。
 
 ### 4.2 设计
 
@@ -298,7 +298,7 @@ type Adapter interface {
 - `internal/runtime/host`：systemd/journalctl/JVM。
 - `internal/runtime/swarm`：Docker Swarm API（Phase 4）。
 
-`cmd/runtime-agent/main.go`：
+`cmd/agent/main.go`：
 - `-runtime` / `AGENT_RUNTIME`，默认 `k8s`。
 - 根据 runtime 构建 adapter；K8s 才构建 clientset。
 - 隧道协议不变：`method + payload`。
@@ -508,7 +508,7 @@ type Adapter interface {
 | A1 | `edge/routes.go`、`edge/main.go`、`scripts/gen_gateway_routes.py`、部署文件 |
 | B1 | `models/agent_endpoint.py`、`api/agent_endpoints.py`、迁移 |
 | B2 | `services/agent_onboard_service.py`、`api/agent_endpoints.py`、前端向导 |
-| B3 | `executor/cmd/runtime-agent/**`、`internal/runtime/**`、Dockerfile |
+| B3 | `executor/cmd/agent/**`、`internal/runtime/**`、Dockerfile |
 | E1 | `internal/runtime/docker/**`、`api/docker.py`、前端 |
 | E2 | `internal/runtime/host/**`、`api/hosts.py`、`api/applications.py`、前端 |
 | C2 | `api/resources.py`、前端 `ResourceCenter.tsx`/`ApplicationCenter.tsx` |
