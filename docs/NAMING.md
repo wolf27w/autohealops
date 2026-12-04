@@ -172,7 +172,7 @@
 ### 阶段 2：部署改名（Phase 2，B1/B2）
 - Compose/K8s 新增 `hub` Service；`agent-tunnel` 作为 alias/旧名保留一个版本。
 - `edge` 与 `hub` 分端口：8000/443（client）、9095（agent）。
-- 镜像先双 tag：`autohealops/agent-tunnel` + `autohealops/hub`。
+- `hub` 复用 `autohealops/api-server` 镜像（不同 command），暂不单独出镜像。
 - 验证 Agent 连接、客户端登录、监控。
 
 ### 5.1 本次切换步骤（2026-12-04，已执行配置改动）
