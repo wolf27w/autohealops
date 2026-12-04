@@ -62,14 +62,14 @@ class AgentGatewayInternalServicer(object):
     """
 
     def TunnelCall(self, request, context):
-        """单发调用：等价 agent_gateway.call(cluster_id, method, payload, timeout)
+        """单发调用：等价 hub.call(cluster_id, method, payload, timeout)
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def TunnelStreamCall(self, request, context):
-        """服务端流式：等价 agent_gateway.stream_call（ExecutePlan / BatchExecute 等逐条回传）
+        """服务端流式：等价 hub.stream_call（ExecutePlan / BatchExecute 等逐条回传）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
