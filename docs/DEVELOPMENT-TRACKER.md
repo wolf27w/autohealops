@@ -1,0 +1,152 @@
+# AutoHealOps 开发进度跟踪
+
+> 更新：2026-12-04
+> 口径：进度 = 已通过的 FR/AC 覆盖比例（初评，按现有代码基线）；不是代码行数。
+> 状态：`pending` 待开工 / `in_progress` 进行中 / `blocked` 阻塞 / `done` 完成。
+> 说明：百分比为**基线初评**，代码评审/实现后校准；不要用来自我安慰。
+
+---
+
+## 1. 总体进度
+
+| 阶段 | 进度 | 说明 |
+|---|---|---|
+| Phase 0 文档基线 | 100% | 需求/实现规格/流程已出 |
+| Phase 1 地基（A2/A3/A4/C1） | ~29% | 审批/权限有基础，缺泛化/主机应用/幂等/Application |
+| Phase 2 统一 Agent + 资源中心 | ~24% | K8s agent 可用；Docker/Host/运行时抽象/向导缺 |
+| Phase 3 多 Agent + 工单 | ~30% | 单 Agent 诊断/证据守卫已有；多 Agent/Evidence Bus 缺 |
+| Phase 4 Swarm/日志/跨地域 | ~9% | 日志源已有；Swarm/隧道缺 |
+| Phase 5 代码/安全/发布 | ~14% | Jenkins 发布已有；代码/安全 Agent 缺 |
+| 持续 A5/A6/I | ~40% | CI/审计/加密有基础；SLO/e2e/供应链缺 |
+
+**整体（按任务加权初评）**：约 **27%**。
+> 现阶段重点：Phase 1；Phase 2 可并行准备。
+
+---
+
+## 2. 任务进度明细
+
+### Phase 0
+
+| ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
+|---|---|---|---|---|---|
+| P0-1 | 架构/需求/实现规格/流程文档 | done | 100% | — | 保持更新 |
+
+### Phase 1
+
+| ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
+|---|---|---|---|---|---|
+| A2 | 统一审批引擎 | pending | 35% | A3/A4 | 迁移加 `biz_type/biz_id/project_id/target_json/action/risk/requested_by/result` |
+| A2-1 | approvals 泛化模型/迁移 | pending | 20% | — | 写迁移 + 回填 |
+| A2-2 | 状态机/四眼/参数哈希 | pending | 60% | A2-1 | 条件更新、decide 统一 |
+| A2-3 | 执行分发（db/k8s/vm/ticket/release） | pending | 10% | A2-2 | 分发表 + handler |
+| A2-4 | 审批中心 UI | pending | 40% | A2-2 | tabs/项目筛选/批量 |
+| A3 | 项目权限 PDP | pending | 55% | C1 | 统一 `check_permission` |
+| A3-1 | `project_hosts`/`project_app_env` | pending | 0% | — | 迁移 + 模型 |
+| A3-2 | 主机/应用 ACL | pending | 10% | A3-1 | 接入 hosts/applications |
+| A3-3 | 行级过滤 | pending | 40% | A3-2 | list 接口接入 |
+| A4 | 一致性与幂等 | pending | 25% | — | `idempotency_keys`/`outbox_events` |
+| A4-1 | 告警 active key | pending | 30% | — | `active_alert_keys` |
+| A4-2 | 工单/审批/执行幂等 | pending | 20% | A2 | 幂等键 + 条件更新 |
+| A4-3 | outbox 重试 | pending | 0% | — | 表 + 消费者 |
+| C1 | Application 模型 | pending | 0% | A3 | 迁移 + CRUD |
+| C1-1 | applications 表/模型 | pending | 0% | — | 迁移 |
+| C1-2 | 应用 API/UI | pending | 0% | C1-1 | CRUD + 4 runtime 表单 |
+
+### Phase 2
+
+| ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
+|---|---|---|---|---|---|
+| A1 | 网关路由清单去环 | pending | 45% | — | 静态 `routes.json` + strict |
+| A1-1 | 生成脚本/静态加载 | pending | 0% | — | `gen_gateway_routes.py` |
+| A1-2 | strict/fail-closed | pending | 0% | A1-1 | 配置 + 启动逻辑 |
+| B1 | AgentEndpoint 模型 | pending | 20% | A3 | 统一表 + K8s 回填 |
+| B2 | 接入向导 | pending | 15% | B1/B3 | 4 种安装模板 |
+| B3 | Agent runtime 抽象 | pending | 15% | B1 | `internal/runtime` + 适配器 |
+| E1 | Docker adapter | pending | 0% | B3/C1 | 容器列表/启停/日志/stats |
+| E2 | Host/JAR adapter | pending | 30% | B3/C1 | systemd/JAR 生命周期 |
+| C2 | 资源/应用中心 | pending | 15% | C1/A3 | 聚合 API + 页面 |
+| C3 | 跨域时间线 | pending | 55% | C2 | 对象级 timeline |
+
+### Phase 3
+
+| ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
+|---|---|---|---|---|---|
+| D1 | Orchestrator | pending | 20% | D2/D3 | 调度/预算/合并 |
+| D2 | Evidence Bus | pending | 20% | A2 | `findings` 表 + API |
+| D3 | App/DB Agent | pending | 40% | D2 | 封装现有工具 |
+| D4 | 深度诊断报告 | pending | 45% | D1/D3 | 判定 + 补采清单 |
+| F2 | 工单审批打通 | pending | 25% | A2 | `biz_type=ticket` |
+
+### Phase 4
+
+| ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
+|---|---|---|---|---|---|
+| E3 | Swarm adapter | pending | 0% | E1/B3 | service/task/node |
+| F1 | Log Agent | pending | 35% | D2 | 日志模式/异常聚类 |
+| H1 | TCP 隧道 | pending | 0% | B3 | 流 + 白名单 |
+| H2 | 北京/上海验证 | pending | 0% | H1 | 部署/延迟验证 |
+
+### Phase 5
+
+| ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
+|---|---|---|---|---|---|
+| G1 | Code Agent | pending | 0% | D2 | 仓库索引/堆栈映射 |
+| G2 | Security Agent | pending | 0% | D2 | SAST/SCA/镜像 |
+| G3 | 跨域闭环 | pending | 0% | G1/G2 | 统一 trace |
+| F3 | 发布审批 | pending | 55% | A2 | `app_release` 审批 |
+
+### 持续
+
+| ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
+|---|---|---|---|---|---|
+| A5 | 安全覆盖面 | pending | 45% | — | SSRF/脱敏/轮换/供应链 |
+| A6 | 可观测/SLO | pending | 30% | — | SLO/OTel/自告警 |
+| I1 | e2e/混沌/压测 | pending | 30% | 各功能 | 关键链路 e2e |
+| I2 | CI 门禁 | pending | 60% | — | 补 lint/security scan |
+| I3 | 文档/Runbook | pending | 40% | — | 故障/回滚手册 |
+
+---
+
+## 3. 下一步（按依赖）
+
+### 第一周建议（Phase 1 开工）
+1. A2-1 approvals 迁移/模型
+2. A3-1 project_hosts/app_env 迁移
+3. A4-3 outbox/idempotency 表
+4. C1-1 applications 表
+5. A2-2 状态机/四爷/参数哈希
+
+> 迁移按 A3 → C1 → A2 → A4 顺序，避免字段依赖。
+
+### 第二周建议
+6. A2-3 执行分发
+7. A3-2 主机/应用 ACL
+8. A4-1 告警 active key
+9. C1-2 应用 API/UI
+10. A1-1 静态 routes.json
+
+---
+
+## 4. 进度校准规则
+
+- 每完成一个任务：按 AC 勾选，更新百分比。
+- 百分比 = 已通过 AC 数 / 总 AC 数（没有 AC 的任务按 FR 拆）。
+- 代码评审后校准；不接受“感觉差不多”。
+- 阻塞任务标 `blocked`，写原因/需要谁。
+- 每周/每 Phase 结束复盘一次。
+
+---
+
+## 5. 当前阻塞/风险
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| 无阻塞 | — | 可以按 Phase 1 开工 |
+| 迁移顺序 | 注意 | A3→C1→A2→A4，避免外键/字段依赖 |
+| K8s 回归 | 注意 | B3 抽象必须保持现有 agent 行为 |
+| 新依赖 | 红线 | Docker 用标准库 net/http，不引 SDK |
+
+---
+
+*进度是活的；每次提交后更新本文。*
