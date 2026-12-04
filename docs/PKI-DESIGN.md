@@ -61,13 +61,26 @@
 
 ## 4. 证书清单
 
+### 4.0 有效期策略（老板 2026-12-04 定）
+
+- **所有叶子证书 + 中间 CA：最长 1 年，必须自动续期。**
+- Agent：90 天（比 1 年更短，自动续）。
+- Edge：90 天（ACME 自动）。
+- Internal：30 天（自动轮换）。
+- Client（可选）：1 年（上限）。
+- Code Signing：1 年。
+- Root CA：**10 年离线，不自动续**，只签中间 CA。
+  - 根轮换要让所有 Agent/客户端更新信任链，成本高；不建议 1 年一换。
+  - 如果坚持根也 1 年：必须做**双根过渡**（旧根+新根并存 ≥1 年），再下线旧根。
+
 | 证书 | 持有者 | 用途 | 建议 TTL | 续期 |
 |---|---|---|---|---|
+| **Intermediate CA** | 平台 CA | 签叶子证书 | **1 年** | 自动轮换 |
 | **Edge Server Cert** | edge | 对外 HTTPS（console/api） | 90 天 | ACME 自动 |
 | **Agent Client Cert** | agent | mTLS 连 hub | 90 天 | 到期前 30 天自动 |
 | **Internal Server/Client Cert** | api/ai/executor/hub | 服务间 mTLS | 30 天 | 自动轮换 |
 | **Client Cert（可选）** | 管理员设备 | 管理后台 mTLS | 1 年 | 手动/自动 |
-| **Code Signing Cert（可选）** | 发布流水线 | 镜像/二进制签名 | 1–3 年 | 手动 |
+| **Code Signing Cert（可选）** | 发布流水线 | 镜像/二进制签名 | 1 年 | 手动/自动 |
 
 ### 4.1 Edge Server Cert
 - 公网域名：`console.example.com` / `api.example.com`。
