@@ -38,7 +38,7 @@ OVERRIDES = {
     "AI_SERVICE_HTTP_ADDR": "http://ai-service:9000",
     "LOGSTREAM_ADDR": ":9099",
     "API_SERVER_URL": "http://api-server:8080",
-    "AGENT_GATEWAY_INTERNAL_ADDR": "agent-gateway-internal:9096",
+    "AGENT_GATEWAY_INTERNAL_ADDR": "agent-gateway:9096",
     "AGENT_CA_DIR": "/var/lib/autohealops/agent-ca",
     "AGENT_SESSION_DIR": "/var/lib/autohealops/agent-sessions",
 }

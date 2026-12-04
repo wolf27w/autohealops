@@ -1,9 +1,9 @@
 // 服务列表页：列对齐 KubeSphere 3.4.1（名称 / 项目 / 内部访问 / 外部访问 / 创建时间）
 // 行操作：编辑信息 / 编辑 YAML / 编辑服务 / 编辑外部访问 / 删除（删除置底）
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState, type Key } from 'react'
 import { Card, Table, Button, Dropdown, Modal, message, Select, Space } from 'antd'
 import { MoreOutlined } from '@ant-design/icons'
-import { getMiscResources, deleteObject } from '../../services/api'
+import { getMiscResources, deleteObject, batchDeleteObjects } from '../../services/api'
 import { useClusterNamespace, NS_ALL, nsParam } from './NamespaceContext'
 import ConfigObjectYamlModal, { type ConfigObjectTarget } from '../../components/ConfigObjectYamlModal'
 import ServiceSettingsModal from '../../components/ServiceSettingsModal'
@@ -36,6 +36,7 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
   const [infoObj, setInfoObj] = useState<ConfigObjectTarget | null>(null)
   const [svcObj, setSvcObj] = useState<ConfigObjectTarget | null>(null)
   const [svcMode, setSvcMode] = useState<'service' | 'external'>('service')
+  const [sel, setSel] = useState<Key[]>([])
 
   const load = () => {
     setLoading(true)
@@ -45,6 +46,45 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
       .finally(() => setLoading(false))
   }
   useEffect(() => { load() }, [clusterId, ns]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSel([]) }, [clusterId, ns])
+
+  const selItems = useMemo(() => {
+    const picked = new Set(sel.map(String))
+    return misc.services
+      .filter((r) => picked.has(`${r.namespace}-${r.name}`))
+      .map((r) => ({ namespace: r.namespace, name: r.name }))
+  }, [misc.services, sel])
+
+  const runBatchDelete = async () => {
+    if (!selItems.length) { message.warning('请先选择服务'); return }
+    try {
+      const d = await batchDeleteObjects(clusterId, { kind: 'service', items: selItems, confirm: true })
+      const bad = d.results.filter((x) => !x.success)
+      if (bad.length === 0) message.success(`批量删除：成功 ${d.ok}/${d.total}`)
+      else message.warning(`批量删除：成功 ${d.ok}/${d.total}，失败 ${bad.length} 个（${bad.slice(0, 3).map((x) => `${x.namespace}/${x.name}: ${x.message}`).join('；')}${bad.length > 3 ? ' …' : ''}）`)
+      setSel([])
+      load()
+    } catch { /* 拦截器已提示 */ }
+  }
+
+  const confirmBatchDelete = () => {
+    if (!selItems.length) { message.warning('请先选择服务'); return }
+    const names = selItems.slice(0, 8).map((x) => `${x.namespace}/${x.name}`).join('\n')
+    Modal.confirm({
+      title: `批量删除：${selItems.length} 个服务？`,
+      content: (
+        <div>
+          <div style={{ whiteSpace: 'pre-line', fontFamily: 'monospace', fontSize: 12, maxHeight: 160, overflow: 'auto', marginBottom: 8 }}>
+            {names}{selItems.length > 8 ? `\n… 共 ${selItems.length} 个` : ''}
+          </div>
+          <div style={{ color: '#cf1322' }}>删除服务会解除其负载均衡/端点，不影响后端 Pod，但不可恢复。</div>
+        </div>
+      ),
+      okText: '确认删除',
+      okButtonProps: { danger: true },
+      onOk: runBatchDelete,
+    })
+  }
 
   const handleDelete = (nsName: string, name: string) => {
     Modal.confirm({
@@ -120,12 +160,20 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
             创建服务
           </Button>
         </div>
+        {sel.length > 0 && (
+          <Space size={8} wrap style={{ marginBottom: 12 }}>
+            <span>已选 <b>{sel.length}</b> 个服务</span>
+            <Button size="small" danger onClick={confirmBatchDelete}>批量删除</Button>
+            <Button size="small" type="link" onClick={() => setSel([])}>清除选择</Button>
+          </Space>
+        )}
         <Table
           rowKey={(r) => `${r.namespace}-${r.name}`}
           size="small"
           loading={loading}
           dataSource={misc.services}
           columns={columns}
+          rowSelection={{ selectedRowKeys: sel, onChange: (keys: Key[]) => setSel(keys) }}
           pagination={{ pageSize: 20, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'], showTotal: (t: number) => `共 ${t} 条`, size: 'small' }}
           locale={{ emptyText: '无 Service' }}
         />

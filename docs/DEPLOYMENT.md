@@ -75,7 +75,7 @@ curl http://localhost:8080/health
 | secret.example.yaml | 敏感配置**模板**（占位值，不能直接上线） |
 | deployments.yaml | 各服务 Deployment（探针 + envFrom + agent CA 卷；executor 拆 grpc/logstream 两个实例） |
 | gateway.yaml | 统一 API 网关 Deployment（唯一对外 HTTP 入口） |
-| services.yaml | 各服务 Service（一个 Service 一个端口；含 gateway、agent 网关 9095/内部 9096、日志流 9099） |
+| services.yaml | 各服务 Service（一个 Service 一个端口；agent 网关是唯一例外：一个 Service 两个端口 9095 隧道 + 9096 内部；日志流 9099） |
 | pvc-agent-ca.yaml | 平台自建 CA 持久卷（agent 隧道 mTLS 用） |
 | ingress.yaml | 入口（全部流量 → gateway；gateway 内再分发 /api/v1、/mcp、/） |
 | hpa.yaml | ai-service 自动扩缩容（api-server 暂不做 HPA，见下） |

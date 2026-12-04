@@ -806,6 +806,65 @@ async def delete_object(cluster_id: int, kind: str, namespace: str, name: str, u
     return {"code": 200, "message": "success", "data": {"message": r.get("message", "已删除")}}
 
 
+# 批量删除仅支持命名空间级对象；StorageClass 等集群级对象必须单个操作
+_BATCH_DELETABLE_OBJECT_KINDS = {"configmap", "secret", "service", "ingress", "pvc", "serviceaccount"}
+
+
+@router.post("/clusters/{cluster_id}/objects/batch-delete")
+async def batch_delete_objects(cluster_id: int, payload: dict, user=Depends(require_operator)):
+    """批量删除配置类对象（Service/Ingress/ConfigMap/Secret/PVC/ServiceAccount）
+
+    body: {"kind": "service", "items": [{"namespace": "ns", "name": "name"}], "confirm": true}
+    - 逐命名空间鉴权（operate）；单次最多 200 个；逐条返回结果
+    - 删除失败不影响其他对象，前端按 results 展示成功/失败明细
+    """
+    kind = (payload.get("kind") or "").strip()
+    items = payload.get("items") or []
+    if kind not in _BATCH_DELETABLE_OBJECT_KINDS:
+        return _bad(f"不支持批量删除的类型 {kind}")
+    if not isinstance(items, list) or not items:
+        return _bad("items 不能为空")
+    if len(items) > 200:
+        return _bad("单次最多 200 个对象")
+    if not payload.get("confirm"):
+        return _bad("删除需要 confirm=true")
+
+    normalized: list[tuple[str, str]] = []
+    for it in items:
+        if not isinstance(it, dict):
+            return _bad("items 项必须是对象")
+        ns = str(it.get("namespace") or "").strip()
+        name = str(it.get("name") or "").strip()
+        if not ns or not name:
+            return _bad("namespace/name 必填")
+        normalized.append((ns, name))
+
+    denied_ns = []
+    for ns in {n for n, _ in normalized}:
+        if not await check_cluster_permission(user, cluster_id, ns, "operate"):
+            denied_ns.append(ns)
+    if denied_ns:
+        return {"code": 403, "message": f"无权限操作命名空间：{', '.join(sorted(denied_ns))}", "data": None}
+
+    results = []
+    for ns, name in normalized:
+        r = await executor_client.acall(executor_client.delete_resource, cluster_id, kind, ns, name)
+        results.append({
+            "namespace": ns,
+            "name": name,
+            "success": bool(r.get("success")),
+            "message": (r.get("message") or r.get("error") or "").strip(),
+        })
+
+    ok = sum(1 for x in results if x["success"])
+    await _audit_node_change(user, "object_batch_delete", cluster_id, "", {
+        "kind": kind, "total": len(results), "ok": ok,
+        "items": [f"{ns}/{name}" for ns, name in normalized][:200],
+    })
+    return {"code": 200, "message": f"成功 {ok}/{len(results)}",
+            "data": {"results": results, "ok": ok, "total": len(results)}}
+
+
 @router.get("/clusters/{cluster_id}/objects/{kind}/{namespace}/{name}/detail")
 async def object_detail(cluster_id: int, kind: str, namespace: str, name: str, user=Depends(require_any_user)):
     """配置类对象结构化详情（名称/标签/注解/类型/数据键值，Secret 为明文）——供 编辑信息/编辑设置 用"""

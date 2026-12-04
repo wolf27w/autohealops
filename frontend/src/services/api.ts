@@ -578,6 +578,10 @@ export const applyObjectYaml = (clusterId: number, kind: string, yaml: string) =
   http.put(`/resources/clusters/${clusterId}/objects/${kind}/yaml`, { yaml })
 export const deleteObject = (clusterId: number, kind: string, ns: string, name: string) =>
   http.delete(`/resources/clusters/${clusterId}/objects/${kind}/${ns}/${name}`)
+// 批量删除命名空间级对象（Service/Ingress/ConfigMap/Secret/PVC/ServiceAccount）
+export const batchDeleteObjects = (clusterId: number, data: {
+  kind: string; items: BatchWorkloadItem[]; confirm?: boolean
+}) => http.post<BatchWorkloadResult>(`/resources/clusters/${clusterId}/objects/batch-delete`, data)
 export const getObjectDetail = (clusterId: number, kind: string, ns: string, name: string) =>
   http.get(`/resources/clusters/${clusterId}/objects/${kind}/${ns}/${name}/detail`)
 export const updateObjectMetadata = (clusterId: number, kind: string, ns: string, name: string, labels: Record<string, string>, annotations: Record<string, string>) =>
