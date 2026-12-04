@@ -13,7 +13,7 @@ cp .env.example .env      # 填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / J
 ```
 
 常用：`./install.sh --no-start`（只装不启动）、`./install.sh --skip-deps`（复用已有依赖）。
-本地默认端口：前端 5173（大屏 `/screen`）/ api-server 8080 / ai-service 9000 / executor gRPC 9090 + 日志流 HTTP 9099。
+本地默认端口（直进程，不用容器）：前端 5173（大屏 `/screen`）/ api-server 8080 / agent-tunnel 9095+9096 / ai-service 9000 / executor 9090 / 日志流 9099。
 
 > Docker/K8s 部署统一入口是 `gateway`（nginx）：
 > - `8000`（HTTP）：`/api/v1/**`、`/mcp` → api-server，`/` → frontend
