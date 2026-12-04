@@ -2,6 +2,8 @@
 
 被管集群里跑的 `autohealops-agent` 的构建物料、配置样例、说明。
 
+> K8s 运行对象统一叫 `autohealops-agent`：Deployment、容器名、Service 名都用这个；源码目录仍是 `executor/cmd/agent`。
+
 ```
 agent/
 ├── Dockerfile              # 镜像构建（静态二进制 + debian slim 底包）

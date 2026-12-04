@@ -3,7 +3,7 @@
 > 目的：解决当前命名混用——`gateway` 同时接客户端和 Agent、`agent-tunnel` 实际是 Agent 连接枢纽、`k8s-executor` 里同时有 executor 和 agent、AI Agent 与部署 Agent 都叫 Agent。
 > 原则：**一个词只表示一个东西**；客户端面与 Agent 面分开命名、分端口、分证书、分鉴权。
 >
-> **实施状态（2026-12-04）**：docker-compose 与 k8s 已切换新名（edge/api/ai/hub/executor/executor-logs/console），旧名保留 Service/网络 alias；本地目录已改为 `edge/ api/ ai/ executor/ console/`，Go module path 改为 `autohealops/edge`、`github.com/autohealops/executor`；Hub 服务端文件已改为 `hub.py / hub_main.py / hub_service.py`（proto 文件 `hub_internal.proto`，包名保留 `agent_gateway_internal` 以兼容滚动升级）；被管 Agent 入口改为 `executor/cmd/agent`，构建物料移到 `agent/`；测试环境 Deployment/容器/镜像已改为 `agent` / `autohealops-agent:0.2.21`（TLS/DB Secret 与 ServiceAccount 暂复用旧名）。
+> **实施状态（2026-12-04）**：docker-compose 与 k8s 已切换新名（edge/api/ai/hub/executor/executor-logs/console），旧名保留 Service/网络 alias；本地目录已改为 `edge/ api/ ai/ executor/ console/`，Go module path 改为 `autohealops/edge`、`github.com/autohealops/executor`；Hub 服务端文件已改为 `hub.py / hub_main.py / hub_service.py`（proto 文件 `hub_internal.proto`，包名保留 `agent_gateway_internal` 以兼容滚动升级）；被管 Agent 入口改为 `executor/cmd/agent`，构建物料移到 `agent/`；测试环境 Deployment / 容器 / Service / 镜像已统一为 `autohealops-agent` / `autohealops-agent:0.2.21`（TLS/DB Secret 与 ServiceAccount 暂复用旧名）。
 
 ---
 
@@ -11,7 +11,7 @@
 
 | 叫法 | 实际是什么 | 建议术语 |
 |---|---|---|
-| 部署在被管集群/主机里的 agent | 出站连平台、执行运行时操作 | **Agent**（Runtime Agent） |
+| 部署在被管集群/主机里的 agent | 出站连平台、执行运行时操作 | **autohealops-agent** |
 | AI 诊断里的 App/DB/Host/Log/Code/Security Agent | 平台内部的诊断专家 | **Specialist**（诊断专家） |
 | `agent-tunnel` 服务 | Agent 连接枢纽（mTLS、CA、会话） | **Hub**（Agent Hub） |
 
@@ -40,7 +40,7 @@
 | 现名 | 目标名 | 职责 | 对外 |
 |---|---|---|---|
 | `agent-tunnel` | **`hub`**（`agent-hub`） | Agent 连接枢纽：mTLS、CA、会话、心跳 | 是（9095，mTLS） |
-| `executor/cmd/agent` | **`agent`**（`agent`） | 部署在被管环境的 Agent；`--runtime k8s/docker/swarm/host` | 出站到 hub |
+| `executor/cmd/agent` | **`autohealops-agent`**（源码目录 `executor/cmd/agent`，构建物料 `agent/`） | 部署在被管环境的 Agent；`--runtime k8s/docker/swarm/host` | 出站到 hub |
 | `gateway`（TCP 9095 部分） | 由 **`hub`** 直接暴露，或 `edge` 只做 L4 转发 | Agent 入口 | 是（9095） |
 
 **Agent = 部署组件**，主动出站连 `hub`，用 Agent Token + mTLS；它不是“客户端”。
@@ -141,7 +141,7 @@
 
 ### K8s Workload
 - `console`、`edge`、`api`、`ai`、`executor`、`executor-logs`、`hub`
-- Agent 部署在被管集群：`autohealops-agent`（DaemonSet/Deployment，按 runtime）
+- Agent 部署在被管集群：**Deployment / 容器 / Service 统一叫 `autohealops-agent`**（按 runtime 选择 K8s/Docker/Swarm/Host）
 
 ### DNS（示例）
 - `console.example.com` → edge（用户）
