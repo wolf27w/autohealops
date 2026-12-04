@@ -9,7 +9,7 @@
 # 远端构建可覆盖：REMOTE=root@1.2.3.4 REMOTE_DIR=/tmp/agent-build
 
 VERSION    ?= dev
-IMAGE      ?= harbor.efreight.cn/ops/autohealops-agent
+IMAGE      ?= harbor.efreight.cn/ops/autohealops-runtime-agent
 BUILD_DIR  := build
 REMOTE     ?= root@192.168.6.149
 REMOTE_DIR ?= /tmp/agent-build

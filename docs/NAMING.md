@@ -3,7 +3,7 @@
 > 目的：解决当前命名混用——`gateway` 同时接客户端和 Agent、`agent-tunnel` 实际是 Agent 连接枢纽、`k8s-executor` 里同时有 executor 和 agent、AI Agent 与部署 Agent 都叫 Agent。
 > 原则：**一个词只表示一个东西**；客户端面与 Agent 面分开命名、分端口、分证书、分鉴权。
 >
-> **实施状态（2026-12-04）**：docker-compose 与 k8s 已切换新名（edge/api/ai/hub/executor/executor-logs/console），旧名保留 Service/网络 alias；本地目录已改为 `edge/ api/ ai/ executor/ console/`，Go module path 改为 `autohealops/edge`、`github.com/autohealops/executor`；Hub 服务端文件已改为 `hub.py / hub_main.py / hub_service.py`（proto 文件 `hub_internal.proto`，包名保留 `agent_gateway_internal` 以兼容滚动升级）；被管 Agent 入口改为 `executor/cmd/runtime-agent`，构建物料移到 `runtime-agent/`；镜像仓库名暂未改。
+> **实施状态（2026-12-04）**：docker-compose 与 k8s 已切换新名（edge/api/ai/hub/executor/executor-logs/console），旧名保留 Service/网络 alias；本地目录已改为 `edge/ api/ ai/ executor/ console/`，Go module path 改为 `autohealops/edge`、`github.com/autohealops/executor`；Hub 服务端文件已改为 `hub.py / hub_main.py / hub_service.py`（proto 文件 `hub_internal.proto`，包名保留 `agent_gateway_internal` 以兼容滚动升级）；被管 Agent 入口改为 `executor/cmd/runtime-agent`，构建物料移到 `runtime-agent/`；测试环境 Deployment/容器/镜像已改为 `runtime-agent` / `autohealops-runtime-agent:0.2.21`（TLS/DB Secret 与 ServiceAccount 暂复用旧名）。
 
 ---
 

@@ -1,6 +1,6 @@
 # runtime-agent/ —— Agent 相关物料集中目录
 
-被管集群里跑的 `autohealops-agent` 的构建物料、配置样例、说明。
+被管集群里跑的 `autohealops-runtime-agent` 的构建物料、配置样例、说明。
 
 ```
 runtime-agent/
@@ -37,7 +37,7 @@ Agent 的 Go 源码在 **`executor/cmd/runtime-agent`**（入口）以及它依�
 
 ```bash
 # 仓库根目录执行（构建上下文必须是仓库根：agent 与 executor 共用 Go module）
-docker build -f runtime-agent/Dockerfile -t autohealops-agent:latest .
+docker build -f runtime-agent/Dockerfile -t autohealops-runtime-agent:latest .
 
 # 指定版本 / 国内镜像 / 自定义基础镜像
 docker build -f runtime-agent/Dockerfile \
@@ -45,7 +45,7 @@ docker build -f runtime-agent/Dockerfile \
   --build-arg GO_IMAGE=golang:1.26-alpine \
   --build-arg BASE_IMAGE=debian:bookworm-slim \
   --build-arg GOPROXY=https://goproxy.cn,direct \
-  -t autohealops-agent:0.2.7 .
+  -t autohealops-runtime-agent:0.2.7 .
 ```
 
 - 多阶段构建：容器内 `go build`（版本号通过 `--build-arg VERSION=` 注入），运行层是 debian slim
@@ -77,10 +77,10 @@ make -C agent build VERSION=0.2.7
 ssh root@192.168.6.149 'mkdir -p /tmp/agent-build'
 scp runtime-agent/build/agent runtime-agent/Dockerfile root@192.168.6.149:/tmp/agent-build/
 ssh root@192.168.6.149 'cd /tmp/agent-build && docker build -f Dockerfile \
-  -t harbor.efreight.cn/ops/autohealops-agent:0.2.7 . \
-  && docker tag harbor.efreight.cn/ops/autohealops-agent:0.2.7 harbor.efreight.cn/ops/autohealops-agent:latest \
-  && docker push harbor.efreight.cn/ops/autohealops-agent:0.2.7 \
-  && docker push harbor.efreight.cn/ops/autohealops-agent:latest'
+  -t harbor.efreight.cn/ops/autohealops-runtime-agent:0.2.7 . \
+  && docker tag harbor.efreight.cn/ops/autohealops-runtime-agent:0.2.7 harbor.efreight.cn/ops/autohealops-runtime-agent:latest \
+  && docker push harbor.efreight.cn/ops/autohealops-runtime-agent:0.2.7 \
+  && docker push harbor.efreight.cn/ops/autohealops-runtime-agent:latest'
 ```
 
 **本机有 docker 时**（换到装了 docker 的机器）：
