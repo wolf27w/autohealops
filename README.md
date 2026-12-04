@@ -53,7 +53,7 @@ cp .env.example .env      # 填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / J
 | `executor-logs` | 平台 | 9099 | 日志流 |
 | `hub` | 平台 | 9095 / 9096 | Agent 连接枢纽（内部；一个 Service 两个端口的必要例外） |
 | `console` | 平台 | 80 | UI 静态资源（仅内网） |
-| `agent` | 被管环境 | — | 部署 Agent（主动外连 hub） |
+| `autohealops-agent` | 被管环境 | — | 部署 Agent（主动外连 hub；Deployment/容器/Service 同名） |
 
 > 兼容：旧名 `gateway / api-server / ai-service / agent-tunnel / k8s-executor / k8s-executor-logs / frontend` 暂留为 Service/网络别名，下一阶段删除。
 > 环境变量 `AGENT_GATEWAY_*` 为兼容保留（指向 hub）；`executor-logs` 的端口变量仍是 `EXECUTOR_LOGSTREAM_ADDR`。
@@ -89,7 +89,7 @@ make agent-image
 | `executor` | `autohealops/k8s-executor` | `executor/` | gRPC 执行器 |
 | `executor-logs` | `autohealops/k8s-executor` | `executor/` | 同镜像，角色不同 |
 | `console` | `autohealops/frontend` | `console/` | Web 控制台 |
-| `agent` | `autohealops-agent` | 仓库根 + `agent/Dockerfile` | 被管环境 Agent |
+| `autohealops-agent` | `autohealops-agent` | 仓库根 + `agent/Dockerfile` | 被管环境 Agent |
 
 #### K8s 发布
 

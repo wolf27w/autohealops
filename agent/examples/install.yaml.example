@@ -85,7 +85,7 @@ spec:
     spec:
       serviceAccountName: autohealops-agent
       containers:
-        - name: agent
+        - name: autohealops-agent
           image: harbor.efreight.cn/ops/autohealops-agent:0.2.7
           args:
             - "-platform=autohealops.example.com:9095"
@@ -109,3 +109,19 @@ spec:
         - name: tls
           secret:
             secretName: autohealops-agent-tls
+---
+# Agent 自身的 Service：名称与 Deployment/容器统一为 autohealops-agent。
+# 9100 仅 pull 模式监听；push 模式下保留该 Service 不影响运行。
+apiVersion: v1
+kind: Service
+metadata:
+  name: autohealops-agent
+  namespace: autohealops
+spec:
+  selector:
+    app: autohealops-agent
+  ports:
+    - name: pull
+      port: 9100
+      targetPort: 9100
+  type: ClusterIP
