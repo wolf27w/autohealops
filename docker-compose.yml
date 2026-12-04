@@ -14,10 +14,13 @@ services:
     build: ./gateway
     container_name: autohealops-gateway
     ports:
+      # 统一入口：80 HTTP（用户/API）+ 9095 TCP（被管集群 agent 隧道）
       - "80:80"
+      - "9095:9095"
     depends_on:
       - api-server
       - frontend
+      - agent-gateway
     restart: unless-stopped
 
   api-server:
@@ -47,9 +50,7 @@ services:
     env_file: .env
     environment:
       AGENT_CA_DIR: /var/lib/autohealops/agent-ca
-    ports:
-      # 仅暴露 agent 隧道端口；内部 gRPC 9096 只在容器网络内
-      - "9095:9095"
+    # 不直接对外：9095 由 gateway 的四层 stream 转发进来，9096 仅容器内网
     volumes:
       - ./data/agent-ca:/var/lib/autohealops/agent-ca
     restart: unless-stopped

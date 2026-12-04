@@ -27,6 +27,9 @@ spec:
           ports:
             - containerPort: 80
               name: http
+            # agent 隧道 L4 入口（nginx stream 转发到 agent-gateway:9095）
+            - containerPort: 9095
+              name: agent-tunnel
           livenessProbe:
             httpGet:
               path: /__gateway_health

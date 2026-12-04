@@ -116,13 +116,21 @@ kubectl apply -f k8s/ingress.yaml
 > `k8s/generated/configmap.yaml` 是从本机 `.env` 生成的真实值版本。
 > **只 apply 其中一个**（同名 ConfigMap，后 apply 的覆盖前一个）；推荐用 generated。
 
-### 对外暴露 agent 网关（9095）
+### 对外暴露 agent 隧道（9095，经统一网关）
 
-被管集群的 agent 主动连平台 9095，所以这个端口必须让外部集群可达，三选一：
+平台只保留 **gateway** 一个对外入口，agent 流量也走它：
 
-1. `type: NodePort`（简单，如 `30905`；`AGENT_GATEWAY_PUBLIC_ADDR=<节点IP>:30905`）
-2. `type: LoadBalancer`（云环境）
-3. 保持 ClusterIP + 外层 nginx/SamWaf 做 **TCP 四层**转发（不要 HTTP 反代，gRPC 长连接）
+```
+agent ──TCP 9095──▶ gateway(nginx stream) ──▶ agent-gateway:9095 ──9096──▶ api-server
+```
+
+- **不要**再把 `agent-gateway` 直接暴露到集群外（它现在是 ClusterIP，只接 gateway 的转发）。
+- 对外的 9095 要落在 **gateway** 上，三选一：
+  1. `gateway` Service 改 `type: NodePort`，给 `agent-tunnel` 端口加 `nodePort: 30905`；`AGENT_GATEWAY_PUBLIC_ADDR=<节点IP>:30905`
+  2. `gateway` Service 改 `type: LoadBalancer`（云环境，一个 IP 同时承载 80 + 9095）
+  3. 保持 ClusterIP + 外层 nginx/SamWaf 做 **TCP 四层**转发到 `gateway:9095`（不要 HTTP 反代）
+
+> 这样对外只有 gateway 的 80（HTTP）和 9095（TCP）两个入口，agent 也经过平台统一入口。
 
 ## 备份与恢复
 
