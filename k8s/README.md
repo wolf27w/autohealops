@@ -13,7 +13,7 @@
 | `generated/configmap.yaml` | 从 `.env` 生成的真实值 | **否**（gitignore） |
 | `generated/secret.yaml` | 从 `.env` 生成的真实密钥 | **否**（gitignore） |
 | `deployments.yaml` | 各服务 Deployment（envFrom ConfigMap + Secret） | 是 |
-| `services.yaml` | 服务发现（含 gateway 80/9095、agent-tunnel 内部 9095/9096、日志流 9099） | 是 |
+| `services.yaml` | 服务发现（含 gateway 8000/9095、agent-tunnel 内部 9095/9096、日志流 9099） | 是 |
 | `pvc-agent-ca.yaml` | agent 隧道 mTLS 的 CA 持久卷 | 是 |
 | `hpa.yaml` / `pdb.yaml` / `networkpolicy.yaml` / `ingress.yaml` | 运维策略 | 是 |
 | `backup-cronjob.yaml` | 每日 MySQL 备份（另需 `autohealops-backup-secret`） | 是 |

@@ -25,6 +25,7 @@ spec:
         - name: gateway
           image: autohealops/gateway:latest
           ports:
+            # 容器内 nginx 监听 80；对外的 Service 端口是 8000（targetPort 80）
             - containerPort: 80
               name: http
             # agent 隧道 L4 入口（nginx stream 转发到 agent-tunnel:9095）

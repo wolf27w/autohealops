@@ -5,11 +5,11 @@
 #       这里按「一个 Service 一个端口」拆分，便于网络策略与审计。
 # ============================================================
 
-# 统一 API 网关：平台唯一对外 HTTP 入口 + agent 隧道 L4 入口
-#   80   -> HTTP（/api/v1/**、/mcp、前端）
+# 统一 API 网关：平台唯一对外入口（HTTP + agent 隧道 L4）
+#   8000 -> HTTP（/api/v1/**、/mcp、前端；容器内 nginx 监听 80）
 #   9095 -> stream(TCP) 转发到 agent-tunnel:9095（被管集群 agent）
 # 对外暴露方式：
-#   - HTTP 80：Ingress -> gateway:80
+#   - HTTP 8000：Ingress -> gateway:8000（或直接 NodePort/LB 暴露 8000）
 #   - TCP 9095：LoadBalancer / NodePort / SamWaf 四层转发 -> gateway:9095
 apiVersion: v1
 kind: Service
@@ -21,7 +21,7 @@ spec:
     app: gateway
   ports:
     - name: http
-      port: 80
+      port: 8000
       targetPort: 80
     - name: agent-tunnel
       port: 9095

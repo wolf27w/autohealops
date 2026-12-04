@@ -74,7 +74,7 @@ curl http://localhost:8080/health
 | configmap.yaml | 三个服务各自的非敏感配置（含集群内 Service 地址） |
 | secret.example.yaml | 敏感配置**模板**（占位值，不能直接上线） |
 | deployments.yaml | 各服务 Deployment（探针 + envFrom + agent CA 卷；executor 拆 grpc/logs 两个实例） |
-| gateway.yaml | 统一入口 Deployment（80 HTTP + 9095 agent TCP，nginx stream） |
+| gateway.yaml | 统一入口 Deployment（8000 HTTP + 9095 agent TCP，nginx stream；容器内 80） |
 | services.yaml | 各服务 Service（一个 Service 一个端口；agent-tunnel 是唯一例外：一个 Service 两个端口 9095 隧道 + 9096 内部；日志流 9099） |
 | pvc-agent-ca.yaml | 平台自建 CA 持久卷（agent 隧道 mTLS 用） |
 | ingress.yaml | HTTP 入口（全部 HTTP 流量 → gateway；gateway 内再分发 /api/v1、/mcp、/）；agent 9095 走 gateway 的 TCP 端口 |
@@ -127,10 +127,10 @@ agent ──TCP 9095──▶ gateway(nginx stream) ──▶ agent-tunnel:9095 
 - **不要**再把 `agent-tunnel` 直接暴露到集群外（它现在是 ClusterIP，只接 gateway 的转发）。
 - 对外的 9095 要落在 **gateway** 上，三选一：
   1. `gateway` Service 改 `type: NodePort`，给 `agent-tunnel` 端口加 `nodePort: 30905`；`AGENT_GATEWAY_PUBLIC_ADDR=<节点IP>:30905`
-  2. `gateway` Service 改 `type: LoadBalancer`（云环境，一个 IP 同时承载 80 + 9095）
+  2. `gateway` Service 改 `type: LoadBalancer`（云环境，一个 IP 同时承载 8000 + 9095）
   3. 保持 ClusterIP + 外层 nginx/SamWaf 做 **TCP 四层**转发到 `gateway:9095`（不要 HTTP 反代）
 
-> 这样对外只有 gateway 的 80（HTTP）和 9095（TCP）两个入口，agent 也经过平台统一入口。
+> 这样对外只有 gateway 的 8000（HTTP）和 9095（TCP）两个入口，agent 也经过平台统一入口。
 
 ## 备份与恢复
 

@@ -16,7 +16,7 @@ cp .env.example .env      # 填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / J
 本地默认端口：前端 5173（大屏 `/screen`）/ api-server 8080 / ai-service 9000 / executor gRPC 9090 + 日志流 HTTP 9099。
 
 > Docker/K8s 部署统一入口是 `gateway`（nginx）：
-> - `80`（HTTP）：`/api/v1/**`、`/mcp` → api-server，`/` → frontend
+> - `8000`（HTTP）：`/api/v1/**`、`/mcp` → api-server，`/` → frontend
 > - `9095`（TCP）：被管集群 agent 反向隧道 → `agent-tunnel:9095`（nginx `stream` 四层透传）
 >
 > 其余服务只走集群/容器内网；executor 的 gRPC 与日志流已拆成两个只监听单端口的实例（`EXECUTOR_ROLE`）。
@@ -24,7 +24,7 @@ cp .env.example .env      # 填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / J
 ## 架构
 
 ```
-用户/API ──80(HTTP)──▶ gateway
+用户/API ──8000(HTTP)──▶ gateway
                          ├── /api/v1/**、/mcp ──▶ api-server ──gRPC──▶ k8s-executor
                          │                              ├──HTTP──▶ ai-service
                          │                              └──▶ MySQL / Redis
@@ -33,7 +33,7 @@ cp .env.example .env      # 填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / J
 被管集群 agent ──9095(TCP/mTLS)──▶ gateway ──stream──▶ agent-tunnel ──9096──▶ api-server
 ```
 
-- **gateway**（nginx）：平台唯一对外入口。80 走 HTTP（前端/API/MCP），9095 走 TCP（agent 隧道）。
+- **gateway**（nginx）：平台唯一对外入口。8000 走 HTTP（前端/API/MCP），9095 走 TCP（agent 隧道）。
 - **api-server**（Python/FastAPI）：控制面，业务逻辑/认证/RBAC/审批/审计；对外只经 gateway，内网另接 k8s-executor 告警回调。
 - **agent-tunnel**（Python，平台侧；原 `agent-gateway`）：agent 隧道接收服务；9095 只接受 gateway 转发，9096 只接受 api-server。
 - **k8s-executor**（Go/gRPC/client-go）：执行面，K8s 交互、故障检测（watch）、命令执行；9090。
@@ -46,7 +46,7 @@ cp .env.example .env      # 填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / J
 
 | 名称 | 位置 | 端口 | 说明 |
 | --- | --- | --- | --- |
-| `gateway` | 平台 | 80 / 9095 | 统一入口（HTTP + agent TCP） |
+| `gateway` | 平台 | 8000 / 9095 | 统一入口（HTTP + agent TCP；容器内 80） |
 | `api-server` | 平台 | 8080 | 控制面 API |
 | `ai-service` | 平台 | 9000 | AI 诊断 |
 | `k8s-executor` | 平台 | 9090 | K8s 执行器（gRPC） |
