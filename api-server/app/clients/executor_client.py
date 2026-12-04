@@ -23,6 +23,33 @@ _stub = None
 _grpc_semaphore = asyncio.Semaphore(max(1, int(getattr(settings, "EXECUTOR_MAX_CONCURRENCY", 8))))
 
 
+class _InternalTokenClientInterceptor(
+    grpc.UnaryUnaryClientInterceptor,
+    grpc.UnaryStreamClientInterceptor,
+    grpc.StreamUnaryClientInterceptor,
+    grpc.StreamStreamClientInterceptor,
+):
+    """给所有出站 gRPC 调用附加 x-internal-token（服务间鉴权，防止 9090/9096 裸奔）。"""
+
+    @staticmethod
+    def _with_token(details):
+        md = list(details.metadata or [])
+        md.append(("x-internal-token", settings.internal_token))
+        return details._replace(metadata=md)
+
+    def intercept_unary_unary(self, continuation, client_call_details, request):
+        return continuation(self._with_token(client_call_details), request)
+
+    def intercept_unary_stream(self, continuation, client_call_details, request):
+        return continuation(self._with_token(client_call_details), request)
+
+    def intercept_stream_unary(self, continuation, client_call_details, request_iterator):
+        return continuation(self._with_token(client_call_details), request_iterator)
+
+    def intercept_stream_stream(self, continuation, client_call_details, request_iterator):
+        return continuation(self._with_token(client_call_details), request_iterator)
+
+
 async def acall(fn, *args, **kwargs):
     """在 async 上下文调用同步 gRPC 方法：丢到线程池，避免阻塞事件循环。
 
@@ -48,7 +75,10 @@ def _get_stub():
     """懒初始化 gRPC stub（隧道感知：agent 集群的方法调用自动改走反向隧道，见 _TunnelAwareStub）"""
     global _channel, _stub
     if _stub is None:
-        _channel = grpc.insecure_channel(settings.K8S_EXECUTOR_GRPC_ADDR)
+        _channel = grpc.intercept_channel(
+            grpc.insecure_channel(settings.K8S_EXECUTOR_GRPC_ADDR),
+            _InternalTokenClientInterceptor(),
+        )
         _stub = _TunnelAwareStub(executor_pb2_grpc.ExecutorServiceStub(_channel))
     return _stub
 
@@ -73,7 +103,10 @@ def _get_gw_stub():
     global _GW_CHANNEL, _GW_STUB
     if _GW_STUB is None:
         addr = getattr(settings, "AGENT_GATEWAY_INTERNAL_ADDR", "127.0.0.1:9096")
-        _GW_CHANNEL = grpc.insecure_channel(addr)
+        _GW_CHANNEL = grpc.intercept_channel(
+            grpc.insecure_channel(addr),
+            _InternalTokenClientInterceptor(),
+        )
         _GW_STUB = agent_gateway_internal_pb2_grpc.AgentGatewayInternalStub(_GW_CHANNEL)
     return _GW_STUB
 

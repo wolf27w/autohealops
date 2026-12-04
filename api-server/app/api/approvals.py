@@ -140,7 +140,7 @@ async def add_approver(approval_id: int, payload: dict, user=Depends(require_ope
     username = (payload.get("username") or "").strip()
     if not username:
         return {"code": 400, "message": "username 不能为空", "data": None}
-    r = await approval_service.add_approver(approval_id, username)
+    r = await approval_service.add_approver(approval_id, username, user.username, user.role == "admin")
     return {"code": 200 if r.get("ok") else 400, "message": "success" if r.get("ok") else r.get("reason", "失败"), "data": r}
 
 
@@ -150,7 +150,7 @@ async def transfer(approval_id: int, payload: dict, user=Depends(require_operato
     to_username = (payload.get("to_username") or "").strip()
     if not to_username:
         return {"code": 400, "message": "to_username 不能为空", "data": None}
-    r = await approval_service.transfer(approval_id, to_username, user.username)
+    r = await approval_service.transfer(approval_id, to_username, user.username, user.role == "admin")
     return {"code": 200 if r.get("ok") else 400, "message": "success" if r.get("ok") else r.get("reason", "失败"), "data": r}
 
 

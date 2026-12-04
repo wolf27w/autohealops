@@ -291,8 +291,27 @@ async def _auto_setup_rbac_on_startup() -> None:
         logger.warning("启动时 RBAC 自动接入失败: %s", e)
 
 
+def _check_secret_strength() -> None:
+    """生产环境启动密钥强度校验（默认值/过短直接拒绝启动）"""
+    weak = {"change-me", "changeme", "secret", "admin123", "change-me-32bytes-key-change-me!!"}
+    env = (settings.ENVIRONMENT or "development").lower()
+    problems: list[str] = []
+    if settings.JWT_SECRET_KEY in weak or len(settings.JWT_SECRET_KEY) < 32:
+        problems.append("JWT_SECRET_KEY 过弱（需 ≥32 字符且非默认值）")
+    if settings.INTERNAL_TOKEN and settings.INTERNAL_TOKEN == settings.JWT_SECRET_KEY:
+        problems.append("INTERNAL_TOKEN 不能与 JWT_SECRET_KEY 相同")
+    if len(settings.ENCRYPTION_KEY) != 32:
+        problems.append("ENCRYPTION_KEY 必须为 32 字节")
+    if problems:
+        msg = "；".join(problems)
+        if env in ("prod", "production"):
+            raise RuntimeError(f"安全配置校验失败：{msg}")
+        logger.warning("开发环境密钥告警：%s", msg)
+
+
 async def startup_tasks() -> None:
     """启动时的异步初始化任务"""
+    _check_secret_strength()
     global _background_task
     from app.services import scheduler_service
 
@@ -570,7 +589,15 @@ async def lifespan(app: FastAPI):
     logger.info("AutoHealOps 平台已停止")
 
 
-app = FastAPI(title="AutoHealOps平台", version="1.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="AutoHealOps平台",
+    version="1.0.0",
+    lifespan=lifespan,
+    # 生产默认关闭 API 文档（网关也会拦截 /docs /redoc /openapi.json）
+    docs_url="/docs" if settings.ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if settings.ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if settings.ENABLE_API_DOCS else None,
+)
 
 # CORS（显式白名单；不可 allow_origins=* 且 credentials=True）
 _cors_origins = [o.strip() for o in (settings.CORS_ORIGINS or "").split(",") if o.strip()]
@@ -592,6 +619,11 @@ async def request_log_middleware(request: Request, call_next):
     request.state.trace_id = trace_id
     response = await call_next(request)
     response.headers["X-Trace-Id"] = trace_id
+    # 安全响应头（网关之外再兜一层，直连 api-server 时同样生效）
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     return response
 
 

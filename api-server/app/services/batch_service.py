@@ -9,10 +9,46 @@ from app.clients.executor_client import executor_client
 from app.core.database import async_session
 from app.core.logging import get_logger
 from app.core.redis_client import acquire_lock, redis_pool, release_lock
-from app.models import Alert, BatchOperation, BatchOperationItem, RepairPlan
+from app.models import Alert, Approval, BatchOperation, BatchOperationItem, RepairPlan
+from app.services.user_permission_service import check_cluster_permission
 
 logger = get_logger("api-server.batch")
 
+
+
+async def validate_batch_create(cluster_ids: list[int], user) -> tuple[bool, str]:
+    """创建批量操作前校验：操作者必须对每个目标集群有 operate 权限"""
+    if getattr(user, "role", "") == "admin":
+        return True, ""
+    for cid in cluster_ids:
+        if not await check_cluster_permission(user, int(cid), required="operate"):
+            return False, f"无集群 {cid} 的操作权限"
+    return True, ""
+
+
+async def validate_batch_execute(batch_operation_id: int, user) -> tuple[bool, str]:
+    """执行批量操作前校验：集群权限 + 计划必须已审批（管理员除外）"""
+    async with async_session() as session:
+        batch = await session.get(BatchOperation, batch_operation_id)
+        if not batch:
+            return False, "批量操作不存在"
+        rows = await session.execute(
+            select(BatchOperationItem).where(BatchOperationItem.batch_operation_id == batch_operation_id)
+        )
+        items = list(rows.scalars())
+        if getattr(user, "role", "") != "admin":
+            for it in items:
+                if not await check_cluster_permission(user, it.cluster_id, required="operate"):
+                    return False, f"无集群 {it.cluster_id} 的操作权限"
+            if batch.plan_id:
+                ap = await session.execute(
+                    select(Approval.id).where(
+                        Approval.plan_id == batch.plan_id, Approval.status == "approved"
+                    ).limit(1)
+                )
+                if ap.first() is None:
+                    return False, "关联修复计划未审批，禁止批量执行"
+    return True, ""
 
 
 async def create_batch_operation(name: str, cluster_ids: list[int], plan_id: int | None,
