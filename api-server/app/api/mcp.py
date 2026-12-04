@@ -116,8 +116,11 @@ async def mcp_endpoint(request: Request, user=Depends(require_any_user)):
             return _resp(req_id, error={"code": -32003, "message": "无操作权限（需要 operator/admin）"})
 
         if name == "query_db_health":
-            conn_id = args.get("conn_id")
-            if not conn_id or not await check_db_permission(user, int(conn_id), required="read"):
+            try:
+                conn_id = int(args.get("conn_id"))
+            except (TypeError, ValueError):
+                return _resp(req_id, error={"code": -32602, "message": "conn_id 非法"})
+            if not await check_db_permission(user, conn_id, required="read"):
                 return _resp(req_id, error={"code": -32003, "message": "无该数据库连接权限"})
         elif name == "rag_search":
             pass  # 只查平台知识库，不涉及集群/DB 资源
@@ -125,9 +128,13 @@ async def mcp_endpoint(request: Request, user=Depends(require_any_user)):
             cluster_id = context.get("cluster_id")
             if cluster_id is None:
                 return _resp(req_id, error={"code": -32602, "message": "缺少 cluster_id"})
+            try:
+                cluster_id = int(cluster_id)
+            except (TypeError, ValueError):
+                return _resp(req_id, error={"code": -32602, "message": "cluster_id 非法"})
             required = "operate" if permission == "operate" else "read"
             if not await check_cluster_permission(
-                user, int(cluster_id), context.get("namespace", "") or "", required=required
+                user, cluster_id, context.get("namespace", "") or "", required=required
             ):
                 return _resp(req_id, error={"code": -32003, "message": "无该集群/命名空间权限"})
 
