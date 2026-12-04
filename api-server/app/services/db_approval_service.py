@@ -33,10 +33,6 @@ _KIND_FIELD = {
     "export": "need_export",
 }
 
-_QUERY_HEADS = ("select", "show", "describe", "desc", "explain", "with")
-_DDL_HEADS = ("create", "alter", "drop", "truncate", "rename")
-_WRITE_HEADS = ("insert", "update", "delete", "replace")
-
 
 async def get_policy(session, conn_id: int) -> dict:
     """读取某连接的审核策略；无记录返回全 false（= 无需审批）。"""
