@@ -1,42 +1,55 @@
-# Gateway（统一入口网关）
+# Gateway（统一入口网关，Go 实现）
 
-平台唯一对外入口：HTTP（**8000**）给用户/API，TCP（9095）给被管集群 agent。后端服务不再直接暴露。
+平台唯一对外入口：**HTTP 8000**（用户/API/前端）+ **TCP 9095**（被管集群 agent 隧道）。
+网关是独立服务，负责路由转发、边缘鉴权、限流、安全头、追踪与 agent 四层透传。
 
-> 容器内 nginx 仍监听 80；宿主机/Service 对外端口是 **8000**（避免与 frontend 的 80 混淆）。
+## 职责（网关的作用）
+
+| 能力 | 说明 |
+| --- | --- |
+| 统一入口 | 所有外部流量只进 gateway；后端服务均为 ClusterIP / 容器内网 |
+| 路由转发 | `/api/v1/**`、`/mcp` → api-server；`/` → frontend |
+| 边缘鉴权 | 校验 JWT 签名/过期（`GATEWAY_AUTH_ENABLED=true`）；HTTP 用 `Authorization: Bearer`，WebSocket 终端/日志兼容 `?token=`；api-server 仍二次校验 |
+| 限流 | 登录接口 5 r/s（burst 10）；普通 API 30 r/s（burst 100），按 IP |
+| 可观测 | 生成/透传 `X-Trace-Id`，访问日志，`/__gateway_health` |
+| 安全 | 安全响应头；`/docs`、`/redoc`、`/openapi.json`、`/metrics` 直接 404；未注册 `/api/**` 404 |
+| 协议 | HTTP/WebSocket 反向代理；agent gRPC/mTLS 走 TCP 四层透传（不终止 TLS） |
 
 ## 路由表
 
-| 路径 | 上游 | 说明 |
+| 路径/端口 | 上游 | 说明 |
 | --- | --- | --- |
-| `/health`、`/ready` | `api-server:8080` | 探针，关闭访问日志 |
-| `/api/v1/**` | `api-server:8080` | 全部业务路由；含 `/api/v1/ws/**` WebSocket（终端/日志/状态） |
+| `/health`、`/ready` | `api-server:8080` | 探针 |
+| `/api/v1/**` | `api-server:8080` | 全部业务路由；含 `/api/v1/ws/**` WebSocket |
 | `/mcp` | `api-server:8080` | MCP Streamable HTTP |
 | `/` | `frontend:80` | SPA 静态资源 |
-| `/docs`、`/redoc`、`/openapi.json`、`/metrics` | — | 直接 404，不对外 |
-| 其它 `/api/**` | — | 404（白名单外一律拒绝） |
-| **TCP 9095** | `agent-tunnel:9095` | 被管集群 agent 反向隧道（nginx `stream` 四层透传，mTLS 端到端） |
+| `/docs`、`/redoc`、`/openapi.json`、`/metrics` | — | 404 |
+| 其它 `/api/**` | — | 404 |
+| **TCP 9095** | `agent-tunnel:9095` | 被管集群 agent 反向隧道（四层透传，mTLS 端到端） |
 
-## 安全策略
+## 配置（环境变量）
 
-- `server_tokens off`：不回显 nginx 版本。
-- 安全响应头：`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`、`CSP frame-ancestors`。
-- 登录限流：`/api/v1/auth/login` 每 IP 5 r/s（burst 10），防爆破。
-- 普通 API 限流：每 IP 30 r/s（burst 100），并发连接每 IP 100。
-- 请求体上限 50MB；API/WS 超时 300s，不缓冲（日志/终端实时）。
-- **agent 隧道**：只有 gateway 的 9095 对外；`agent-tunnel` 本身是 ClusterIP，不再直接暴露。
-- 后端 `ai-service`、`k8s-executor`、`agent-tunnel` 均为 ClusterIP，不经网关暴露（agent-tunnel 仅接受 gateway 的 9095 转发）。
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `GATEWAY_HTTP_ADDR` | `:8000` | HTTP 监听地址 |
+| `GATEWAY_AGENT_ADDR` | `:9095` | agent TCP 监听地址；本地置空可关闭 |
+| `API_SERVER_URL` | `http://api-server:8080` | 控制面地址 |
+| `FRONTEND_URL` | `http://frontend:80` | 前端地址 |
+| `AGENT_TUNNEL_ADDR` | `agent-tunnel:9095` | agent 隧道上游 |
+| `GATEWAY_AUTH_ENABLED` | `false` | 是否在网关校验 JWT |
+| `JWT_SECRET_KEY` | — | 与 api-server 一致的 JWT 密钥 |
+| `GATEWAY_RATE_RPS` / `GATEWAY_RATE_BURST` | 30 / 100 | 普通 API 限流 |
+| `GATEWAY_LOGIN_RPS` / `GATEWAY_LOGIN_BURST` | 5 / 10 | 登录限流 |
 
 ## 部署
 
-- Docker Compose：`docker compose up -d gateway`，对外映射 `8000`（HTTP，容器内 80）和 `9095`（agent TCP）。
-- Kubernetes：`k8s/gateway.yaml`（Deployment + Service），Ingress 指向 `gateway:8000`；
-  agent 9095 通过 gateway Service 的 `agent-tunnel` 端口经 NodePort/LB/SamWaf 四层转发暴露。
+- Docker Compose：`docker compose up -d gateway`，对外映射 `8000:8000`、`9095:9095`。
+- Kubernetes：`k8s/gateway.yaml`（Deployment + Service，8000/9095），Ingress 指向 `gateway:8000`。
+- 本地：`./autohealops start` 会起 `gateway/bin/gateway`（8000；本地关闭 agent TCP，避免与 agent-tunnel 抢 9095）。
 
 ## 本地调试
 
-网关是 Docker/K8s 组件；本地 `./install.sh` 直连 vite(5173)/api-server(8080)，不经过网关。需要验证网关时用：
-
 ```bash
-docker compose up -d --build gateway
-curl -I http://localhost/
+./autohealops logs gateway
+curl -i http://localhost:8000/health
 ```

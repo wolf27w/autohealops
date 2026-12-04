@@ -74,7 +74,7 @@ curl http://localhost:8080/health
 | configmap.yaml | 三个服务各自的非敏感配置（含集群内 Service 地址） |
 | secret.example.yaml | 敏感配置**模板**（占位值，不能直接上线） |
 | deployments.yaml | 各服务 Deployment（探针 + envFrom + agent CA 卷；executor 拆 grpc/logs 两个实例） |
-| gateway.yaml | 统一入口 Deployment（8000 HTTP + 9095 agent TCP，nginx stream；容器内 80） |
+| gateway.yaml | 统一入口 Deployment（Go 网关：8000 HTTP + 9095 agent TCP） |
 | services.yaml | 各服务 Service（一个 Service 一个端口；agent-tunnel 是唯一例外：一个 Service 两个端口 9095 隧道 + 9096 内部；日志流 9099） |
 | pvc-agent-ca.yaml | 平台自建 CA 持久卷（agent 隧道 mTLS 用） |
 | ingress.yaml | HTTP 入口（全部 HTTP 流量 → gateway；gateway 内再分发 /api/v1、/mcp、/）；agent 9095 走 gateway 的 TCP 端口 |
@@ -121,7 +121,7 @@ kubectl apply -f k8s/ingress.yaml
 平台只保留 **gateway** 一个对外入口，agent 流量也走它：
 
 ```
-agent ──TCP 9095──▶ gateway(nginx stream) ──▶ agent-tunnel:9095 ──9096──▶ api-server
+agent ──TCP 9095──▶ gateway(Go, TCP 四层透传) ──▶ agent-tunnel:9095 ──9096──▶ api-server
 ```
 
 - **不要**再把 `agent-tunnel` 直接暴露到集群外（它现在是 ClusterIP，只接 gateway 的转发）。

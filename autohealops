@@ -6,7 +6,7 @@
 #   ./autohealops stop       停止全部服务
 #   ./autohealops restart    重启
 #   ./autohealops status     查看状态（无参数时默认显示）
-#   ./autohealops logs [api|ai|exec|fe]   实时跟踪日志
+#   ./autohealops logs [api|ai|tunnel|gateway|exec|logs|fe]   实时跟踪日志
 #
 # 服务与端口（本地开发，直进程，不用容器）:
 #   agent-tunnel  :9095 (agent 反向隧道) + :9096 (内部 gRPC)   同一进程
@@ -15,8 +15,9 @@
 #   k8s-executor  :9090 (gRPC)
 #   k8s-executor-logs :9099 (日志流)
 #   frontend      :5173 (Vite)
+#   gateway       :8000 (Go 网关；本地关闭 agent TCP，agent 直连 agent-tunnel:9095)
 #
-# 本地不启动 nginx gateway（那是 Docker/K8s 的统一入口）；本地仍用 Vite 5173 直连 api-server。
+# 本地启动 Go gateway :8000 作为用户/API/前端统一入口；agent TCP 本地不经过 gateway（避免与 agent-tunnel 抢 9095）。
 # agent-tunnel 独立进程后，api-server 不再多端口；也不再需要校验 8080/9095 同 PID。
 #
 # 本文件是唯一启停实现（2026-11-30 起合并原 start.sh，不再单独维护 start.sh）。
@@ -115,6 +116,34 @@ stop_agent_tunnel() {
   done
 }
 
+stop_gateway() {
+  local label="gateway"
+  local pat="bin/gateway"
+  local pids
+  pids=$(pgrep -f "$pat" | tr '\n' ' ' | sed 's/ $//')
+  if [ -n "$pids" ]; then
+    echo "  [停止] $label (pid: $pids)"
+    # shellcheck disable=SC2086
+    kill $pids 2>/dev/null || true
+    local i=0
+    while pgrep -f "$pat" >/dev/null 2>&1 && [ "$i" -lt 5 ]; do sleep 1; i=$((i+1)); done
+    if pgrep -f "$pat" >/dev/null 2>&1; then
+      pkill -9 -f "$pat" 2>/dev/null || true
+      sleep 1
+    fi
+  else
+    echo "  [未运行] $label"
+  fi
+  local holders
+  holders=$(pids_listening 8000)
+  if [ -n "$holders" ]; then
+    echo "  [清理] :8000 仍被占用（pid: $holders），强制结束"
+    # shellcheck disable=SC2086
+    kill -9 $holders 2>/dev/null || true
+    wait_port_free 8000 5 || echo "  [警告] :8000 释放失败，请手动检查"
+  fi
+}
+
 # ---------- 启动 ----------
 start_api_server() {
   if port_listening 8080; then
@@ -203,6 +232,26 @@ start_frontend() {
   echo "  [启动] frontend -> :5173"
 }
 
+start_gateway() {
+  if port_listening 8000; then echo "  [跳过] gateway 已在运行 (:8000)"; return 0; fi
+  if [ ! -x "$ROOT/gateway/bin/gateway" ]; then
+    echo "  [构建] gateway -> gateway/bin/gateway"
+    (cd "$ROOT/gateway" && go build -o bin/gateway .) || { echo "  [错误] gateway 构建失败"; return 1; }
+  fi
+  # 本地：agent TCP 关闭（9095 由 agent-tunnel 持有）；前端走 Vite 5173
+  nohup sh -c "cd '$ROOT/gateway' && GATEWAY_HTTP_ADDR=:8000 GATEWAY_AGENT_ADDR='' API_SERVER_URL=http://127.0.0.1:8080 FRONTEND_URL=http://localhost:5173 GATEWAY_AUTH_ENABLED=false exec ./bin/gateway" >> "$LOG_DIR/gateway.log" 2>&1 < /dev/null &
+  echo "  [启动] gateway -> :8000（本地不启用 agent TCP）"
+
+  local i=0
+  while [ "$i" -lt 10 ]; do
+    sleep 1
+    if port_listening 8000; then echo "  [校验] gateway :8000 就绪 ✓"; return 0; fi
+    i=$((i+1))
+  done
+  echo "  [警告] gateway 10s 内未监听 :8000，见 logs/gateway.log"
+  return 1
+}
+
 start_all() {
   echo "== 启动 AutoHealOps 服务 =="
   # 顺序：executor(grpc) → executor-logs → agent-tunnel → api-server → ai-service → frontend
@@ -213,6 +262,7 @@ start_all() {
   start_api_server
   start_ai_service
   start_frontend
+  start_gateway
   echo ""
   echo "等待服务拉起..."
   sleep 3
@@ -222,6 +272,7 @@ start_all() {
 # ---------- 停止 ----------
 stop_all() {
   echo "== 停止 AutoHealOps 服务 =="
+  stop_gateway
   stop_api_server
   stop_agent_tunnel
   kill_pattern "uvicorn app.main:app --host 0.0.0.0 --port 9000" "ai-service"
@@ -269,9 +320,9 @@ status() {
   if [ -n "$(pids_listening 9099)" ]; then echo "  executor-logs  :9099  UP"; else echo "  executor-logs  :9099  DOWN"; fi
   if [ -n "$(pids_listening 5173)" ]; then echo "  frontend       :5173  UP"; else echo "  frontend       :5173  DOWN"; fi
   if [ -n "$(pids_listening 8000)" ]; then
-    echo "  gateway        :8000  UP  (HTTP；agent TCP :9095)"
+    echo "  gateway        :8000  UP  (Go 网关；本地 agent TCP 关闭)"
   else
-    echo "  gateway        :8000  DOWN（本地未装 nginx；部署时由 Docker/K8s 提供）"
+    echo "  gateway        :8000  DOWN"
   fi
 }
 
@@ -282,6 +333,7 @@ show_logs() {
     api|api-server)      file="$LOG_DIR/api-server.log" ;;
     ai|ai-service)       file="$LOG_DIR/ai-service.log" ;;
     tunnel|agent-tunnel) file="$LOG_DIR/agent-tunnel.log" ;;
+    gateway|gw)         file="$LOG_DIR/gateway.log" ;;
     exec|executor|k8s)   file="$LOG_DIR/executor.log" ;;
     logs|exec-logs|executor-logs) file="$LOG_DIR/executor-logs.log" ;;
     fe|frontend|vite)    file="$LOG_DIR/frontend.log" ;;
@@ -303,7 +355,7 @@ usage() {
   stop         停止全部服务（含 :8080/:9095/:9096 残留清理）
   restart      重启（stop + start）
   status       查看各服务与端口状态
-  logs [目标]  实时跟踪日志，目标 = api | ai | tunnel | exec | logs | fe（默认 api）
+  logs [目标]  实时跟踪日志，目标 = api | ai | tunnel | gateway | exec | logs | fe（默认 api）
 
 无参数时显示状态。
 USAGE

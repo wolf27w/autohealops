@@ -12,6 +12,7 @@ venv/
 
 # Go
 k8s-executor/bin/
+gateway/bin/
 *.exe
 
 # Node
