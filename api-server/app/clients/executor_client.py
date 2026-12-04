@@ -504,9 +504,14 @@ def _agent_call(cluster_id: int, method: str, req, resp_cls, timeout: float):
     return resp_cls.FromString(data)
 
 
-def _metadata(trace_id: str = ""):
-    """构造 gRPC metadata（携带 trace_id）"""
-    return (("trace-id", trace_id),) if trace_id else None
+def _metadata(trace_id: str = "", reveal_secret: bool = False):
+    """构造 gRPC metadata（携带 trace_id；Secret 明文需显式标记）"""
+    md = []
+    if trace_id:
+        md.append(("trace-id", trace_id))
+    if reveal_secret:
+        md.append(("x-reveal-secret", "true"))
+    return tuple(md) or None
 
 
 def _hpametric_spec(m: dict):
@@ -1114,13 +1119,17 @@ class ExecutorClient:
             logger.error("list_misc_resources 失败: %s", e)
             return {"success": False, "error": str(e)}
 
-    def get_workload_yaml(self, cluster_id: int, kind: str, namespace: str, name: str, trace_id: str = "") -> dict:
-        """获取工作负载（整个服务）YAML → 返回 {success, yaml, error}"""
+    def get_workload_yaml(self, cluster_id: int, kind: str, namespace: str, name: str,
+                          trace_id: str = "", reveal_secret: bool = False) -> dict:
+        """获取工作负载（整个服务）YAML → 返回 {success, yaml, error}
+
+        reveal_secret=True 时允许返回 Secret 明文（调用方必须已校验 operate 权限）。
+        """
         try:
             resp = _get_stub().GetWorkloadYaml(
                 executor_pb2.GetWorkloadYamlRequest(cluster_id=cluster_id, kind=kind, namespace=namespace, name=name),
                 timeout=self.TIMEOUT,
-                metadata=_metadata(trace_id),
+                metadata=_metadata(trace_id, reveal_secret=reveal_secret),
             )
             return {"success": resp.success, "yaml": resp.yaml, "error": resp.error}
         except Exception as e:  # noqa: BLE001

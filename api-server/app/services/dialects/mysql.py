@@ -383,11 +383,17 @@ class MySQLDialect(Dialect):
         conn = await self.connect(c, readonly=True, database=database)
         try:
             async with conn.cursor(aiomysql.DictCursor) as cur:
-                await cur.execute(sql)
-                rows = await cur.fetchmany(limit)
-                columns = [d[0] for d in (cur.description or [])]
-                data = [[_norm(r.get(col)) for col in columns] for r in rows]
-                return {"columns": columns, "rows": data, "truncated": len(data) >= limit}
+                # 数据库级只读事务：即使应用层校验被绕过，写语句也会被 MySQL 拒绝（DB-03）
+                await conn.autocommit(False)
+                await cur.execute("START TRANSACTION READ ONLY")
+                try:
+                    await cur.execute(sql)
+                    rows = await cur.fetchmany(limit)
+                    columns = [d[0] for d in (cur.description or [])]
+                    data = [[_norm(r.get(col)) for col in columns] for r in rows]
+                    return {"columns": columns, "rows": data, "truncated": len(data) >= limit}
+                finally:
+                    await conn.rollback()
         finally:
             conn.close()
 

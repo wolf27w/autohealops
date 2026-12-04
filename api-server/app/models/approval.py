@@ -38,5 +38,7 @@ class Approval(Base):
     # 执行方式：immediate=立即执行 / scheduled=定时执行
     execute_mode: Mapped[str] = mapped_column(String(20), default="immediate")
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # 定时执行时间
+    # 审批绑定参数哈希（EXE-23）：审批单通过时记录 plan_json 的 SHA256，执行前重算校验，防审批后换计划
+    params_hash: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

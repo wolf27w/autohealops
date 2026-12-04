@@ -115,7 +115,11 @@ class Settings(BaseSettings):
     AGENT_GATEWAY_INTERNAL_ADDR: str = "127.0.0.1:9096"
 
     # 镜像仓库（R3）：列仓库标签用。可选全局只读凭据；或 REGISTRY_CREDS 按 host 配（JSON）
-    #   例：REGISTRY_CREDS={"harbor.efreight.cn":{"username":"ro","password":"***"}}
+    #   例：REGISTRY_CREDS={"harbor.efreight.cn":{"username":"ro","password":"xxx"}}
+    # 安全：全局凭据只对 REGISTRY_DEFAULT_HOST 生效，避免任意镜像 host 拿到全局凭据（SEC-01）
+    REGISTRY_DEFAULT_HOST: str = ""
+    # token 服务额外白名单（逗号分隔；默认只信任 registry 同域 + Docker Hub auth.docker.io）
+    REGISTRY_ALLOWED_HOSTS: str = ""
     REGISTRY_USERNAME: str = ""
     REGISTRY_PASSWORD: str = ""
     REGISTRY_CREDS: str = ""

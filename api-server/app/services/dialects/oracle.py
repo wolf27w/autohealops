@@ -646,6 +646,8 @@ class OracleDialect(Dialect):
         conn = self._connect_sync(c, readonly=True)
         try:
             cur = conn.cursor()
+            # 数据库级只读事务（DB-03）
+            cur.execute("SET TRANSACTION READ ONLY")
             cur.execute(sql)
             rows = cur.fetchmany(limit)
             columns = [d[0] for d in (cur.description or [])]

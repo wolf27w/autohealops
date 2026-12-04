@@ -138,6 +138,8 @@ class PGDialect(Dialect):
             # 有界读取：portal cursor 只在事务内有效，forward/fetch 只取 limit 行，
             # 大结果集不会整表拉进内存（对齐 MySQL/Oracle 的 fetchmany 口径）
             async with conn.transaction():
+                # 数据库级只读事务（DB-03）：写语句会被 PostgreSQL 拒绝
+                await conn.execute("SET TRANSACTION READ ONLY")
                 cur = await conn.cursor(sql)
                 await cur.forward(limit)
                 rows = await cur.fetch(limit)

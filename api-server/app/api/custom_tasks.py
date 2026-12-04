@@ -7,24 +7,18 @@ from app.core.database import async_session
 from app.middleware.permission import require_admin, require_any_user, require_operator
 from app.models import CustomTask, CustomTaskLog
 from app.services import scheduler_service
-from app.services.user_permission_service import check_cluster_permission
+from app.services import action_gateway
 
 router = APIRouter(prefix="/api/v1/custom-tasks")
 
 
 async def _validate_task_perm(user, cluster_id, task_type: str) -> tuple[bool, str]:
-    """任务创建/修改权限：脚本任务仅 admin；其余按集群 operate/read 校验。"""
-    if task_type == "script" and getattr(user, "role", "") != "admin":
-        return False, "脚本任务仅管理员可创建"
-    if getattr(user, "role", "") == "admin":
-        return True, ""
+    """任务创建/修改权限：走统一动作网关（脚本任务仅 admin；其余按集群 operate 校验）。"""
+    action = "custom_task.script" if task_type == "script" else "custom_task.create"
     try:
-        cid = int(cluster_id)
-    except (TypeError, ValueError):
-        return False, "cluster_id 非法"
-    required = "read" if task_type == "inspect" else "operate"
-    if not await check_cluster_permission(user, cid, required=required):
-        return False, f"无集群 {cluster_id} 的对应权限"
+        await action_gateway.guard(user, action, cluster_id=int(cluster_id))
+    except (action_gateway.ActionDenied, TypeError, ValueError) as e:
+        return False, str(e)
     return True, ""
 
 

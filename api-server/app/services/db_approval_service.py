@@ -154,6 +154,9 @@ async def execute_request(req: DbApprovalRequest) -> None:
         try:
             action = (payload.get("action") or "sql").lower()
             if action in ("import", "create_db", "drop_db"):
+                # 高危动作必须走 kind=ddl 审核单，防止用 kind=query 的审核单执行删库/导入
+                if _req.kind != "ddl":
+                    raise RuntimeError(f"action={action} 必须使用 kind=ddl 审核单（当前 {_req.kind}）")
                 if (getattr(c, "source", "direct") or "direct") == "agent":
                     raise RuntimeError("agent 接入的库暂不支持平台侧执行此操作")
                 from app.services import db_direct_service
@@ -179,9 +182,12 @@ async def execute_request(req: DbApprovalRequest) -> None:
                         _req.result_summary = f"已删库 {name}"
             elif _req.kind in ("query", "write", "ddl"):
                 from app.api.db_connections import _run_sql
+                from app.utils.sql_guard import assert_kind
                 sql = (payload.get("sql") or "").strip()
                 if not sql:
                     raise RuntimeError("SQL 为空")
+                # DB-01：kind 与 SQL 实际类型交叉校验（query 不能执行 DELETE/DDL）
+                assert_kind(sql, _req.kind)
                 data = await _run_sql(
                     c, sql, limit=200,
                     allow_write=(_req.kind != "query"),
@@ -196,6 +202,8 @@ async def execute_request(req: DbApprovalRequest) -> None:
                 # R43 H5：查询结果集下载（审批通过后执行导出，一次性 token 下载）
                 from app.services.db_result_export_service import export_result
                 rd = payload["result_download"]
+                from app.utils.sql_guard import assert_readonly
+                assert_readonly(rd.get("sql") or "")
                 res = await export_result(c, rd.get("sql") or "", database=(rd.get("database") or None),
                                           max_rows=int(rd.get("max_rows") or 10000))
                 _req.result_summary = f"成功导出查询结果 {res['rows']} 行 / {len(res['content'].encode('utf-8'))} 字节"
