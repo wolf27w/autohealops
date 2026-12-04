@@ -149,6 +149,7 @@ make crypto-test
 ## 文档
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 架构详解
+- [docs/VISION-AND-ROADMAP-2026-12-04.md](docs/VISION-AND-ROADMAP-2026-12-04.md) — 愿景与现状对齐、目标架构、路线图
 - [docs/API.md](docs/API.md) — API 列表
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — 部署与备份恢复
 - [docs/ENCRYPTION.md](docs/ENCRYPTION.md) — 跨语言加密格式约定
