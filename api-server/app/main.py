@@ -700,6 +700,29 @@ async def metrics():
     return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; charset=utf-8")
 
 
+# 内部路由清单（网关启动/刷新时拉取，用于逐条路由白名单；不对外）
+@app.get("/internal/routes")
+async def internal_routes(request: Request):
+    """返回所有对外 API 路由（path + methods），供 gateway 做精确路由注册。
+
+    仅接受 X-Internal-Token（与 ai-service 一致）；gateway 会对 /internal/** 返回 404。
+    """
+    token = request.headers.get("X-Internal-Token", "")
+    if not token or token != settings.internal_token:
+        return JSONResponse(status_code=401, content={"code": 401, "message": "未认证", "data": None})
+    routes = []
+    for r in app.routes:
+        path = getattr(r, "path", "") or ""
+        if not (path.startswith("/api/") or path.startswith("/mcp")):
+            continue
+        methods = getattr(r, "methods", None)
+        if methods is None:
+            # WebSocket 路由无 methods，握手方法按 GET 登记
+            methods = ["GET"] if r.__class__.__name__ == "APIWebSocketRoute" else []
+        routes.append({"path": path, "methods": sorted({m.upper() for m in methods})})
+    return {"code": 200, "message": "success", "data": {"routes": routes}}
+
+
 # 注册所有 API 路由
 app.include_router(auth.router)
 app.include_router(ai_proxy.router)  # AI 服务代理（需在具体路由之后注册，避免覆盖）

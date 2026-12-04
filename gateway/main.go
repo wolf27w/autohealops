@@ -36,17 +36,20 @@ import (
 )
 
 type config struct {
-	HTTPAddr    string
-	AgentAddr   string
-	APIServer   string
-	Frontend    string
-	AgentTunnel string
-	AuthEnabled bool
-	JWTSecret   string
-	RateRPS     float64
-	RateBurst   float64
-	LoginRPS    float64
-	LoginBurst  float64
+	HTTPAddr        string
+	AgentAddr       string
+	APIServer       string
+	Frontend        string
+	AgentTunnel     string
+	AuthEnabled     bool
+	JWTSecret       string
+	ManifestEnabled bool
+	ManifestURL     string
+	ManifestToken   string
+	RateRPS         float64
+	RateBurst       float64
+	LoginRPS        float64
+	LoginBurst      float64
 }
 
 func env(k, def string) string {
@@ -74,23 +77,60 @@ func envBool(k string, def bool) bool {
 	return def
 }
 
+func internalToken() string {
+	if t := os.Getenv("INTERNAL_TOKEN"); t != "" {
+		return t
+	}
+	return os.Getenv("JWT_SECRET_KEY")
+}
+
+// loadDotEnv 本地运行（非容器）时从项目根 .env 读取配置；容器里文件不存在则跳过。
+func loadDotEnv() {
+	path := os.Getenv("GATEWAY_ENV_FILE")
+	if path == "" {
+		path = "../.env"
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || !strings.Contains(line, "=") {
+			continue
+		}
+		k, v, _ := strings.Cut(line, "=")
+		k = strings.TrimSpace(k)
+		v = strings.TrimSpace(v)
+		v = strings.Trim(v, `"'`)
+		if os.Getenv(k) == "" {
+			_ = os.Setenv(k, v)
+		}
+	}
+}
+
 func loadConfig() config {
 	agentAddr := ":9095"
 	if v, ok := os.LookupEnv("GATEWAY_AGENT_ADDR"); ok {
 		agentAddr = v // 显式置空 = 关闭 agent TCP
 	}
+	apiServer := env("API_SERVER_URL", "http://api-server:8080")
+	manifestURL := env("GATEWAY_MANIFEST_URL", strings.TrimRight(apiServer, "/")+"/internal/routes")
 	return config{
-		HTTPAddr:    env("GATEWAY_HTTP_ADDR", ":8000"),
-		AgentAddr:   agentAddr,
-		APIServer:   env("API_SERVER_URL", "http://api-server:8080"),
-		Frontend:    env("FRONTEND_URL", "http://frontend:80"),
-		AgentTunnel: env("AGENT_TUNNEL_ADDR", "agent-tunnel:9095"),
-		AuthEnabled: envBool("GATEWAY_AUTH_ENABLED", false),
-		JWTSecret:   os.Getenv("JWT_SECRET_KEY"),
-		RateRPS:     envFloat("GATEWAY_RATE_RPS", 30),
-		RateBurst:   envFloat("GATEWAY_RATE_BURST", 100),
-		LoginRPS:    envFloat("GATEWAY_LOGIN_RPS", 5),
-		LoginBurst:  envFloat("GATEWAY_LOGIN_BURST", 10),
+		HTTPAddr:        env("GATEWAY_HTTP_ADDR", ":8000"),
+		AgentAddr:       agentAddr,
+		APIServer:       apiServer,
+		Frontend:        env("FRONTEND_URL", "http://frontend:80"),
+		AgentTunnel:     env("AGENT_TUNNEL_ADDR", "agent-tunnel:9095"),
+		AuthEnabled:     envBool("GATEWAY_AUTH_ENABLED", false),
+		JWTSecret:       os.Getenv("JWT_SECRET_KEY"),
+		ManifestEnabled: envBool("GATEWAY_MANIFEST_ENABLED", true),
+		ManifestURL:     manifestURL,
+		ManifestToken:   internalToken(),
+		RateRPS:         envFloat("GATEWAY_RATE_RPS", 30),
+		RateBurst:       envFloat("GATEWAY_RATE_BURST", 100),
+		LoginRPS:        envFloat("GATEWAY_LOGIN_RPS", 5),
+		LoginBurst:      envFloat("GATEWAY_LOGIN_BURST", 10),
 	}
 }
 
@@ -279,6 +319,7 @@ type gateway struct {
 	cfg        config
 	apiLimiter *rateLimiter
 	loginLimit *rateLimiter
+	routes     *routeTable
 }
 
 func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request, apiProxy, frontendProxy *httputil.ReverseProxy) {
@@ -297,11 +338,21 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request, apiProxy, fr
 		http.NotFound(w, r)
 		return
 	}
+	// 内部路由清单等内部端点不对外
+	if strings.HasPrefix(path, "/internal") {
+		http.NotFound(w, r)
+		return
+	}
 	if path == "/health" || path == "/ready" {
 		apiProxy.ServeHTTP(w, r)
 		return
 	}
 	if strings.HasPrefix(path, "/api/v1/") || strings.HasPrefix(path, "/mcp") {
+		// 逐条路由白名单：manifest 已加载时，未注册的 path/method 直接 404
+		if g.cfg.ManifestEnabled && g.routes != nil && g.routes.isLoaded() && !g.routes.allowed(path, r.Method) {
+			http.NotFound(w, r)
+			return
+		}
 		ip := clientIP(r)
 		if path == "/api/v1/auth/login" {
 			if !g.loginLimit.allow("login:" + ip) {
@@ -352,6 +403,7 @@ func serveAgentProxy(ln net.Listener, upstream string) {
 }
 
 func main() {
+	loadDotEnv()
 	cfg := loadConfig()
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
 
@@ -359,6 +411,12 @@ func main() {
 		cfg:        cfg,
 		apiLimiter: newRateLimiter(cfg.RateRPS, cfg.RateBurst),
 		loginLimit: newRateLimiter(cfg.LoginRPS, cfg.LoginBurst),
+	}
+	if cfg.ManifestEnabled {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		g.routes = &routeTable{}
+		go g.routes.run(ctx, cfg.ManifestURL, cfg.ManifestToken)
 	}
 	apiProxy := newReverseProxy(cfg.APIServer)
 	frontendProxy := newReverseProxy(cfg.Frontend)

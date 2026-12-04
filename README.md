@@ -33,7 +33,7 @@ cp .env.example .env      # 填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / J
 被管集群 agent ──9095(TCP/mTLS)──▶ gateway ──TCP 透传──▶ agent-tunnel ──9096──▶ api-server
 ```
 
-- **gateway**（Go 网关）：平台唯一对外入口。8000 走 HTTP（前端/API/MCP），9095 走 TCP（agent 隧道）。
+- **gateway**（Go 网关）：平台唯一对外入口。8000 走 HTTP（前端/API/MCP），9095 走 TCP（agent 隧道）；启动时从 api-server `/internal/routes` 拉取全部路由，逐条匹配 path/method，未注册直接 404。
 - **api-server**（Python/FastAPI）：控制面，业务逻辑/认证/RBAC/审批/审计；对外只经 gateway，内网另接 k8s-executor 告警回调。
 - **agent-tunnel**（Python，平台侧；原 `agent-gateway`）：agent 隧道接收服务；9095 只接受 gateway 转发，9096 只接受 api-server。
 - **k8s-executor**（Go/gRPC/client-go）：执行面，K8s 交互、故障检测（watch）、命令执行；9090。
