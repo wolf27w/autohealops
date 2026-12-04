@@ -2,7 +2,7 @@
 
 > 提出：老板 2026-10-21 10:52–11:04 讨论后定方向
 > 整理：小吴　状态：**P1–P4 全部完成**（2026-11-04：自接入 / 版本上报 / 流式 RPC / 升级回退 / mTLS）
-> 现状核实：2026-10-21，以代码为准（`cmd/agent/main.go`、`clients/executor_client.py`、`hub.py`）
+> 现状核实：2026-10-21，以代码为准（`cmd/runtime-agent/main.go`、`clients/executor_client.py`、`hub.py`）
 
 ---
 
@@ -40,14 +40,14 @@
 
 | 能力 | 状态 | 证据 |
 |---|---|---|
-| 反向隧道 + 令牌签发/吊销 + 心跳 + 一键安装清单 | ✅ 已有（2026-10-16 测试环境真连通过） | `api/app/hub.py`、`api/clusters.py`（`/agent-onboard`、`/agent/install.yaml`）、`cmd/agent/main.go` |
-| **agent 支持的方法** | ⚠️ **只有 2 个**：`ExecuteCommand`、`GetPodLogs` | `cmd/agent/main.go` → `handleRequest()` 的 switch；其余走 `default: agent 暂不支持的方法` |
+| 反向隧道 + 令牌签发/吊销 + 心跳 + 一键安装清单 | ✅ 已有（2026-10-16 测试环境真连通过） | `api/app/hub.py`、`api/clusters.py`（`/agent-onboard`、`/agent/install.yaml`）、`cmd/runtime-agent/main.go` |
+| **agent 支持的方法** | ⚠️ **只有 2 个**：`ExecuteCommand`、`GetPodLogs` | `cmd/runtime-agent/main.go` → `handleRequest()` 的 switch；其余走 `default: agent 暂不支持的方法` |
 | **api-server 走 agent 的调用** | ⚠️ 只有 2 处 | `clients/executor_client.py` 的 `_agent_call`（execute_command、get_pod_logs）；`get_pod_status` / `list_pods` / `list_workloads` / `query_prometheus` / `StartWatch` 等仍直连集群 |
 | **告警检测（watcher）** | ✅ **已下沉（2026-10-28, `50eba3c`）**：agent 内跑 Pod/Node watcher（策略由平台 config 帧下发），事件经隧道上报，平台统一落库/去重/触发自动处理 | `executor_client.start_watch()` → `StartWatch`；`internal/watcher/{pod_watcher,node_watcher}.go` |
 | in-cluster 自接入（本集群自动登记） | ✅ **已完成（2026-11-04）**：executor 启动 `bootstrap.EnsureInCluster`，幂等键 apiserver 地址，`source=in-cluster`，客户端走 ServiceAccount（不落 kubeconfig） | `internal/bootstrap/incluster.go`、`k8sclient.Manager.MarkInCluster` |
-| agent 版本上报 / 可见 | ✅ **已完成（2026-11-04）**：AgentFrame 增 `version`，注册时上报并落 `clusters.agent_version`，集群列表显示 | `proto/agent.proto`、`hub.py`、`cmd/agent/main.go`（`-ldflags -X main.version`） |
+| agent 版本上报 / 可见 | ✅ **已完成（2026-11-04）**：AgentFrame 增 `version`，注册时上报并落 `clusters.agent_version`，集群列表显示 | `proto/agent.proto`、`hub.py`、`cmd/runtime-agent/main.go`（`-ldflags -X main.version`） |
 | agent 批量升级 / 灰度 / 回退 | ✅ **已完成（2026-11-04）**：经隧道改 Deployment 镜像并等待重连回报版本；批量顺序滚动；回退=传旧 tag | `api/clusters.py`（`/agent/upgrade`、`/agents/upgrade`） |
-| 隧道安全 | ✅ **mTLS（2026-11-04）**：平台自建 CA 签发服务端/客户端证书，网关 `require_client_auth=True`；agent 用 `-ca-file/-cert-file/-key-file`；明文连接被拒 | `services/agent_pki.py`、`hub.start_server`、`cmd/agent/main.go` |
+| 隧道安全 | ✅ **mTLS（2026-11-04）**：平台自建 CA 签发服务端/客户端证书，网关 `require_client_auth=True`；agent 用 `-ca-file/-cert-file/-key-file`；明文连接被拒 | `services/agent_pki.py`、`hub.start_server`、`cmd/runtime-agent/main.go` |
 | agent 网关对外可达 | ❌ 仅本机（`AGENT_GATEWAY_ADDR=0.0.0.0:9095`，无外网入口） | `config.py` / 部署清单 |
 
 **结论**：现状是「agent 只能执行命令 + 取日志」的半成品；**agent-only 模式下不会有任何告警**，
@@ -103,10 +103,10 @@
 # 1) 本机交叉编译（不需要目标机装 Go）
 cd executor
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
-  -ldflags "-s -w -X main.version=0.1.0" -o /tmp/autohealops-agent ./cmd/agent
+  -ldflags "-s -w -X main.version=0.1.0" -o /tmp/autohealops-agent ./cmd/runtime-agent
 
 # 2) 传到有 docker 的机器（192.168.6.149 已验证）
-scp /tmp/autohealops-agent agent/Dockerfile root@192.168.6.149:/tmp/agent-build/
+scp /tmp/autohealops-agent runtime-agent/Dockerfile root@192.168.6.149:/tmp/agent-build/
 ssh root@192.168.6.149 'cd /tmp/agent-build && mv autohealops-agent agent && docker build -f Dockerfile -t harbor.efreight.cn/ops/autohealops-agent:0.1.0 .'
 
 # 3) 推送

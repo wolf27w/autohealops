@@ -26,7 +26,7 @@
   - **api-server**：系统大脑和门面，全部业务逻辑，唯一对外 API 入口；
   - **k8s-executor**：系统的手和眼睛，K8s 交互、watch 故障检测、命令执行；
   - **ai-service**：AI 大脑，诊断/方案生成/多模型协同；
-  - **agent**：被管集群内的反向隧道客户端（`agent/README.md:20-32`），源码在 `executor/cmd/agent`。
+  - **agent**：被管集群内的反向隧道客户端（`runtime-agent/README.md:20-32`），源码在 `executor/cmd/runtime-agent`。
 - 代码可佐证的业务域：集群纳管、资源查询/操作、告警与自愈、AI 诊断与处置、主机 SSH 纳管、数据库纳管与慢 SQL 诊断、工单/审批、审计哈希链、通知（钉钉/企微/飞书）、知识库 RAG、发布（Jenkins）、监控大屏。
 
 ---
@@ -55,7 +55,7 @@ done
 | ├ `api/app/api` | 67 | 19,176 | 66 个路由模块 + `__init__` |
 | ├ `api/app/services` | 114 | 39,935 | 业务逻辑主体，最大单体 `resources.py` 在 api 层 |
 | └ `api/app/models` | 59 | 2,544 | 87 个 ORM 模型类 |
-| `k8s-executor` | 78 | 28,750 | 19 个 internal 包 + cmd/executor + cmd/agent |
+| `k8s-executor` | 78 | 28,750 | 19 个 internal 包 + cmd/executor + cmd/runtime-agent |
 | `frontend` | 148 | 35,102 | `src` 下 ts/tsx：69 个页面文件（53 顶层 + 16 cluster）、56 个组件、4 个 service |
 | `ai-service` | 47 | 5,971 | 23 个 service、2 个路由模块 |
 | `scripts` | 18 | 1,439 | CI/备份/迁移/保留期脚本 |
@@ -86,7 +86,7 @@ done
 | `api/` | FastAPI 主服务：认证、集群、资源、告警、审批、工单、审计、主机、数据库、统计（`app/main.py:672-737` 注册 66 个 router） |
 | `ai/` | 模型适配与 AI 能力：`model_openai/model_deepseek/model_claude` + `model_adapter` 降级链、RAG、ES/Prometheus 客户端（`app/api/core_api.py`、`app/api/aux_api.py`） |
 | `executor/` | Go gRPC 执行器 + Agent 共用模块：`internal/executor`（K8s 操作）、`watcher`（故障检测）、`agentbridge`（隧道转发）、`agentdb`（跨库查询）、`logstream`（9099 日志流） |
-| `agent/` | Agent 构建物料（Dockerfile/Makefile/examples），源码在 `executor/cmd/agent`（`agent/README.md:22-32` 解释原因：Go internal 规则） |
+| `agent/` | Agent 构建物料（Dockerfile/Makefile/examples），源码在 `executor/cmd/runtime-agent`（`runtime-agent/README.md:22-32` 解释原因：Go internal 规则） |
 | `console/` | React 18 + Ant Design 5 SPA，69 个页面文件、独立集群整页路由（`src/App.tsx:205-230`） |
 | `k8s/` | 裸 YAML 部署清单（5 个 Deployment、Service、HPA/PDB/NetworkPolicy/Ingress、2 个 CronJob），无 Helm（`k8s/README.md`） |
 | `scripts/` | `ci_check.sh`（8 步校验）、备份、分区检查、日志轮转、openapi 漂移检查 |
@@ -234,7 +234,7 @@ graph TB
 ```
 
 调用链关键点：
-- 告警来源两条：executor 的 `internal/watcher`（平台直连集群）与 agent 内 watcher（`agent/README.md:30`），都写 MySQL 后回调 `API_SERVER_URL` 触发处理（`.env.example:53-54`）。
+- 告警来源两条：executor 的 `internal/watcher`（平台直连集群）与 agent 内 watcher（`runtime-agent/README.md:30`），都写 MySQL 后回调 `API_SERVER_URL` 触发处理（`.env.example:53-54`）。
 - 前端所有请求只走 `/api/v1` 代理（`console/vite.config.ts:13-19`、`console/nginx.conf:16-22`），不直连 ai/executor。
 
 ---
@@ -312,6 +312,6 @@ graph TB
 - frontend：`package.json`、`vite.config.ts`、`src/App.tsx`、`src/pages`、`src/components`、`src/services`、`nginx.conf`
 - k8s/、agent/（Dockerfile/Makefile/README/examples）
 
-**未读（刻意跳过）**：`node_modules`、`.venv`、`__pycache__`、`dist`、`logs/`、`data/`（运行期数据）、`docs/*.md` 全文（只抽读了 `k8s/README.md`、`agent/README.md`）、`PROMPT-FINAL.md`（94KB，历史提示词归档）。
+**未读（刻意跳过）**：`node_modules`、`.venv`、`__pycache__`、`dist`、`logs/`、`data/`（运行期数据）、`docs/*.md` 全文（只抽读了 `k8s/README.md`、`runtime-agent/README.md`）、`PROMPT-FINAL.md`（94KB，历史提示词归档）。
 
 **方法**：只读 `read`/`grep`/`find`/`wc`/`git log`（只读命令）。未执行 `alembic`、未启动服务、未安装依赖、未执行任何 git 写操作。

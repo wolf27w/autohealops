@@ -67,7 +67,7 @@
 | kubeconfig AES-256-GCM 加密存储（Python↔Go 互通） | 已实现 | `app/core/security.py:18-31`；`internal/k8sclient/crypto.go:22-56` | 有条件可用 | 单把静态 `ENCRYPTION_KEY`，无 KMS/无轮换；同一 key 还保护 DB 密码/主机私钥/AI key（07 §1.2 / 14 §1.4） |
 | kubeconfig 回显 / 下载接口 | 完全未实现（有意） | `api/clusters.py:787-806` 只有写入路径 | 不适用 | 安全正向，04/05 均确认 |
 | Agent 一键接入（签发客户端证书 + 渲染 install.yaml） | 已实现 | `api/clusters.py:212-500`；`app/agent_pki.py` | 有条件可用 | 06 §3。每次拉 install.yaml 重签一张证书，只增不减 |
-| agent pull 模式（平台直连 agent） | 部分实现 | `app/clients/executor_client.py:378-464`；`executor/cmd/agent/main.go:207-220` | 有条件可用 | 推送类能力（watcher/指标/事件）在 pull 下不启用（04 §8） |
+| agent pull 模式（平台直连 agent） | 部分实现 | `app/clients/executor_client.py:378-464`；`executor/cmd/runtime-agent/main.go:207-220` | 有条件可用 | 推送类能力（watcher/指标/事件）在 pull 下不启用（04 §8） |
 | in-cluster 自动接入 | 部分实现 | `executor/internal/bootstrap/incluster.go:33-106` | 不可用 | `k8s/` 没有平台自身 ClusterRole → 登记 healthy 但后续操作 forbidden（05 §1.8） |
 | 集群健康检查 | 已实现（弱） | `internal/health/checker.go:44-58` | 有条件可用 | 只查 `ServerVersion`，权限不足也判 healthy |
 | ServiceAccount / 凭据管理 | 已实现 | `api/service_accounts.py:23-31` | 有条件可用 | SA 列表是集群范围可读 |
@@ -127,7 +127,7 @@
 
 | 能力 | 实现程度 | 关键代码证据 | 生产可用性 | 备注 |
 |---|---|---|---|---|
-| gRPC HTTP/2 双向流隧道（push，mTLS） | 已实现 | `app/hub.py:252-350`；`executor/cmd/agent/main.go:242-453`；`proto/agent.proto:11-13` | 可用 | 06 §2。不是 WebSocket、不是轮询 |
+| gRPC HTTP/2 双向流隧道（push，mTLS） | 已实现 | `app/hub.py:252-350`；`executor/cmd/runtime-agent/main.go:242-453`；`proto/agent.proto:11-13` | 可用 | 06 §2。不是 WebSocket、不是轮询 |
 | 注册（token sha256 比对） | 已实现 | `app/hub.py:44-57` | 有条件可用 | 无失败计数/封禁；token 明文写在 agent Deployment args（`clusters.py:427`）→ 集群内可读（06 P0②） |
 | mTLS 客户端证书校验 | 已实现 | `app/hub.py:372-404`；`app/agent_pki.py:140-169` | 有条件可用 | 只做链校验，**证书不与 cluster_id 绑定**（无 CN 比对） |
 | CA / 证书管理面（签发/吊销/CRL/轮换） | 完全未实现 | `agent_pki.py` 全文；`api/clusters.py:648-659` 只清 token 哈希 | 不可用 | 1825 天有效、无 CRL/OCSP/到期提醒；revoke 不回收证书、不踢连接 |
@@ -265,7 +265,7 @@
 
 | 能力 | 实现程度 | 关键代码证据 | 生产可用性 | 备注 |
 |---|---|---|---|---|
-| Pod / Node 故障 watcher（executor 侧 + agent 侧） | 已实现 | `internal/watcher/pod_watcher.go`/`node_watcher.go`；`cmd/agent/main.go:305-330` | 可用 | 全 ns 监听，无用户维度；executor 是第二个 DB 写者（04 §1.5） |
+| Pod / Node 故障 watcher（executor 侧 + agent 侧） | 已实现 | `internal/watcher/pod_watcher.go`/`node_watcher.go`；`cmd/runtime-agent/main.go:305-330` | 可用 | 全 ns 监听，无用户维度；executor 是第二个 DB 写者（04 §1.5） |
 | 告警去重 / 聚合 / 限流 | 已实现 | `services/alert_merge.py`；`alert_grouping.py`；`alert_auto_service.py` | 可用 | 5 分钟窗口（README:46） |
 | 告警列表 / 详情 / 诊断 / 处置 | 已实现 | `api/alerts.py:60-640`（14 路由）；`api/diagnostic.py` | 有条件可用 | 无租户隔离 → 任意登录用户看全平台告警（12 ISO-01） |
 | 告警策略（policy） | 已实现 | `api/alert_policies.py:22-65` | 可用 | 全局对象，不能按项目配 |
@@ -295,7 +295,7 @@
 | 数据库迁移链健康度 | 已实现 | `api/alembic/versions` 123 个 revision，单 head `r81a1b2c3d4e5` | 可用 | 01 §1.6，无分叉 |
 | 部署：Compose（4 服务 + 中间件） | 已实现 | `docker-compose.yml`；`start.sh:97-116` | 有条件可用 | **compose 与代码不同步**：9099 未暴露/未注入 → Docker 下实时日志跟随指向容器内 localhost（01 OPS-01） |
 | 部署：K8s 清单（ingress/deployments/configmap/networkpolicy/backup cronjob） | 已实现 | `k8s/*.yaml` | 有条件可用 | NetworkPolicy 只保护 executor 与 ai-service，**不保护 agent-gateway(9095/9096) 与 api-server(8080)**（14 §1.3） |
-| 容器镜像硬化（非 root / digest 固定 / securityContext） | 完全未实现 | 4 个 Dockerfile 均无 `USER`；`grep securityContext k8s/*.yaml` = 0；6 个自建镜像全是 `:latest` | 不可用 | 仅 `agent/Dockerfile:53` 用了 `USER 1001`（17 §1.4/1.5） |
+| 容器镜像硬化（非 root / digest 固定 / securityContext） | 完全未实现 | 4 个 Dockerfile 均无 `USER`；`grep securityContext k8s/*.yaml` = 0；6 个自建镜像全是 `:latest` | 不可用 | 仅 `runtime-agent/Dockerfile:53` 用了 `USER 1001`（17 §1.4/1.5） |
 | 后端单测 | 已实现 | `api-server` 1,190 用例全过（1 skipped）；`ai-service` 100 全过；Go 25 passed / 3 skipped | 可用 | 16 §1.1-1.2 |
 | 核心链路单测（审批/审计/验证/RBAC/DB审批） | 完全未实现 | 5 个模块 0 引用：`approval_service.py`、`audit_service.py`、`rbac_service.py`、`db_approval_service.py`、`action_verify.py` | 不可用 | 16 §5.1 |
 | 前端测试 | 完全未实现 | `console/package.json:6-10` 只有 dev/build/preview | 不可用 | 147 个 ts/tsx、35k 行，0 测试 |

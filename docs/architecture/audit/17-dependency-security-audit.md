@@ -11,8 +11,8 @@
 
 1. **锁定情况总体合格**：Python 两个 `requirements.txt` 全部 `==` 精确锁定（api 18 项、ai 12 项）；Go 有 `go.sum`（208 行）；前端有 `package-lock.json`（v3，331 个包，330 条 integrity）——**无 `*`、无 `latest`、无版本范围依赖**（除 package.json 的 `^` 语义版本，已被 lock 固定）。
 2. **但有一个 P1 级漏声明**：`api/requirements.txt` **缺 `ldap3`、`dingtalk-stream`、`lark-oapi`** 三个实际被代码 import 的包。它们恰好是「LDAP 登录」和「钉钉/飞书长连接审批闭环」的依赖 —— 按 requirements 构建的生产镜像里，这两个能力会**静默降级**（代码有 try/except 兜底，只打一条 warning）。
-3. **Go 构建版本自相矛盾（P1）**：`executor/go.mod:3` 是 `go 1.26.6`，而 `executor/Dockerfile:2` 是 `golang:1.22-alpine`、CI 是 `go-version: '1.22'`。多阶段构建要成功只能靠 `GOTOOLCHAIN=auto` 在构建时**联网下载 1.26.6 工具链**；离线/受限网络构建直接失败。同仓库 `agent/Dockerfile` 用的是 `golang:1.26-alpine` 且显式 `ENV GOTOOLCHAIN=auto`——说明这是漏改。
-4. **4 个容器镜像全部以 root 运行**：`api-server`、`ai-service`、`frontend`、`k8s-executor` 的 Dockerfile 均无 `USER`，k8s 清单里也**无任何 `securityContext`**（`grep securityContext k8s/*.yaml` → 0）。仅 `agent/Dockerfile:53` 用了 `USER 1001`（做得对）。
+3. **Go 构建版本自相矛盾（P1）**：`executor/go.mod:3` 是 `go 1.26.6`，而 `executor/Dockerfile:2` 是 `golang:1.22-alpine`、CI 是 `go-version: '1.22'`。多阶段构建要成功只能靠 `GOTOOLCHAIN=auto` 在构建时**联网下载 1.26.6 工具链**；离线/受限网络构建直接失败。同仓库 `runtime-agent/Dockerfile` 用的是 `golang:1.26-alpine` 且显式 `ENV GOTOOLCHAIN=auto`——说明这是漏改。
+4. **4 个容器镜像全部以 root 运行**：`api-server`、`ai-service`、`frontend`、`k8s-executor` 的 Dockerfile 均无 `USER`，k8s 清单里也**无任何 `securityContext`**（`grep securityContext k8s/*.yaml` → 0）。仅 `runtime-agent/Dockerfile:53` 用了 `USER 1001`（做得对）。
 5. **镜像不可复现（P2）**：k8s 清单里 6 个自建镜像全是 `:latest`；基础镜像 `nginx:alpine`、`alpine:latest` 浮动标签，全部无 digest 固定。
 6. **前端镜像构建绕过了 lockfile（P2）**：`console/Dockerfile` 只 `COPY package.json ./` 然后 `npm install`，**没拷 `package-lock.json`** → 每次构建按 `^` 范围重新解析，可能装到未经测试的新版本（与本地 `npm ci` 行为不同）。
 7. **离线可确认的漏洞 4 项**：`python-jose 3.3.0`（CVE-2024-33663 / CVE-2024-33664，修复版 3.4.0）、其传递依赖 `ecdsa 0.19.2`（CVE-2024-23342，上游明确不修）、`starlette 0.38.6`（CVE-2024-47874，修复版 0.40.0）、前端 `esbuild 0.21.5`（GHSA-67mh-4wv8-2f99，仅 dev server 受影响）。均为 P2/P3，非「立刻可被利用的 RCE」。
@@ -213,7 +213,7 @@ grep -rn "securityContext\|runAsNonRoot\|readOnlyRootFilesystem\|allowPrivilegeE
 |---|---|---|
 | pip 源 | 未自定义（Dockerfile/CI 均用默认 PyPI） | ⚠️ 无内网镜像、无 `--require-hashes` |
 | npm registry | 无 `.npmrc`，默认 registry.npmjs.org | ⚠️ 锁文件有 integrity，风险可控 |
-| Go proxy | `executor/Dockerfile:6 ENV GOPROXY=https://goproxy.cn,direct`；`agent/Dockerfile` 默认同；CI 用默认 | ⚠️ 第三方中转（国内镜像），`direct` 兜底；CI 与镜像构建走的源不同 → 行为可能不一致 |
+| Go proxy | `executor/Dockerfile:6 ENV GOPROXY=https://goproxy.cn,direct`；`runtime-agent/Dockerfile` 默认同；CI 用默认 | ⚠️ 第三方中转（国内镜像），`direct` 兜底；CI 与镜像构建走的源不同 → 行为可能不一致 |
 | postinstall 脚本 | `grep postinstall\|preinstall\|prepare console/package.json` → **0** | ✅ |
 | 依赖数量 | 331 个 npm 包、52 个 Go 间接依赖、18+12 Python 直接依赖 | 中等，可接受 |
 | 传递依赖审计 | 无 SBOM、无 `pip freeze` 快照入库、无 Renovate/Dependabot 配置 | ❌（`.github/` 下只有 ci.yml） |
@@ -236,7 +236,7 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 | 检查 | 结果 |
 |---|---|
 | 硬编码 AK/SK、私钥、token | ✅ 零命中 |
-| `.env` 是否入库 | ✅ 未跟踪（`git ls-files | grep env` → 仅 `.env.example`、`agent/examples/agent.env.example`） |
+| `.env` 是否入库 | ✅ 未跟踪（`git ls-files | grep env` → 仅 `.env.example`、`runtime-agent/examples/agent.env.example`） |
 | `.env.bak-*` | ✅ 被 `.gitignore:3` 忽略且未跟踪 |
 | 平台 CA 私钥（`data/agent-ca/`） | ✅ 被忽略（`.gitignore` 显式注释「严禁入库」） |
 | `k8s/generated/`（真实 Secret 生成物） | ✅ 被忽略，`git ls-files k8s/generated` 为空 |
@@ -273,7 +273,7 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 | 动作 | 具体改动 | 收益 |
 |---|---|---|
 | 补 3 个漏声明依赖 | `api/requirements.txt` 追加 `ldap3==2.9.1`、`dingtalk-stream==0.24.3`、`lark-oapi==1.7.3` | 修复 P1 功能静默缺失 |
-| 修 Go 构建版本 | `executor/Dockerfile` 改 `FROM golang:1.26-alpine`（对齐 `agent/Dockerfile`），并显式 `ENV GOTOOLCHAIN=local`；CI `go-version: '1.26'` | 消除「靠联网拉工具链」的隐式依赖 |
+| 修 Go 构建版本 | `executor/Dockerfile` 改 `FROM golang:1.26-alpine`（对齐 `runtime-agent/Dockerfile`），并显式 `ENV GOTOOLCHAIN=local`；CI `go-version: '1.26'` | 消除「靠联网拉工具链」的隐式依赖 |
 | 前端镜像用 lock | `COPY package.json package-lock.json ./` + `RUN npm ci --no-audit --no-fund` | 构建可复现 |
 | 镜像 tag 去 latest | 部署改 `:${GIT_SHA}` 或语义版本；`nginx:alpine` → `nginx:1.27-alpine`、`alpine:latest` → `alpine:3.20` | 可回滚、可追溯 |
 | python-jose 升 3.4.0 | 3.4.0 修复 CVE-2024-33663/33664，API 兼容 | 消除 DoS |
@@ -298,8 +298,8 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题名称：k8s-executor 构建链 Go 版本矛盾（Dockerfile/CI 1.22 vs go.mod 1.26.6）
 问题等级：P1
 所属模块：构建/交付
-问题描述：go.mod 声明 go 1.26.6，Dockerfile 用 golang:1.22-alpine 且未设 GOTOOLCHAIN，CI 用 go-version 1.22；构建成功依赖 GOTOOLCHAIN=auto 联网下载新工具链，离线/内网构建必失败。同仓 agent/Dockerfile 已正确用 1.26 且显式 GOTOOLCHAIN=auto，说明 executor 侧漏改。
-代码位置：executor/Dockerfile:2；.github/workflows/ci.yml:28；executor/go.mod:3；对比 agent/Dockerfile:16-21
+问题描述：go.mod 声明 go 1.26.6，Dockerfile 用 golang:1.22-alpine 且未设 GOTOOLCHAIN，CI 用 go-version 1.22；构建成功依赖 GOTOOLCHAIN=auto 联网下载新工具链，离线/内网构建必失败。同仓 runtime-agent/Dockerfile 已正确用 1.26 且显式 GOTOOLCHAIN=auto，说明 executor 侧漏改。
+代码位置：executor/Dockerfile:2；.github/workflows/ci.yml:28；executor/go.mod:3；对比 runtime-agent/Dockerfile:16-21
 涉及函数或类：—
 调用链：docker build → go mod download → go build ./cmd/executor
 根本原因：升级 go.mod 时未同步 Dockerfile 与 CI
@@ -427,7 +427,7 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题等级：P3
 所属模块：供应链
 问题描述：executor/agent 的 Dockerfile 设 GOPROXY=https://goproxy.cn,direct；CI 未设置（走默认 proxy.golang.org）。两条构建路径拉包源不同，且 goproxy.cn 是第三方中转。
-代码位置：executor/Dockerfile:6；agent/Dockerfile:19
+代码位置：executor/Dockerfile:6；runtime-agent/Dockerfile:19
 涉及函数或类：—
 调用链：docker build → go mod download
 根本原因：国内网络加速
@@ -474,10 +474,10 @@ grep -rnIE "(token|secret|password|api_key)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=
 问题名称：agent 镜像固定 GOARCH=amd64；与 executor 镜像 Go 版本不一致
 问题等级：P3
 所属模块：agent 交付
-问题描述：agent/Dockerfile 构建时 `GOOS=linux GOARCH=amd64` 写死；同仓 executor/Dockerfile 用 1.22 而 agent 用 1.26。
-代码位置：agent/Dockerfile:33-35；executor/Dockerfile:2
+问题描述：runtime-agent/Dockerfile 构建时 `GOOS=linux GOARCH=amd64` 写死；同仓 executor/Dockerfile 用 1.22 而 agent 用 1.26。
+代码位置：runtime-agent/Dockerfile:33-35；executor/Dockerfile:2
 涉及函数或类：—
-调用链：docker build → go build ./cmd/agent
+调用链：docker build → go build ./cmd/runtime-agent
 根本原因：为简化构建
 可能影响：ARM 集群（如鲲鹏/Apple Silicon 测试集群）无法使用该镜像；两个二进制由不同 Go 版本编译，行为可能细微不同
 修改建议：用 buildx `--platform` 或 `ARG TARGETARCH` 传 GOARCH；统一 Go 版本

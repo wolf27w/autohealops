@@ -515,7 +515,7 @@ B1、B3。
 B1。
 
 ### 影响文件
-`executor/cmd/agent/**`、`internal/runtime/**`（新增）、Dockerfile、安装模板。
+`executor/cmd/runtime-agent/**`、`internal/runtime/**`（新增）、Dockerfile、安装模板。
 
 ---
 

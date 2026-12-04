@@ -3,7 +3,7 @@
 - 审计对象：`/Users/wolf/Documents/project/autohealops`
 - 审计方式：**只读**源码审计（未修改任何代码/配置/依赖，未安装依赖，未连接生产/测试环境，未对线上发请求，未执行 git 写操作）
 - 范围：密钥与凭据、网络暴露面、注入面、文件操作、WS/SSE 鉴权、CORS/CSRF、SSRF 与内网探测、反序列化、日志泄露、前端安全、依赖与镜像
-- 说明：`.env` 存在于工作区但**未被 git 跟踪**（`git ls-files | grep env` 仅返回 `.env.example` 与 `agent/examples/agent.env.example`）；本文只列键名与风险，不复述真实值。
+- 说明：`.env` 存在于工作区但**未被 git 跟踪**（`git ls-files | grep env` 仅返回 `.env.example` 与 `runtime-agent/examples/agent.env.example`）；本文只列键名与风险，不复述真实值。
 - 结论口径：所有结论带 `文件:行`；无法确认的写「暂时无法确认」
 
 ---

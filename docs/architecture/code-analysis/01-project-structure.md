@@ -11,7 +11,7 @@
 ## 0. 结论摘要
 
 1. 【事实】这是一个 **模块化单体 + 卫星执行器** 结构：`api-server` 是唯一对外 API 与业务中枢（67 个 API 文件、495 个路由装饰器、109 个 service、59 个模型文件、123 个迁移），`ai-service` / `k8s-executor` / agent 都是它的能力外延。
-2. 【事实】`agent/` 一级目录**不含任何 Go 源码**，只是构建与部署物料；agent 真实源码在 `executor/cmd/agent`，与 executor 同属一个 Go module。
+2. 【事实】`agent/` 一级目录**不含任何 Go 源码**，只是构建与部署物料；agent 真实源码在 `executor/cmd/runtime-agent`，与 executor 同属一个 Go module。
 3. 【事实】`api-server` 明显过载：单个 `main.py` 承载全部后台调度（26 处 `create_task`），单个 `api/resources.py` 2,883 行覆盖 7 个业务域，单个 `services/alert_auto_service.py` 3,867 行覆盖 10 个子域。
 4. 【事实】存在可确认的历史遗留与重复：2 个前端孤儿页面、5 对跨服务同名但实现分叉的核心模块、2 份重复的 proto 契约、ai-service 重复定义 14 张表、123 个迁移中多组 `add → drop → add`。
 5. 【推断】结构问题的主因不是「目录分得不够细」，而是**分层边界没有约束**：api 层直接写 SQL、直调 gRPC，service 之间互相 import，跨服务靠「口头契约」共享表结构。
@@ -39,14 +39,14 @@
 
 | 目录 | 实际作用 | 证据 |
 |---|---|---|
-| `agent/` | agent 的 Dockerfile / Makefile / install.yaml 示例 / 预编译二进制，**0 个 .go 文件** | `agent/README.md:15-31` 明确「Go 源码在 executor/cmd/agent」；`agent/Makefile:22-23` 编译 `./cmd/agent` |
+| `agent/` | agent 的 Dockerfile / Makefile / install.yaml 示例 / 预编译二进制，**0 个 .go 文件** | `runtime-agent/README.md:15-31` 明确「Go 源码在 executor/cmd/runtime-agent」；`runtime-agent/Makefile:22-23` 编译 `./cmd/runtime-agent` |
 | `ai/` | FastAPI AI 服务：诊断、方案、验证、RAG、Embedding、Prompt 管理 | `ai/app/main.py:34`；`app/api/core_api.py:13-83`、`aux_api.py:17-765` |
 | `api/` | 唯一对外 API + 全部业务编排 + 平台库 schema owner（alembic） | `api/app/main.py:573`；`alembic/versions/` 123 个版本 |
 | `data/` | **运行产物**，非源码：agent CA 私钥、961 个诊断会话 jsonl、Oracle Instant Client | `data/agent-ca/ca.key`、`data/agent-sessions/100.jsonl`、`data/oracle_clients/.../libclntsh.dylib` |
 | `docs/` | 需求/设计/审计/运维手册/原型 HTML，约 117 个 md | `docs/ARCHITECTURE.md`、`docs/architecture/audit/01~23` |
 | `console/` | React SPA + nginx 静态托管 | `console/src/main.tsx:34`、`src/App.tsx:124` |
 | `k8s/` | 15 份部署清单（Deployment/Service/Ingress/HPA/PDB/NetworkPolicy/PVC/备份 CronJob） | `k8s/deployments.yaml:13,83,144,196,250` |
-| `executor/` | Go：executor 与 agent 双入口 + 20 余个 internal 包 | `executor/cmd/executor/main.go:33`、`cmd/agent/main.go:84` |
+| `executor/` | Go：executor 与 agent 双入口 + 20 余个 internal 包 | `executor/cmd/executor/main.go:33`、`cmd/runtime-agent/main.go:84` |
 | `logs/` | 运行日志、轮转归档、JSON 备份（含 `executor.log` 约 875MB） | `logs/executor.log`、`logs/archive/` |
 | `scripts/` | 运维脚本 18 个：CI、备份/恢复、发布/回滚、日志轮转、数据修复 | `scripts/ci_check.sh:8-40`、`scripts/merge_duplicate_alerts.py` |
 | `templates/` | **UI 换肤素材**，不参与构建：before/after 截图、5 套 HTML 候选稿、无头浏览器截图脚本 | `templates/README.md:1-11,33-45`；`templates/tools/shot.mjs` |
@@ -87,7 +87,7 @@
 
 ### 3.4 `executor/`
 
-`cmd/executor/main.go:33` 与 `cmd/agent/main.go:84` 两个 main 共用 `internal/` 20+ 包：`executor/`（真实 K8s 动作）、`watcher/`（Pod/Node 故障检测 + sink）、`k8sclient/`（多集群管理与 AES-GCM 解密）、`agentbridge/`（进程内 gRPC 反代 + pull 服务）、`agentdb/`、`eventstore/`、`grpc/`（1,126 行统一 server）、`quota/`、`prometheus/`、`script/`、`logstream/`。`proto/` 同时放 `.proto` 与 `.pb.go` 生成码。
+`cmd/executor/main.go:33` 与 `cmd/runtime-agent/main.go:84` 两个 main 共用 `internal/` 20+ 包：`executor/`（真实 K8s 动作）、`watcher/`（Pod/Node 故障检测 + sink）、`k8sclient/`（多集群管理与 AES-GCM 解密）、`agentbridge/`（进程内 gRPC 反代 + pull 服务）、`agentdb/`、`eventstore/`、`grpc/`（1,126 行统一 server）、`quota/`、`prometheus/`、`script/`、`logstream/`。`proto/` 同时放 `.proto` 与 `.pb.go` 生成码。
 
 ### 3.5 `agent/`
 
@@ -103,7 +103,7 @@
 | api-server | `main.py:573`；lifespan `:544` | `api/`、`services/`、`models/`、`clients/` | Alert / RepairPlan / Approval / Cluster / Ticket / KnowledgeEntry | :8080 HTTP；:9095 agent 网关（inproc） | MySQL、Redis、ai-service、k8s-executor、ES、Prometheus | 内嵌 gRPC 网关 `hub.py` 440 行；api 层直接写 SQL（`resources.py:491`）【事实】 |
 | ai-service | `main.py:34` | model_adapter / diagnosis_service / prompt_engine / rag_service | AIModelConfig / PromptTemplate / KnowledgeEntry / AIDiagnosisResult | :9000 HTTP（内部令牌） | 同一 MySQL、LLM API、ES | `models/__init__.py` 直连平台库并维护自有 ORM【事实】 |
 | k8s-executor | `cmd/executor/main.go:33` | `internal/executor`、`watcher`、`k8sclient`、`grpc` | Cluster kubeconfig / Pod / Watcher 事件 | gRPC :9090、日志流 :9099 | MySQL（**直写 alerts**）、K8s API、Prometheus | watcher 直接 GORM 写平台中心库（`internal/watcher/sink.go:137-144`）【事实】 |
-| agent | `executor/cmd/agent/main.go:84` | `agentbridge`、`watcher`、`agentdb`、`eventstore` | 隧道帧、集群内采集数据 | 主动外连 :9095（mTLS）；pull 模式 :9100 | 平台网关、被管集群 K8s API | 二进制内嵌完整 `ExecutorService`（`main.go:142-143`、`bridge.go:116-127`），既是客户端又是服务端【事实】 |
+| agent | `executor/cmd/runtime-agent/main.go:84` | `agentbridge`、`watcher`、`agentdb`、`eventstore` | 隧道帧、集群内采集数据 | 主动外连 :9095（mTLS）；pull 模式 :9100 | 平台网关、被管集群 K8s API | 二进制内嵌完整 `ExecutorService`（`main.go:142-143`、`bridge.go:116-127`），既是客户端又是服务端【事实】 |
 
 ---
 

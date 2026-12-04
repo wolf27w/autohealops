@@ -148,7 +148,7 @@
 
 【事实】连续调用序列：
 
-1. `G/cmd/agent/main.go:84 main` 解析 flag：`-platform=127.0.0.1:9095`(`:85`)、`-token`(`:87`)、`-ca/-cert/-key-file`(`:91-93`)、`-mode`(`:101`)
+1. `G/cmd/runtime-agent/main.go:84 main` 解析 flag：`-platform=127.0.0.1:9095`(`:85`)、`-token`(`:87`)、`-ca/-cert/-key-file`(`:91-93`)、`-mode`(`:101`)
 2. `main.go:126 buildRestConfig` / `:148 agentdb.LoadConfigs` / `:158 agentbridge.New`（起进程内 ExecutorService）
 3. `main.go:167-191` 读 CA 与证书，`credentials.NewTLS`(`:187`)；**无证书时回退明文**(`:190`)
 4. `main.go:195-199` 追加 gRPC keepalive（30s/10s）
@@ -161,7 +161,7 @@
 11. **心跳结论**：协议两端都有分支，但**无应用层心跳发起方** —— agent 仅 `case "ping" → pong`（`main.go:352-353`），平台仅 `elif f.type=="pong": pass`（`hub.py:318-319`），全仓无 `type="ping"` 构造点，`agent_last_seen_at` 只在注册 `:51` 写一次。真正保活是 gRPC/HTTP2 keepalive（`main.go:195-199`、`hub.py:361-369`）。【推断】ping/pong 为遗留死代码
 12. 任务下发：`A/clients/executor_client.py:581 execute_command` → `:466 _agent_call` → `:131 _gateway_call` → `hub.py:135 call`（通用路径 `:257 _TunnelAwareStub.__getattr__._call`）
 13. `hub.py:141-145 call`：`uuid4` 生成 `req_id`、`pending[req_id]=slot`、`a.out.put(type="request")`；`:331-337` 从队列 `yield` 下发
-14. `G/cmd/agent/main.go:362-366` → `:455 handleRequest`（DB 类方法例外直查 `:460-584`）→ `:585 bridge.Call`
+14. `G/cmd/runtime-agent/main.go:362-366` → `:455 handleRequest`（DB 类方法例外直查 `:460-584`）→ `:585 bridge.Call`
 15. `G/internal/agentbridge/bridge.go:260 Call` → `:273 conn.Invoke` → 进程内 `G/internal/grpc/server.go:128 ExecuteCommand`（或对应 RPC）
 16. 回传：`main.go:457-591` 组 `response` 帧 → `:364 send` → `hub.py:303-310` 按 `req_id` 找 slot 并 `event.set()` → `:147-153` 返回 payload（`executor_client.py:471 resp_cls.FromString`）；流式对应 `hub.py:159 stream_call` / `main.go:367-428`
 
