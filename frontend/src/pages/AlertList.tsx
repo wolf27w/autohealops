@@ -1,5 +1,5 @@
 // 告警列表页：筛选 + 表格 + 批量解决 + 行展开诊断 + 日志查看（诊断已自动，保留手动重试）
-import { envLabel, envColor } from '../utils/env'
+import { envLabel, envColor, ENV_OPTIONS } from '../utils/env'
 import { useEffect, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -147,7 +147,7 @@ export default function AlertList() {
     <div>
       <Space style={{ marginBottom: 16 }} wrap>
         <Select placeholder="环境" allowClear style={{ width: 120 }} onChange={(v) => { setEnv(v); setPage(1) }}
-          options={[{ value: 'qa', label: 'qa' }, { value: 'release', label: 'release' }, { value: 'prod', label: 'prod' }]} />
+          options={ENV_OPTIONS.map((e) => ({ value: e.value, label: e.label }))} />
         <Select placeholder="严重级别" allowClear style={{ width: 140 }} onChange={(v) => { setSeverity(v); setPage(1) }}
           options={['critical', 'high', 'medium', 'low'].map((s) => ({ value: s, label: s }))} />
         <Select placeholder="故障族（L2）" allowClear style={{ width: 150 }} onChange={(v) => { setFaultFamily(v); setPage(1) }}
