@@ -73,21 +73,20 @@ curl http://localhost:8080/health
 | namespace.yaml | autohealops 命名空间 |
 | configmap.yaml | 三个服务各自的非敏感配置（含集群内 Service 地址） |
 | secret.example.yaml | 敏感配置**模板**（占位值，不能直接上线） |
-| deployments.yaml | 4 个 Deployment（探针 + envFrom + agent CA 卷） |
+| deployments.yaml | 各服务 Deployment（探针 + envFrom + agent CA 卷；executor 拆 grpc/logstream 两个实例） |
+| gateway.yaml | 统一 API 网关 Deployment（唯一对外 HTTP 入口） |
 | services.yaml | 各服务 Service（一个 Service 一个端口；含 gateway、agent 网关 9095/内部 9096、日志流 9099） |
 | pvc-agent-ca.yaml | 平台自建 CA 持久卷（agent 隧道 mTLS 用） |
-| ingress.yaml | 入口（/ → frontend，/api/v1 → api-server） |
+| ingress.yaml | 入口（全部流量 → gateway；gateway 内再分发 /api/v1、/mcp、/） |
 | hpa.yaml | ai-service 自动扩缩容（api-server 暂不做 HPA，见下） |
 | pdb.yaml | Pod 中断预算 |
-| networkpolicy.yaml | 网络策略（ai-service/executor 只允许 api-server 入站） |
+| networkpolicy.yaml | 网络策略（gateway→frontend/api-server；api-server→executor/ai-service/agent-gateway；最小调用面） |
 | backup-cronjob.yaml | 每日备份 |
 
 ### 关键部署约束
 
-1. **api-server 固定 1 副本**：agent 反向隧道网关的连接注册表在进程内
-   （`api-server/app/agent_gateway.py` 的 `_agents`）。多副本时 agent 只挂在其中一个 Pod，
-   其它副本转发不到 → 调用失败。要 api-server 多副本 HA，必须先把网关拆成独立 Deployment（未实施）。
-   因此 `strategy` 用 `Recreate`（agent CA 是 RWO 卷，滚动更新会卡在挂载上）。
+1. **api-server 可多副本**：`AGENT_GATEWAY_MODE=remote`，隧道网关由独立 `agent-gateway` Deployment 承载
+   （agent 连接注册表不再在 api-server 进程内）。agent-gateway 自身固定 1 副本（Recreate + RWO CA 卷）。
 2. **k8s-executor 固定 1 副本**：有状态 watcher，多副本会重复 watch 同一集群导致告警重复，**不配置 HPA**。
 3. **`autohealops-agent-ca` PVC 必须持久化**：CA 私钥丢了 → 所有已下发 agent 的客户端证书失效，
    要逐集群重新拉 install.yaml。
@@ -107,6 +106,7 @@ kubectl apply -f k8s/pvc-agent-ca.yaml
 kubectl apply -f k8s/generated/configmap.yaml
 kubectl apply -f k8s/generated/secret.yaml
 kubectl apply -f k8s/deployments.yaml
+kubectl apply -f k8s/gateway.yaml
 kubectl apply -f k8s/services.yaml
 kubectl apply -f k8s/hpa.yaml -f k8s/pdb.yaml -f k8s/networkpolicy.yaml
 kubectl apply -f k8s/ingress.yaml
