@@ -100,7 +100,7 @@
 | `api/` | Python 3.11 + FastAPI + SQLAlchemy2(async) + Alembic | 唯一对外入口：66 路由模块 / 499 端点 / 约 150 个 service / 90+ 模型 |
 | `ai/` | FastAPI + OpenAI/DeepSeek/Claude 适配 | 多模型降级与仲裁、ReAct 决策、Prompt 版本灰度、RAG、Embedding、SQL/JVM 分析 |
 | `executor/` | Go + gRPC + client-go | 约 50 个 RPC（3 个流）、Pod/Node watcher、命令执行/回滚、批量、配额、Prometheus 代理、日志流 9099 |
-| `agent/` + `cmd/agent` | Go 单二进制 + gRPC 双向流 | 集群内 agent，mTLS 反向隧道至 `agent-gateway` 9095 → 9096 |
+| `agent/` + `cmd/runtime-agent` | Go 单二进制 + gRPC 双向流 | 集群内 agent，mTLS 反向隧道至 `agent-gateway` 9095 → 9096 |
 | 基础设施 | MySQL（平台库，executor 双写）、Redis（锁/缓存/黑名单）、可选 ES / Prometheus | 无消息队列，用 Redis 锁 + DB 轮询 + HTTP 回调替代 |
 
 ### 2.2 功能模块（按业务域）

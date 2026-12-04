@@ -479,7 +479,7 @@ execute_approved_plan(plan_id)
 问题等级：P0
 所属模块：执行（agent 接入）
 问题描述：安装模板为 pull 模式创建 type=NodePort 的 Service（可选 nodePort），agent 侧 pull-token 为空时 pullAuthOK 直接放行；未配置证书时 gRPC 明文。agent 挂载的 ClusterRole 是 apiGroups/resources 全量 + create/update/patch/delete + impersonate。bridge 暴露完整 ExecutorService（含 ExecuteCommand/ExecutePlan）。
-代码位置：api/app/api/clusters.py:395-426,444-455；executor/internal/agentbridge/bridge.go:164-240；executor/cmd/agent/main.go:103,214-215
+代码位置：api/app/api/clusters.py:395-426,444-455；executor/internal/agentbridge/bridge.go:164-240；executor/cmd/runtime-agent/main.go:103,214-215
 涉及函数或类：ServePull / pullUnaryAuth / pullAuthOK / Bridge.Call
 调用链：外部 → NodePort 9100 → agent ExecutorService → 集群 API
 根本原因：pull 模式为「内网调试」放宽了认证，但安装模板默认暴露 NodePort。

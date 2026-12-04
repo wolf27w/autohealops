@@ -25,7 +25,7 @@
 | api-server → ai-service | HTTP :9000 | `api/app/clients/ai_client.py:12-124`（`_post:21`），`config.py:40` | `X-Internal-Token = JWT_SECRET_KEY`（`ai_client.py:28`） |
 | api-server → k8s-executor | gRPC :9090 | `api/app/clients/executor_client.py:544-1407`，`acall:549` | 无（Go 侧裸 `grpc.NewServer()`，`cmd/executor/main.go:95-109`） |
 | api-server ↔ agent-gateway | 进程内 / gRPC :9096 | `hub.py:135 call`、`hub_service.py:25-75` | inproc 无；remote 无 |
-| agent → agent-gateway | gRPC 双向流 :9095 | `executor/cmd/agent/main.go:246-247`、`api/app/hub.py:253` | mTLS 客户端证书 + token sha256（`hub.py:32-55`） |
+| agent → agent-gateway | gRPC 双向流 :9095 | `executor/cmd/runtime-agent/main.go:246-247`、`api/app/hub.py:253` | mTLS 客户端证书 + token sha256（`hub.py:32-55`） |
 | api-server → agent（pull） | gRPC :9100 | `executor_client.py:382-464` | Bearer token（`agentbridge/bridge.go:180-246`） |
 | executor / agent → MySQL | GORM / SQL | `executor/internal/watcher/sink.go:137-144`、`internal/database/db.go` | 同一 `DATABASE_URL` |
 | executor / agent → K8s API | client-go | `internal/k8sclient/manager.go`、`internal/executor/` | kubeconfig / in-cluster SA |

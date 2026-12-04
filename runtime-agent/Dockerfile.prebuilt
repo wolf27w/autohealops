@@ -5,7 +5,7 @@
 #
 # 构建方式（推荐）：本机交叉编译 → 传到有 docker 的机器上 build（不依赖目标机 Go 环境）
 #   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
-#     -ldflags "-s -w -X main.version=<版本>" -o /tmp/apiops-agent ./cmd/agent
+#     -ldflags "-s -w -X main.version=<版本>" -o /tmp/apiops-agent ./cmd/runtime-agent
 #   scp /tmp/apiops-agent Dockerfile.agent root@host:/tmp/agent-build/
 #   docker build -f Dockerfile.agent -t harbor.efreight.cn/ops/apiops-agent:<版本> .
 #

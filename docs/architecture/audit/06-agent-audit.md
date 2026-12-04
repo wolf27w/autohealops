@@ -1,6 +1,6 @@
 # 06 Agent 通道审计报告（AutoHealOps）
 
-- 审计对象：集群内 `agent`（`executor/cmd/agent`）↔ 平台 `agent-gateway`（`api/app/hub.py`）的接入、认证、任务下发与执行链路
+- 审计对象：集群内 `agent`（`executor/cmd/runtime-agent`）↔ 平台 `agent-gateway`（`api/app/hub.py`）的接入、认证、任务下发与执行链路
 - 审计方式：**只读**源码审计（未修改任何文件、未装依赖、未连任何环境、未做 git 写操作；仅新建本报告）
 - 结论口径：所有结论带 `文件:行`；无法从源码确认的写「暂时无法确认」
 - 覆盖文件见第 14 节
@@ -422,7 +422,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
 代码位置：
   api/app/hub.py:147-150（只 pop pending）
   api/app/hub.py:145（下发帧无 deadline/cancel 语义）
-  executor/cmd/agent/main.go:362-365（request 同步执行，无 ctx 取消通道）
+  executor/cmd/runtime-agent/main.go:362-365（request 同步执行，无 ctx 取消通道）
 涉及函数或类：hub.call、handleRequest、bridge.Call
 调用链：acall(timeout=30) → call() wait 超时 → raise → 前端 500；agent 仍继续 → k8s 变更生效
 根本原因：协议只有 request/response，没有 cancel 帧；req_id 不承载截止时间
@@ -447,7 +447,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
   请求全部排队，等满平台 30s 超时后集体失败。平台侧 a.out 是无界 queue.Queue，队列积压
   既无上限也无监控。
 代码位置：
-  executor/cmd/agent/main.go:362-365
+  executor/cmd/runtime-agent/main.go:362-365
   executor/internal/agentbridge/bridge.go:260-285（Invoke 同步阻塞）
   api/app/hub.py:92（无界 queue.Queue）
   api/app/hub.py:361-362（网关 20 线程 = 最多 20 条隧道）
@@ -619,7 +619,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
   掉线完全依赖 keepalive + _agents 内存对象，缺少应用层证据。
 代码位置：
   executor/proto/agent.proto:16
-  executor/cmd/agent/main.go:352-353（pong 应答，永不到达）
+  executor/cmd/runtime-agent/main.go:352-353（pong 应答，永不到达）
   api/app/hub.py:318-319（只 pass）
   api/app/hub.py:51（last_seen 唯一写入点）
 涉及函数或类：_Servicer.Tunnel、runTunnel
@@ -646,7 +646,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
   rollback。方法名改一端即运行时报 unknown method，且 DropDatabase/ImportSqlRaw 没有
   「agent 版本不足」的友好提示与审批。
 代码位置：
-  executor/cmd/agent/main.go:460-583
+  executor/cmd/runtime-agent/main.go:460-583
   api/app/clients/executor_client.py:161-179
 涉及函数或类：handleRequest、_FEATURE_REQUIRED、_METHOD_TO_FEATURE
 调用链：平台 _gateway_call(cid, "DropDatabase", json) → agent 字符串匹配 → agentdb 执行
@@ -670,7 +670,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
   DeleteResource / RunScript / DB 旁路方法完全不走白名单。SafetyCheck 是子串黑名单，
   对 "sh -c 'rm -rf /'" 这类容器内命令无效。
 代码位置：
-  executor/cmd/agent/main.go:33
+  executor/cmd/runtime-agent/main.go:33
   executor/internal/executor/execute.go:104-131（白名单+黑名单）
   executor/internal/executor/execute.go:220-273（ExecuteCommand 专用）
 涉及函数或类：Executor.WhitelistCheck、SafetyCheck、dispatch
@@ -722,7 +722,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
 代码位置：
   executor/proto/agent/agent.proto:21（bytes payload 无限制）
   api/app/hub.py:92（无界队列）
-  executor/cmd/agent/main.go:368-373（stream 缓冲 64）
+  executor/cmd/runtime-agent/main.go:368-373（stream 缓冲 64）
 涉及函数或类：AgentFrame、_AgentConn.out、runTunnel
 调用链：ListMiscResources 大集群 → 单响应数十 MB → 网关内存上涨
 根本原因：未设置 gRPC max message size 与队列上限
@@ -783,7 +783,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
 **精读（全文）**
 - `executor/proto/agent.proto`（29 行）
 - `executor/proto/executor.proto`（服务与 RPC 列表，49 个）
-- `executor/cmd/agent/main.go`（821 行，全文）
+- `executor/cmd/runtime-agent/main.go`（821 行，全文）
 - `executor/internal/agentbridge/bridge.go`（407 行，全文）
 - `executor/internal/executor/execute.go`（白名单/黑名单/分发，1-340）
 - `executor/internal/script/runner.go`（119 行）
@@ -799,7 +799,7 @@ async def build_impersonation_groups(user: User) -> list[str]:
 - `api/app/main.py:181-270`（agent 健康循环 / pull 刷新）
 - `api/app/api/resources.py`（鉴权点分布 + exec_pod）
 - `k8s/deployments.yaml:1-160`（api-server / agent-gateway）、`k8s/services.yaml:70-100`、`k8s/pvc-agent-ca.yaml`
-- `agent/Dockerfile`、`agent/examples/agent.env.example`、`agent/examples/install.yaml.example`
+- `runtime-agent/Dockerfile`、`runtime-agent/examples/agent.env.example`、`runtime-agent/examples/install.yaml.example`
 
 **扫描式阅读**
 - `grep AgentFrame` / `grep agent_last_seen_at` / `grep build_impersonation_groups` / `grep ImpersonatedClient`（确认「定义存在但无调用」）

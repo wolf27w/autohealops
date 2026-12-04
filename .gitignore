@@ -45,7 +45,7 @@ data/agent-sessions/
 k8s/generated/
 
 # Agent 构建产物
-agent/build/
+runtime-agent/build/
 api/data/
 
 # k8s-executor 本地构建产物（二进制不入库）
