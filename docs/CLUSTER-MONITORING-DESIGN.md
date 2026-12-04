@@ -42,8 +42,8 @@
 - **图表**：复用 `@ant-design/charts`（折线/饼/柱），不引新依赖。
 
 ## 六、已实现（本仓）
-- `api-server/app/services/prometheus_service.py`（即时查询 + 预置指标）
-- `api-server/app/api/monitoring.py`（`/api/v1/monitoring/metrics`、`/clusters/{id}/metrics/{metric}`、`/clusters/{id}/query`）
+- `api/app/services/prometheus_service.py`（即时查询 + 预置指标）
+- `api/app/api/monitoring.py`（`/api/v1/monitoring/metrics`、`/clusters/{id}/metrics/{metric}`、`/clusters/{id}/query`）
 
 ## 七、待做
 1. executor range 端点（趋势曲线）

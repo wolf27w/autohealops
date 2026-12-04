@@ -45,9 +45,9 @@ choose one of: [efreight-cloud-ui filebeat]
 
 | 层 | 文件 | 改动 |
 |---|---|---|
-| 执行器 | `k8s-executor/internal/logstream/server.go` | 新增 `pickLogContainer`（注解 → 非 sidecar → 第一个），`handleLogs` 容器为空时调用；`default-container` 注解优先 |
-| 前端 | `frontend/src/components/PodLogStreamModal.tsx` | 容器列表加载后默认选非 sidecar 容器（`pickDefaultContainer`） |
-| api-server | `api-server/app/api/logs.py`、`api-server/app/api/resources.py` | 未改（错误映射已存在，容器兜底在执行器侧做） |
+| 执行器 | `executor/internal/logstream/server.go` | 新增 `pickLogContainer`（注解 → 非 sidecar → 第一个），`handleLogs` 容器为空时调用；`default-container` 注解优先 |
+| 前端 | `console/src/components/PodLogStreamModal.tsx` | 容器列表加载后默认选非 sidecar 容器（`pickDefaultContainer`） |
+| api-server | `api/app/api/logs.py`、`api/app/api/resources.py` | 未改（错误映射已存在，容器兜底在执行器侧做） |
 
 ## 4. 验证
 
@@ -68,8 +68,8 @@ choose one of: [efreight-cloud-ui filebeat]
 
 | 位置 | 组件 | 新增能力 |
 |---|---|---|
-| 工作负载详情 → 聚合日志 | `frontend/src/components/cluster/WorkloadLogsModal.tsx` | 关键字输入（空格分隔=同时包含，不区分大小写）、只看错误/警告开关、标题显示「匹配/总行数」 |
-| 服务详情 → 聚合日志 | `frontend/src/pages/ServiceDetail.tsx` | 同上（按 Pod 分组内过滤，每组显示命中行数） |
+| 工作负载详情 → 聚合日志 | `console/src/components/cluster/WorkloadLogsModal.tsx` | 关键字输入（空格分隔=同时包含，不区分大小写）、只看错误/警告开关、标题显示「匹配/总行数」 |
+| 服务详情 → 聚合日志 | `console/src/pages/ServiceDetail.tsx` | 同上（按 Pod 分组内过滤，每组显示命中行数） |
 
 口径：
 1. 过滤只影响展示与「下载」，不改变已收到的日志缓冲（切换关键字立即生效，不需要重连）。
@@ -95,7 +95,7 @@ choose one of: [efreight-cloud-ui filebeat]
 
 ### 7.2 后端
 
-1. `k8s-executor/internal/logstream`（HTTP `/logs`）：新增 `since_seconds` 参数 → `corev1.PodLogOptions{SinceSeconds: &n}`；与 `tail` 二选一（since 优先）。默认 `since_seconds=120`。
+1. `executor/internal/logstream`（HTTP `/logs`）：新增 `since_seconds` 参数 → `corev1.PodLogOptions{SinceSeconds: &n}`；与 `tail` 二选一（since 优先）。默认 `since_seconds=120`。
 2. 非流式 / 聚合日志（gRPC `GetPodLogs`）：proto 加字段需双端重生成（Go + Python stub），风险中等 →
    - 方案 A：proto 新增 `since_seconds` 字段（干净，需按 TOOLS.md 的两份 stub 重新生成流程操作）
    - 方案 B：不改 proto，api-server 统一走 logstream HTTP（`Timestamps: true` 后按时间过滤）
@@ -119,7 +119,7 @@ choose one of: [efreight-cloud-ui filebeat]
 
 | 层 | 文件 | 说明 |
 |---|---|---|
-| 执行器 | `k8s-executor/internal/logstream/server.go` | 新增 `since_seconds`（优先于 tail，上限 7 天）与 `all=true`（不设 TailLines = 整个文件） |
+| 执行器 | `executor/internal/logstream/server.go` | 新增 `since_seconds`（优先于 tail，上限 7 天）与 `all=true`（不设 TailLines = 整个文件） |
 | api-server | `app/services/logstream_client.py`（新） | 直连 9099 取日志，剥行首时间戳；agent 集群无 kubeconfig 时返回错误由调用方回落 gRPC |
 | api-server | `app/api/resources.py` | `pod_logs` / `workload_aggregated_logs` 加 `since_seconds`（并发拉取）与 `all`；`logs/download` 加 `all=true`（回退 5000 行） |
 | api-server | `app/api/logs.py` | WS 透传 `since_seconds` |

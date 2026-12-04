@@ -102,7 +102,7 @@
 
 ## 五、不做（本期）
 
-- 不做 demo 页面进生产（demo 仅 `docs/mockups/` + `frontend/public/*.html` 保留参考）
+- 不做 demo 页面进生产（demo 仅 `docs/mockups/` + `console/public/*.html` 保留参考）
 - 不改后端数据模型（布局改造只动前端；大屏 SSE 除外）
 - 不改已有业务口径（告警/工单/诊断闭环逻辑不动）
 

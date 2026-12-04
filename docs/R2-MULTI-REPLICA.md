@@ -14,7 +14,7 @@
 
 | 组件 | 位置 | 状态 |
 |---|---|---|
-| agent 隧道连接表 | `api-server/app/agent_gateway.py::_agents` | 进程内 dict，**有状态** |
+| agent 隧道连接表 | `api/app/agent_gateway.py::_agents` | 进程内 dict，**有状态** |
 | 9095 gRPC gateway | api-server 进程内 | 每副本都会监听（SO_REUSEPORT 会抢连接） |
 | agent 证书签发（CA） | api-server + PVC `autohealops-agent-ca` | RWO 卷，只能挂一个 Pod |
 | 隧道调用入口 | `executor_client._TunnelAwareStub` → `agent_gateway.call()` | 同进程直调 |

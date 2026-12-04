@@ -4,7 +4,7 @@
 
 ## 1. 容器化
 
-四个服务各有 Dockerfile：`api-server/Dockerfile`、`ai-service/Dockerfile`、`k8s-executor/Dockerfile`、`frontend/Dockerfile`。
+四个服务各有 Dockerfile：`api/Dockerfile`、`ai/Dockerfile`、`executor/Dockerfile`、`console/Dockerfile`。
 本地/单机可用 `docker-compose.yml` 一键起（依赖外部 MySQL/Redis `192.168.6.99`）。
 
 K8s 侧清单在 `k8s/`：`deployments.yaml`（4 个 Deployment）、`services.yaml`、`ingress.yaml`、`configmap.yaml`、`secret.example.yaml`、`pvc-agent-ca.yaml`、`hpa.yaml`、`pdb.yaml`、`networkpolicy.yaml`。

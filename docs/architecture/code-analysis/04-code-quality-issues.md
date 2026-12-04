@@ -1,7 +1,7 @@
 # 04 · 巨型文件、复杂函数、重复代码与结构问题
 
 > **代码基线**：`main @ b3b9f03`　**方式**：`wc -l` + Python AST 内联统计（只读，未落地脚本）+ grep + 逐文件阅读
-> **路径约定**：相对项目根 `/Users/wolf/Documents/project/autohealops/`；缩写同 03（`A/`=api-server/app、`I/`=ai-service/app、`F/`=frontend/src、`G/`=k8s-executor）
+> **路径约定**：相对项目根 `/Users/wolf/Documents/project/autohealops/`；缩写同 03（`A/`=api/app、`I/`=ai/app、`F/`=console/src、`G/`=k8s-executor）
 > **排除**：生成代码（`G/proto/executor.pb.go` 9,888 行、`executor_grpc.pb.go` 2,030 行、`A/proto/executor_pb2_grpc.py` 2,203 行）不计入手写巨型文件
 > **标注**：【事实】/【推断】/【待验证】
 
@@ -168,8 +168,8 @@
 
 | 范围 | 测试文件 | 用例数 |
 |---|---:|---:|
-| `api-server/tests` | 97 | 1,190 |
-| `ai-service/tests` | 14 | 100 |
+| `api/tests` | 97 | 1,190 |
+| `ai/tests` | 14 | 100 |
 | `k8s-executor` | 12 个 `*_test.go` | 28 |
 | `frontend` | 0 | 0（`F/../package.json:6-9` 只有 dev/build/preview，无 test 框架） |
 

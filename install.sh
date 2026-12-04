@@ -89,7 +89,7 @@ preflight() {
   fi
   [ -f "$ROOT/.env" ] && ok ".env 已存在" || warn ".env 不存在（将尝试从 .env.example 生成，需自行填写）"
   [ -f "$ROOT/.env.example" ] || warn "缺 .env.example"
-  [ -f "$ROOT/api-server/alembic.ini" ] && ok "alembic 配置就绪" || warn "缺 api-server/alembic.ini"
+  [ -f "$ROOT/api/alembic.ini" ] && ok "alembic 配置就绪" || warn "缺 api/alembic.ini"
   echo
   if [ "$fail" = "1" ]; then die "预检未通过：请先补齐上述 ✘ 项"; fi
   ok "预检通过"
@@ -112,18 +112,18 @@ install_local() {
   ensure_env
   if [ "$SKIP_DEPS" = "0" ]; then
     log "准备 Python 依赖（api-server / ai-service）"
-    if ! [ -x "$ROOT/api-server/.venv/bin/python" ]; then "$py" -m venv "$ROOT/api-server/.venv"; fi
-    "$ROOT/api-server/.venv/bin/pip" install -q --upgrade pip
-    "$ROOT/api-server/.venv/bin/pip" install -q -r "$ROOT/api-server/requirements.txt"
-    if ! [ -x "$ROOT/ai-service/.venv/bin/python" ]; then "$py" -m venv "$ROOT/ai-service/.venv"; fi
-    "$ROOT/ai-service/.venv/bin/pip" install -q --upgrade pip
-    "$ROOT/ai-service/.venv/bin/pip" install -q -r "$ROOT/ai-service/requirements.txt"
+    if ! [ -x "$ROOT/api/.venv/bin/python" ]; then "$py" -m venv "$ROOT/api/.venv"; fi
+    "$ROOT/api/.venv/bin/pip" install -q --upgrade pip
+    "$ROOT/api/.venv/bin/pip" install -q -r "$ROOT/api/requirements.txt"
+    if ! [ -x "$ROOT/ai/.venv/bin/python" ]; then "$py" -m venv "$ROOT/ai/.venv"; fi
+    "$ROOT/ai/.venv/bin/pip" install -q --upgrade pip
+    "$ROOT/ai/.venv/bin/pip" install -q -r "$ROOT/ai/requirements.txt"
     ok "Python 依赖就绪"
-    if have node && [ ! -d "$ROOT/frontend/node_modules" ]; then
-      log "安装前端依赖（npm）"; (cd "$ROOT/frontend" && npm install --no-audit --no-fund) && ok "前端依赖就绪" || warn "前端 npm install 失败（可稍后重试）"
+    if have node && [ ! -d "$ROOT/console/node_modules" ]; then
+      log "安装前端依赖（npm）"; (cd "$ROOT/console" && npm install --no-audit --no-fund) && ok "前端依赖就绪" || warn "前端 npm install 失败（可稍后重试）"
     fi
-    if have go; then log "构建 k8s-executor"; (cd "$ROOT/k8s-executor" && go build -o bin/executor ./cmd/executor) && ok "executor 构建完成" || warn "executor 构建失败"; fi
-    if have go; then log "构建 gateway"; (cd "$ROOT/gateway" && go build -o bin/gateway .) && ok "gateway 构建完成" || warn "gateway 构建失败"; fi
+    if have go; then log "构建 k8s-executor"; (cd "$ROOT/executor" && go build -o bin/executor ./cmd/executor) && ok "executor 构建完成" || warn "executor 构建失败"; fi
+    if have go; then log "构建 gateway"; (cd "$ROOT/edge" && go build -o bin/gateway .) && ok "gateway 构建完成" || warn "gateway 构建失败"; fi
   else
     warn "跳过依赖安装（--skip-deps）"
   fi
@@ -150,10 +150,10 @@ install_docker() {
 # ---------------- 迁移 ----------------
 migrate() {
   log "数据库迁移（alembic upgrade head）"
-  if [ -x "$ROOT/api-server/.venv/bin/alembic" ]; then
-    (cd "$ROOT/api-server" && ./.venv/bin/alembic upgrade head) && ok "迁移完成" || die "迁移失败（检查 .env 的 DATABASE_URL）"
+  if [ -x "$ROOT/api/.venv/bin/alembic" ]; then
+    (cd "$ROOT/api" && ./.venv/bin/alembic upgrade head) && ok "迁移完成" || die "迁移失败（检查 .env 的 DATABASE_URL）"
   else
-    warn "未找到 api-server/.venv/bin/alembic，跳过迁移"
+    warn "未找到 api/.venv/bin/alembic，跳过迁移"
   fi
 }
 migrate_docker() {

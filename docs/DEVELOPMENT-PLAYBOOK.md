@@ -59,7 +59,7 @@ git checkout -b feat/p1-a2-approval
 - 迁移前查脏数据；唯一索引先清理。
 - 本地跑：
 ```bash
-cd api-server
+cd api
 ./.venv/bin/python -m alembic upgrade head
 ./.venv/bin/python -m alembic downgrade -1
 ./.venv/bin/python -m alembic upgrade head
@@ -83,10 +83,10 @@ cd api-server
 ./scripts/ci_check.sh --with-frontend-build
 
 # 分项
-cd api-server && ./.venv/bin/python -m compileall -q app alembic
-cd ai-service && ./.venv/bin/python -m compileall -q app
-cd frontend && npx tsc -b --noEmit && npm run build
-cd k8s-executor && go build ./... && go test ./...
+cd api && ./.venv/bin/python -m compileall -q app alembic
+cd ai && ./.venv/bin/python -m compileall -q app
+cd console && npx tsc -b --noEmit && npm run build
+cd executor && go build ./... && go test ./...
 ```
 - 失败必须修到全绿，不能“下个任务再修”。
 
@@ -194,12 +194,12 @@ git commit -m "feat(approval): 统一审批 biz_type 与执行分发"
 ### 文件边界
 - 每个任务只改白名单。
 - 公共文件（单一 owner）：
-  - `api-server/app/models/__init__.py`
-  - `api-server/app/main.py`
-  - `api-server/alembic/versions/*`（迁移链）
-  - `frontend/src/App.tsx`
-  - `frontend/src/components/MainLayout.tsx`
-  - `frontend/src/services/api.ts`
+  - `api/app/models/__init__.py`
+  - `api/app/main.py`
+  - `api/alembic/versions/*`（迁移链）
+  - `console/src/App.tsx`
+  - `console/src/components/MainLayout.tsx`
+  - `console/src/services/api.ts`
 - 并行任务不得同时改同一文件；冲突由 owner 收口。
 
 ---
@@ -217,7 +217,7 @@ git commit -m "feat(approval): 统一审批 biz_type 与执行分发"
 ```
 7. 回滚：
 ```bash
-cd api-server && ./.venv/bin/python -m alembic downgrade -1
+cd api && ./.venv/bin/python -m alembic downgrade -1
 ```
 
 ---
@@ -232,18 +232,18 @@ cd api-server && ./.venv/bin/python -m alembic downgrade -1
 ### 分项
 ```bash
 # Python 编译
-cd api-server && ./.venv/bin/python -m compileall -q app alembic
-cd ai-service && ./.venv/bin/python -m compileall -q app
+cd api && ./.venv/bin/python -m compileall -q app alembic
+cd ai && ./.venv/bin/python -m compileall -q app
 
 # Python 单测
-cd api-server && ./.venv/bin/python -m unittest discover -s tests -p 'test_*.py'
-cd ai-service && ./.venv/bin/python -m unittest discover -s tests -p 'test_*.py'
+cd api && ./.venv/bin/python -m unittest discover -s tests -p 'test_*.py'
+cd ai && ./.venv/bin/python -m unittest discover -s tests -p 'test_*.py'
 
 # 前端
-cd frontend && npx tsc -b --noEmit && npm run build
+cd console && npx tsc -b --noEmit && npm run build
 
 # Go
-cd k8s-executor && go build ./... && go test ./...
+cd executor && go build ./... && go test ./...
 
 # 契约/配置
 ./scripts/openapi.sh --check

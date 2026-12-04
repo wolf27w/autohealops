@@ -41,7 +41,7 @@
 | # | 重复内容 | 位置 | 建议 |
 |---|---|---|---|
 | D1 🔴 | `infer_deployment_name` ×2 | `services/alert_auto_service.py` · `services/pod_restart_service.py` | 抽 `app/utils/pod.py` |
-| D2 🔴 | `ExecutorClient()` 直接实例化 **14 处** | `api-server/app` 各处 | 统一单例/依赖注入 |
+| D2 🔴 | `ExecutorClient()` 直接实例化 **14 处** | `api/app` 各处 | 统一单例/依赖注入 |
 | D3 🟡 | 各模块自写 `_to_dict` / `_serialize` | self_heal_rules / alert_policies / log_alert_rules / report_schedules / log_sources / db_connections | 抽统一序列化工具 |
 | D4 🟡 | **两服务同名模块各一份** | `es_client.py` `http_client.py` `database.py` `config.py` `security.py`（api-server ⇄ ai-service） | 抽共享包（或至少对齐实现与常量） |
 | D5 🟡 | 前端 `http` 门面 ×2 | `services/api.ts` · `pages/Tickets.tsx`（页面内自建） | 统一用 `services/api.ts` |
@@ -94,7 +94,7 @@
 
 **后续追加清理（同批次）**：
 - D8 健康探活重复 → 抽 `platform_health_service.check_dependencies()`，`/ready` 与 `/stats/platform-health` 共用
-- D7 级别/状态标签 → 新增 `frontend/src/constants.ts`（文案）+ 统一用 `SeverityTag`/`StatusTag` 组件（Dashboard 已切换）
+- D7 级别/状态标签 → 新增 `console/src/constants.ts`（文案）+ 统一用 `SeverityTag`/`StatusTag` 组件（Dashboard 已切换）
 - A3/B3/C5 口径说明 → 在「数据库故障诊断 / 系统设置飞书 / 策略配置」页面写明各自边界，避免看起来像重复
 - E2 文档收敛 → 新增 `docs/README.md` 索引（主账 + 分册 + 历史归档）
 

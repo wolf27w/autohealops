@@ -16,10 +16,10 @@ cp .env.example .env
 vim .env   # 填 ENCRYPTION_KEY / JWT_SECRET_KEY / AI 模型 Key 等
 ```
 
-2. 初始化数据库（api-server 是 schema owner，用 alembic 建表）
+2. 初始化数据库（api 是 schema owner，用 alembic 建表）
 
 ```bash
-cd api-server
+cd api
 python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/alembic upgrade head
 ```
@@ -39,8 +39,8 @@ curl http://localhost:8080/health
 
 ### 首次启动注意
 
-- `ai` 镜像（构建目录 `ai-service/`）构建时安装 sentence-transformers（含 torch），体积较大、构建较慢，属正常。
-- `executor`（构建目录 `k8s-executor/`）启动时从数据库加载 kubeconfig（加密），需 `ENCRYPTION_KEY` 正确。
+- `ai` 镜像（构建目录 `ai/`）构建时安装 sentence-transformers（含 torch），体积较大、构建较慢，属正常。
+- `executor`（构建目录 `executor/`）启动时从数据库加载 kubeconfig（加密），需 `ENCRYPTION_KEY` 正确。
 
 ## 方式二：Kubernetes
 
@@ -60,7 +60,7 @@ curl http://localhost:8080/health
 ./scripts/gen-k8s-config.sh --check   # 生成 + YAML/API 校验
 ```
 
-生成器会做**覆盖度校验**：把 `api-server/ai-service` 的 `Settings` 字段和 Go 端
+生成器会做**覆盖度校验**：把 `api/ai` 的 `Settings` 字段和 Go 端
 `v.GetString(...)` 全部解析出来，逐个确认在生成物里有归属，缺一项直接报错退出。
 生成物在 `k8s/generated/`（`.gitignore` 忽略）——真实密钥不进 git。
 

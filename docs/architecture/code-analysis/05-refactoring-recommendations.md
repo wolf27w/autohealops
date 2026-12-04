@@ -1,7 +1,7 @@
 # 05 · 渐进式重构建议与优先级
 
 > **代码基线**：`main @ b3b9f03`　**依据**：01~04 的源码级证据
-> **路径约定**：相对项目根；`A/`=api-server/app、`I/`=ai-service/app、`F/`=frontend/src、`G/`=k8s-executor
+> **路径约定**：相对项目根；`A/`=api/app、`I/`=ai/app、`F/`=console/src、`G/`=k8s-executor
 > **标注**：【事实】源码可证 /【推断】分析判断（含全部工作量估算）/【待验证】需回归或运行期确认
 
 ---
@@ -26,7 +26,7 @@
 | P0 | 补核心链路回归网（审批→执行、审计链、RBAC、修复验证、Agent 隧道 Python 侧） | 使后续重构可验证 | 低 | 3~5 人日 | 无 |
 | P1 | **模块一**：`alert_auto_service` 门面化 + 抽 `alert_result_writer` 切断环 | 主链路从 3,867 行降到可维护粒度 | 中 | 5~8 人日 | P0 |
 | P1 | **模块二**：api 层下沉 + 统一资源级鉴权依赖 | 消除 5 份复制与 12 个 api 直调 executor | 中 | 5~7 人日 | P0 |
-| P1 | **模块三**：`frontend/services/api.ts` 域拆分 | 前端从 1,455 行单文件降到可定位模块 | 低 | 2~3 人日 | 无 |
+| P1 | **模块三**：`console/services/api.ts` 域拆分 | 前端从 1,455 行单文件降到可定位模块 | 低 | 2~3 人日 | 无 |
 | P2 | `stats.py` 三段拆分 | 消除 1,058 行函数 | 中 | 3~4 人日 | P0 |
 | P2 | 枚举统一 `env_policy.py` + `/config` 下发 | 消除前后端双份规则 | 中 | 2~3 人日 | 前端域拆分完成 |
 | P2 | `tool_registry` / `notification_service` 子域拆分 | 可读性、可测试性 | 中 | 4~6 人日 | P0 |

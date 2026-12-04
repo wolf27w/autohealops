@@ -12,7 +12,7 @@
 
 ### 现状核实
 
-- 监控 UI 已从仪表盘迁到大屏 `/screen`（`frontend/public/monitor-bigscreen.html`，commit `21cd196`「监控归大屏」）；仪表盘只剩「集群资源水位 Top」表（`frontend/src/pages/Dashboard.tsx`）。
+- 监控 UI 已从仪表盘迁到大屏 `/screen`（`console/public/monitor-bigscreen.html`，commit `21cd196`「监控归大屏」）；仪表盘只剩「集群资源水位 Top」表（`console/src/pages/Dashboard.tsx`）。
 - 大屏刷新：`boot()` 里 `setInterval(refreshView, 15000)` → `renderOverview()` / `openCluster()` → `renderService()`。
 - **闪烁根因（代码级）**：
   1. `clearCharts()`（`monitor-bigscreen.html:275`）对**所有** ECharts 实例 `dispose()`；
@@ -69,7 +69,7 @@
 ### 现状核实
 
 - **后端已具备容器级能力**：
-  - `prometheus_service.METRIC_QUERIES` 已有 `container_cpu_top` / `container_mem_top` / `container_net_rx` / `container_net_tx` / `container_cpu` / `container_mem`（`api-server/app/services/prometheus_service.py:56-80`）；
+  - `prometheus_service.METRIC_QUERIES` 已有 `container_cpu_top` / `container_mem_top` / `container_net_rx` / `container_net_tx` / `container_cpu` / `container_mem`（`api/app/services/prometheus_service.py:56-80`）；
   - 接口 `/api/v1/monitoring/clusters/{id}/metrics/{metric}` 与 `/range` 已支持 `namespace` / `pod` / `container` 过滤；`/clusters/{id}/containers` 可列容器名。
 - **已有容器级展示**：大屏「服务详情」`renderServiceBody`（:536-561）有容器表格（CPU/内存/重启/OOM/CPU 限流/磁盘读写/网络错误）+ 3 张按容器多线趋势图。
 - **缺口**：
@@ -156,7 +156,7 @@
 ### 待老板拍板（非开发）
 
 - B1「诊断失败」是否单独记录（现映射 pending，未转人工）
-- B2 准入风险口径 —— **2026-10-19 核实 `k8s-executor/internal/` 已无 `admission` 模块，服务本体不存在，建议直接销项**
+- B2 准入风险口径 —— **2026-10-19 核实 `executor/internal/` 已无 `admission` 模块，服务本体不存在，建议直接销项**
 - B3 专项 E：砍 `SelfHealPolicy` 死代码（破坏性删除）
 
 ### 已核实完成（原 ROADMAP 误列为待办的，已更正）

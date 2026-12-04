@@ -11,7 +11,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PY="$ROOT/api-server/.venv/bin/python"
+PY="$ROOT/api/.venv/bin/python"
 [ -x "$PY" ] || PY="$(command -v python3)"
 
 exec "$PY" "$ROOT/scripts/gen_k8s_config.py" "$@"

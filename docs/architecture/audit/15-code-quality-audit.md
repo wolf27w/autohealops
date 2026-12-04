@@ -8,8 +8,8 @@
 
 ## 1. 结论摘要
 
-1. **规模与集中度失衡**：`api-server/app` 272 个 Python 文件 / **68,888 行**，其中 `app/api` 67 文件 19,176 行、`app/services` 114 文件 39,935 行；单文件最大 `services/alert_auto_service.py` **3,867 行**，`api/resources.py` 2,883 行。
-2. **函数粒度失控**：`api-server/app` 共 2,475 个函数，**12 个 > 200 行、47 个 > 100 行、208 个 > 50 行**；两个函数越过 1,000 行（`stats.py:327 _compute_dashboard` 1,058 行、`alert_auto_service.py:2464 _process_one` 1,053 行）——这两处是全平台最不可能被测试覆盖、最难 Review 的代码。
+1. **规模与集中度失衡**：`api/app` 272 个 Python 文件 / **68,888 行**，其中 `app/api` 67 文件 19,176 行、`app/services` 114 文件 39,935 行；单文件最大 `services/alert_auto_service.py` **3,867 行**，`api/resources.py` 2,883 行。
+2. **函数粒度失控**：`api/app` 共 2,475 个函数，**12 个 > 200 行、47 个 > 100 行、208 个 > 50 行**；两个函数越过 1,000 行（`stats.py:327 _compute_dashboard` 1,058 行、`alert_auto_service.py:2464 _process_one` 1,053 行）——这两处是全平台最不可能被测试覆盖、最难 Review 的代码。
 3. **异常处理是「一律捕获 + 静默」**：`except Exception` **861 处**、`# noqa: BLE001` **856 处**（同一批），其中 **137 处 except 分支只有 `pass`**，不记录日志（TOP：`api/resources.py` 12、`services/alert_auto_service.py` 12、`api/host_terminal.py` 8）。好处是接口不 500，代价是真实缺陷被吞掉。
 4. **重复代码真实存在**：排除 protobuf 生成代码后，仍有 **46 个 12 行以上重复块**；最典型的是 SQL 切分逻辑被复制两份——`dialects/base.py:160 split_sql_statements`（153 行）与 `dialects/oracle.py:347 _split_oracle_sql`（150 行）近乎逐行相同。
 5. **HTTP 超时纪律良好，gRPC 有缺口**：httpx 已收敛到进程级共享客户端，默认 30s/连接 10s（`core/http_client.py:21-36`），31 处 httpx 调用仅 1 处同文件内未写 timeout（走默认）；但**直连本地 executor 的 unary 调用在未传 timeout 时是「无 deadline」**（`clients/executor_client.py:263-283` → `fn(req, timeout=None)`），一旦 executor 卡住会挂满线程池。
@@ -26,9 +26,9 @@
 | 探测项 | 结果 |
 |---|---|
 | `python3 --version` | `Python 3.9.6`（系统自带） |
-| `api-server/.venv/bin/python -V` | `Python 3.11.16` ✅ |
-| `api-server/.venv/bin/python -m pytest --version` | ❌ `No module named pytest`（**未安装，跳过 pytest 相关检查**） |
-| `api-server/.venv/bin/python -m ruff --version` | ❌ `No module named ruff`（**未安装，跳过 lint**） |
+| `api/.venv/bin/python -V` | `Python 3.11.16` ✅ |
+| `api/.venv/bin/python -m pytest --version` | ❌ `No module named pytest`（**未安装，跳过 pytest 相关检查**） |
+| `api/.venv/bin/python -m ruff --version` | ❌ `No module named ruff`（**未安装，跳过 lint**） |
 | `go version` | `go1.26.6 darwin/arm64` ✅ |
 | `node -v` | `v24.18.0` ✅ |
 | `frontend` 下 `npx tsc -v` | `Version 5.9.3`，`node_modules` 存在（未联网） |
@@ -66,47 +66,47 @@ find . -type f \( -name '*.py' -o -name '*.go' -o -name '*.ts' -o -name '*.tsx' 
 
 | # | 行数 | 文件 | 性质 |
 |---:|---:|---|---|
-| 1 | 9,888 | `k8s-executor/proto/executor.pb.go` | 生成代码 |
-| 2 | 3,867 | `api-server/app/services/alert_auto_service.py` | 业务主体 |
-| 3 | 2,883 | `api-server/app/api/resources.py` | 业务主体（79 路由） |
-| 4 | 2,203 | `api-server/app/proto/executor_pb2_grpc.py` | 生成代码 |
-| 5 | 2,106 | `api-server/app/api/db_connections.py` | 业务主体（47 路由） |
-| 6 | 2,030 | `k8s-executor/proto/executor_grpc.pb.go` | 生成代码 |
-| 7 | 1,832 | `api-server/app/services/tool_registry.py` | 业务主体（AI 工具表） |
-| 8 | 1,648 | `api-server/app/api/stats.py` | 业务主体 |
-| 9 | 1,636 | `api-server/app/services/notification_service.py` | 业务主体 |
-| 10 | 1,455 | `frontend/src/services/api.ts` | 前端 API 层（单文件） |
-| 11 | 1,407 | `api-server/app/clients/executor_client.py` | gRPC 客户端封装 |
-| 12 | 1,346 | `frontend/public/monitor-bigscreen-old.html` | 遗留文件 |
-| 13 | 1,264 | `api-server/app/services/db_collector.py` | 业务主体 |
-| 14 | 1,244 | `frontend/src/pages/SqlTerminal.tsx` | 页面组件 |
-| 15 | 1,177 | `api-server/app/services/ticket_service.py` | 业务主体 |
-| 16 | 1,149 | `api-server/app/services/agent_loop.py` | ReAct 循环 |
-| 17 | 1,126 | `k8s-executor/internal/grpc/server.go` | gRPC 服务端 |
-| 18 | 1,055 | `api-server/app/services/dialects/oracle.py` | 方言实现 |
-| 19 | 1,055 | `api-server/app/services/approval_service.py` | 审批执行 |
-| 20 | 989 | `frontend/src/pages/WebTerminal.tsx` | 页面组件 |
-| — | 983 | `api-server/app/services/sql_optimize_service.py` | — |
-| — | 980 | `frontend/public/monitor-bigscreen.html` | — |
+| 1 | 9,888 | `executor/proto/executor.pb.go` | 生成代码 |
+| 2 | 3,867 | `api/app/services/alert_auto_service.py` | 业务主体 |
+| 3 | 2,883 | `api/app/api/resources.py` | 业务主体（79 路由） |
+| 4 | 2,203 | `api/app/proto/executor_pb2_grpc.py` | 生成代码 |
+| 5 | 2,106 | `api/app/api/db_connections.py` | 业务主体（47 路由） |
+| 6 | 2,030 | `executor/proto/executor_grpc.pb.go` | 生成代码 |
+| 7 | 1,832 | `api/app/services/tool_registry.py` | 业务主体（AI 工具表） |
+| 8 | 1,648 | `api/app/api/stats.py` | 业务主体 |
+| 9 | 1,636 | `api/app/services/notification_service.py` | 业务主体 |
+| 10 | 1,455 | `console/src/services/api.ts` | 前端 API 层（单文件） |
+| 11 | 1,407 | `api/app/clients/executor_client.py` | gRPC 客户端封装 |
+| 12 | 1,346 | `console/public/monitor-bigscreen-old.html` | 遗留文件 |
+| 13 | 1,264 | `api/app/services/db_collector.py` | 业务主体 |
+| 14 | 1,244 | `console/src/pages/SqlTerminal.tsx` | 页面组件 |
+| 15 | 1,177 | `api/app/services/ticket_service.py` | 业务主体 |
+| 16 | 1,149 | `api/app/services/agent_loop.py` | ReAct 循环 |
+| 17 | 1,126 | `executor/internal/grpc/server.go` | gRPC 服务端 |
+| 18 | 1,055 | `api/app/services/dialects/oracle.py` | 方言实现 |
+| 19 | 1,055 | `api/app/services/approval_service.py` | 审批执行 |
+| 20 | 989 | `console/src/pages/WebTerminal.tsx` | 页面组件 |
+| — | 983 | `api/app/services/sql_optimize_service.py` | — |
+| — | 980 | `console/public/monitor-bigscreen.html` | — |
 | — | 979 | `logs/archive/dedup_backup_20260920/code/alert_auto_service.py` | ⚠️ `logs/archive` 里躺着一份旧代码副本（已被 .gitignore 排除） |
 
 分目录口径：
 
 ```bash
-find api-server/app -name '*.py' | wc -l      # 272
-find api-server/app -name '*.py' -exec cat {} + | wc -l   # 68888
-find api-server/app/services -name '*.py' -exec cat {} + | wc -l  # 39935 / 114 文件
-find api-server/app/api -name '*.py' -exec cat {} + | wc -l       # 19176 / 67 文件
-find frontend/src -name '*.ts*' -exec cat {} + | wc -l            # 35063 / 147 文件
+find api/app -name '*.py' | wc -l      # 272
+find api/app -name '*.py' -exec cat {} + | wc -l   # 68888
+find api/app/services -name '*.py' -exec cat {} + | wc -l  # 39935 / 114 文件
+find api/app/api -name '*.py' -exec cat {} + | wc -l       # 19176 / 67 文件
+find console/src -name '*.ts*' -exec cat {} + | wc -l            # 35063 / 147 文件
 ```
 
-### 3.2 函数规模 TOP20（`api-server/app`，函数体行数）
+### 3.2 函数规模 TOP20（`api/app`，函数体行数）
 
 ```bash
 cat > /tmp/fnstat.py <<'EOF'
 import ast, os
 rows=[]
-for dp,dn,fn in os.walk('api-server/app'):
+for dp,dn,fn in os.walk('api/app'):
     dn[:]=[d for d in dn if d!='__pycache__']
     for f in fn:
         if not f.endswith('.py'): continue
@@ -126,26 +126,26 @@ python3 /tmp/fnstat.py
 
 | # | 行数 | 位置 | 函数 |
 |---:|---:|---|---|
-| 1 | 1,058 | `api-server/app/api/stats.py:327` | `_compute_dashboard` |
-| 2 | 1,053 | `api-server/app/services/alert_auto_service.py:2464` | `_process_one` |
-| 3 | 252 | `api-server/app/proto/executor_pb2_grpc.py:623` | `add_ExecutorServiceServicer_to_server`（生成） |
-| 4 | 251 | `api-server/app/proto/executor_pb2_grpc.py:32` | `__init__`（生成） |
-| 5 | 247 | `api-server/app/services/db_collector.py:918` | `_oracle_health_sync` |
-| 6 | 247 | `api-server/app/main.py:294` | `startup_tasks` |
-| 7 | 244 | `api-server/app/api/clusters.py:260` | `agent_install_yaml` |
-| 8 | 239 | `api-server/app/services/agent_service.py:294` | `run_agent_turn` |
-| 9 | 232 | `api-server/app/api/host_terminal.py:140` | `ws_host_terminal` |
-| 10 | 222 | `api-server/app/services/trace_service.py:168` | `_build_steps` |
-| 11 | 206 | `api-server/app/services/db_collector.py:695` | `_pg_collect_health` |
-| 12 | 206 | `api-server/app/services/db_collector.py:487` | `_mysql_collect_health` |
-| 13 | 183 | `api-server/app/services/approval_service.py:851` | `execute_approved_plan` |
-| 14 | 179 | `api-server/app/services/startup_evidence_service.py:395` | `collect` |
-| 15 | 175 | `api-server/app/services/inspection_service.py:53` | `inspect_cluster` |
-| 16 | 162 | `api-server/app/api/alerts.py:61` | `list_alerts` |
-| 17 | 158 | `api-server/app/services/sql_optimize_service.py:749` | `optimize` |
-| 18 | 158 | `api-server/app/api/repair_records.py:38` | `list_records` |
-| 19 | 153 | `api-server/app/services/host_import_service.py:154` | `import_hosts` |
-| 20 | 153 | `api-server/app/services/dialects/base.py:160` | `split_sql_statements` |
+| 1 | 1,058 | `api/app/api/stats.py:327` | `_compute_dashboard` |
+| 2 | 1,053 | `api/app/services/alert_auto_service.py:2464` | `_process_one` |
+| 3 | 252 | `api/app/proto/executor_pb2_grpc.py:623` | `add_ExecutorServiceServicer_to_server`（生成） |
+| 4 | 251 | `api/app/proto/executor_pb2_grpc.py:32` | `__init__`（生成） |
+| 5 | 247 | `api/app/services/db_collector.py:918` | `_oracle_health_sync` |
+| 6 | 247 | `api/app/main.py:294` | `startup_tasks` |
+| 7 | 244 | `api/app/api/clusters.py:260` | `agent_install_yaml` |
+| 8 | 239 | `api/app/services/agent_service.py:294` | `run_agent_turn` |
+| 9 | 232 | `api/app/api/host_terminal.py:140` | `ws_host_terminal` |
+| 10 | 222 | `api/app/services/trace_service.py:168` | `_build_steps` |
+| 11 | 206 | `api/app/services/db_collector.py:695` | `_pg_collect_health` |
+| 12 | 206 | `api/app/services/db_collector.py:487` | `_mysql_collect_health` |
+| 13 | 183 | `api/app/services/approval_service.py:851` | `execute_approved_plan` |
+| 14 | 179 | `api/app/services/startup_evidence_service.py:395` | `collect` |
+| 15 | 175 | `api/app/services/inspection_service.py:53` | `inspect_cluster` |
+| 16 | 162 | `api/app/api/alerts.py:61` | `list_alerts` |
+| 17 | 158 | `api/app/services/sql_optimize_service.py:749` | `optimize` |
+| 18 | 158 | `api/app/api/repair_records.py:38` | `list_records` |
+| 19 | 153 | `api/app/services/host_import_service.py:154` | `import_hosts` |
+| 20 | 153 | `api/app/services/dialects/base.py:160` | `split_sql_statements` |
 
 Go 侧（`/tmp/gofn.py`，按大括号配对统计）：**1,802 个函数，12 个 >100 行**，最大 `internal/executor/misc_resources.go:189 fetchMiscResources` **352 行**，其次 `internal/quota/collector.go:60 CollectClusterQuotaOnce` 178 行、`internal/executor/describe_node.go:20 describeNode` 163 行。
 
@@ -175,7 +175,7 @@ python3 /tmp/dup2.py   # 12 行滑窗、去空白、排除 app/proto、要求块
 ### 4.2 同名函数复制（结构性重复）
 
 ```bash
-grep -rhoE "^\s*(async )?def \w+\(" api-server/app/{services,api} --include='*.py' | sort | uniq -c | sort -rn
+grep -rhoE "^\s*(async )?def \w+\(" api/app/{services,api} --include='*.py' | sort | uniq -c | sort -rn
 ```
 
 | 次数 | 函数名 | 说明 |
@@ -191,9 +191,9 @@ grep -rhoE "^\s*(async )?def \w+\(" api-server/app/{services,api} --include='*.p
 ## 5. 异常处理
 
 ```bash
-grep -rn --include='*.py' "except Exception" api-server/app | wc -l   # 861
-grep -rn --include='*.py' "except:"          api-server/app | wc -l   # 0
-grep -rn --include='*.py' "noqa: BLE001"     api-server/app | wc -l   # 856
+grep -rn --include='*.py' "except Exception" api/app | wc -l   # 861
+grep -rn --include='*.py' "except:"          api/app | wc -l   # 0
+grep -rn --include='*.py' "noqa: BLE001"     api/app | wc -l   # 856
 # except 分支后首个语句是 pass 的数量（python 脚本统计）
 # silent pass total 137
 ```
@@ -203,12 +203,12 @@ grep -rn --include='*.py' "noqa: BLE001"     api-server/app | wc -l   # 856
 
 | 文件 | 静默 pass 次数 |
 |---|---:|
-| `api-server/app/api/resources.py` | 12 |
-| `api-server/app/services/alert_auto_service.py` | 12 |
-| `api-server/app/api/host_terminal.py` | 8 |
-| `api-server/app/api/release.py` | 6 |
-| `api-server/app/api/logs.py` | 5 |
-| `api-server/app/services/db_collector.py` | 5 |
+| `api/app/api/resources.py` | 12 |
+| `api/app/services/alert_auto_service.py` | 12 |
+| `api/app/api/host_terminal.py` | 8 |
+| `api/app/api/release.py` | 6 |
+| `api/app/api/logs.py` | 5 |
+| `api/app/services/db_collector.py` | 5 |
 
 **风险**：自愈链路（`alert_auto_service`）里静默失败意味着「告警没被处理，也没人知道为什么没被处理」。建议：静默分支至少 `logger.debug(..., exc_info=True)`，并把「自愈失败原因」写进告警的 `manual_reason`（该字段已存在，见 `models/alert.py`）。
 
@@ -220,20 +220,20 @@ grep -rn --include='*.py' "noqa: BLE001"     api-server/app | wc -l   # 856
 
 ### 6.1 结构化程度
 
-`api-server/app/core/logging.py` 实现了 `JsonFormatter`（`ts/level/service/trace_id/msg/exc` 五字段 JSON，对齐 Go zap），`get_logger()` 98 处使用；但仍有 15 处直接用 `logging.getLogger()`，会走 uvicorn 默认文本格式（同一条日志流里 JSON 与纯文本混排，采集侧解析会漏）。
+`api/app/core/logging.py` 实现了 `JsonFormatter`（`ts/level/service/trace_id/msg/exc` 五字段 JSON，对齐 Go zap），`get_logger()` 98 处使用；但仍有 15 处直接用 `logging.getLogger()`，会走 uvicorn 默认文本格式（同一条日志流里 JSON 与纯文本混排，采集侧解析会漏）。
 
-`trace_id` 靠 `LoggerAdapter` 注入（`logging.py:38-46`），`TraceIdFilter` 已定义但**未在 handler 上注册**（`grep -rn "TraceIdFilter" api-server/app` 只有定义处），所以不带 adapter 的 logger 打出来的 `trace_id` 恒为空串。
+`trace_id` 靠 `LoggerAdapter` 注入（`logging.py:38-46`），`TraceIdFilter` 已定义但**未在 handler 上注册**（`grep -rn "TraceIdFilter" api/app` 只有定义处），所以不带 adapter 的 logger 打出来的 `trace_id` 恒为空串。
 
 ### 6.2 敏感信息
 
 ```bash
-grep -rn --include='*.py' -E "logger\.\w+\(.*(password|secret|token|passwd|credential)" api-server/app
+grep -rn --include='*.py' -E "logger\.\w+\(.*(password|secret|token|passwd|credential)" api/app
 ```
 
 命中 5 处，其中 **1 处是真泄露**：
 
 ```python
-# api-server/app/main.py:54
+# api/app/main.py:54
 logger.warning("已创建默认用户 %s，初始密码: %s（请首次登录后立即修改）", username, password)
 ```
 
@@ -248,7 +248,7 @@ logger.warning("已创建默认用户 %s，初始密码: %s（请首次登录后
 ## 7. 超时
 
 ```bash
-grep -rn --include='*.py' -E "(httpx\.(get|post|put|delete|request)|requests\.(get|...))\(" api-server/app ai-service/app | grep -v timeout
+grep -rn --include='*.py' -E "(httpx\.(get|post|put|delete|request)|requests\.(get|...))\(" api/app ai/app | grep -v timeout
 # → 仅 1 处，且是误报：oom_evidence_service.py:261 里的 `requests.get(cname, 0)` 是 dict 取名，不是 HTTP
 grep -rn --include='*.py' "AsyncClient(" ...   # 16 处构造
 ```
@@ -262,7 +262,7 @@ grep -rn --include='*.py' "AsyncClient(" ...   # 16 处构造
 | gRPC 流式 | ⚠️ `__getattr__` 对 `_STREAMING_METHODS` 直接 `return fn`，`ExecutePlan`/`BatchExecute`/`ExecPodStream` 等默认无 deadline；隧道侧由 `_remote_stream_call` 兜 300s |
 | 内部网关 IsConnected | ✅ `timeout=5.0`（`executor_client.py:86`） |
 
-调用侧证据：`grep -rn "executor_client\.\w+\(" api-server/app | wc -l` → 224 处调用，显式传 `timeout=` 的只有 **1 处**。
+调用侧证据：`grep -rn "executor_client\.\w+\(" api/app | wc -l` → 224 处调用，显式传 `timeout=` 的只有 **1 处**。
 
 ---
 
@@ -274,7 +274,7 @@ grep -rn --include='*.py' "AsyncClient(" ...   # 16 处构造
 | `k8sclient/retry.go:65-88` | 3 次，200ms/500ms/1s，仅对 `IsTransientErr`（GOAWAY/EOF/429/5xx）生效 | 设计正确 ✅；无 jitter（多副本同时重试会打齐）；调用点集中在 `misc_resources.go` 的 7 处 **list** 操作，未包裹 delete/scale 等非幂等写 ✅ |
 | `k8sclient/retry.go:39` `RetryOnConflict` | `retry.DefaultBackoff` 包裹 `Update`（node_meta 污点） | ✅ 标准做法 |
 | `api/clusters.py:561,641` / `api/logs.py:95` | `asyncio.sleep(1~2)` 后重试 | 固定间隔、无上限逻辑说明，属「等 agent 上线」的轮询，非严格重试 |
-| ai-service `model_adapter` | 有降级链（多模型失败切换），重试在 `ai-service/app/services/model_adapter.py` | 详细策略见报告 04/07，本文不重复 |
+| ai-service `model_adapter` | 有降级链（多模型失败切换），重试在 `ai/app/services/model_adapter.py` | 详细策略见报告 04/07，本文不重复 |
 
 **缺退避/缺幂等的点**：`services/jenkins_client.py:139` `await asyncio.sleep(1)` 轮询构建状态（固定 1s，无上限判断可见于同函数）。
 
@@ -312,9 +312,9 @@ grep -rn --include='*.py' "AsyncClient(" ...   # 16 处构造
 ## 11. 事务
 
 ```bash
-grep -rn --include='*.py' "\.commit()"   api-server/app | wc -l   # 332
-grep -rn --include='*.py' "\.rollback()" api-server/app | wc -l   # 11
-grep -rn --include='*.py' "begin()"      api-server/app | wc -l   # 0
+grep -rn --include='*.py' "\.commit()"   api/app | wc -l   # 332
+grep -rn --include='*.py' "\.rollback()" api/app | wc -l   # 11
+grep -rn --include='*.py' "begin()"      api/app | wc -l   # 0
 ```
 
 - 无显式事务边界（0 处 `begin()`），全部是「ORM 赋值 + commit」；跨表一致性靠**分段 commit**。
@@ -339,8 +339,8 @@ await session.commit()
 ## 12. 索引
 
 ```bash
-grep -rn --include='*.py' "index=True" api-server/app/models | wc -l   # 161
-grep -rhoE "\.where\([A-Za-z]+\.\w+" --include='*.py' api-server/app | sed 's/.*\.//' | sort | uniq -c | sort -rn
+grep -rn --include='*.py' "index=True" api/app/models | wc -l   # 161
+grep -rhoE "\.where\([A-Za-z]+\.\w+" --include='*.py' api/app | sed 's/.*\.//' | sort | uniq -c | sort -rn
 #  47 id / 39 alert_id / 35 status / 24 created_at / 21 cluster_id / 15 user_id ...
 ```
 
@@ -360,10 +360,10 @@ grep -rhoE "\.where\([A-Za-z]+\.\w+" --include='*.py' api-server/app | sed 's/.*
 ## 13. 输入校验
 
 ```bash
-grep -rn --include='*.py' "payload: dict" api-server/app | wc -l   # 210
-grep -rn --include='*.py' -E "@router\.(get|post|put|patch|delete)" api-server/app/api | wc -l  # 495
-grep -rn --include='*.py' "response_model" api-server/app | wc -l  # 0
-grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
+grep -rn --include='*.py' "payload: dict" api/app | wc -l   # 210
+grep -rn --include='*.py' -E "@router\.(get|post|put|patch|delete)" api/app/api | wc -l  # 495
+grep -rn --include='*.py' "response_model" api/app | wc -l  # 0
+grep -rn --include='*.py' "Body(" api/app | wc -l          # 0
 ```
 
 - 报告 03 提到「190 处 `payload: dict`」，本次实测 **210 处**（增长来自近期新增接口）。占 495 条路由的 **42%**（写接口占比更高）。
@@ -379,7 +379,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 | `api/projects.py` / `api/approvals.py` | 各 6 |
 | `api/resource_governance_ctl.py` / `notifications.py` / `host_terminal.py` / `alerts.py` / `alert_silences.py` | 各 5 |
 
-- `: dict` 出现 676 次（含返回值、内部结构），`response_model` 与 `Body(...)` 均为 0 → 全平台无 Pydantic 契约；`app/` 下也无 `schemas/` 目录。后果：OpenAPI 文档里所有请求体是 `{}`，前端类型（`frontend/src/types.ts` 654 行）与后端靠人工同步。
+- `: dict` 出现 676 次（含返回值、内部结构），`response_model` 与 `Body(...)` 均为 0 → 全平台无 Pydantic 契约；`app/` 下也无 `schemas/` 目录。后果：OpenAPI 文档里所有请求体是 `{}`，前端类型（`console/src/types.ts` 654 行）与后端靠人工同步。
 - 缓解事实：多数接口在函数前几行做了 `if not payload.get("x")` 式手写校验（如 `api/db_connections.py`），但**类型错误（`"3"` vs `3`）、多余字段、超长字符串**无人拦截。
 
 ---
@@ -392,7 +392,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P1
 所属模块：审核审批 / 修复执行
 问题描述：执行前用「读 status → 判断 → 置 executing → commit」两步非原子流程，并发请求（双击/IM 回调重放/双副本）可同时通过判断，导致同一计划被执行两次；DB 审核单的 approve 同样模式。
-代码位置：api-server/app/services/approval_service.py:869-879；api-server/app/api/db_approvals.py:279-291
+代码位置：api/app/services/approval_service.py:869-879；api/app/api/db_approvals.py:279-291
 涉及函数或类：execute_approved_plan、approve_db_approval
 调用链：POST /api/v1/approvals/{id}/approve → approval_service.approve → asyncio.create_task(execute_approved_plan) → plan_runner.run_plan → executor gRPC
 根本原因：缺少行锁或条件更新（CAS），依赖应用层状态判断
@@ -408,7 +408,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P1
 所属模块：api-server / gRPC 客户端
 问题描述：_TunnelAwareStub.__getattr__ 生成的 _call 默认 timeout=None，直连分支直接 fn(req, timeout=None)，gRPC 视为无限期等待；224 处 executor_client 调用中仅 1 处显式传 timeout。
-代码位置：api-server/app/clients/executor_client.py:263-283、:547（TIMEOUT=30 仅对隧道分支生效）
+代码位置：api/app/clients/executor_client.py:263-283、:547（TIMEOUT=30 仅对隧道分支生效）
 涉及函数或类：_TunnelAwareStub._call、ExecutorClient
 调用链：任意 API → executor_client.xxx() → stub._call → grpc channel.unary_unary（无 deadline）
 根本原因：默认参数 timeout=None 被原样透传给 gRPC
@@ -424,7 +424,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P2
 所属模块：api 层
 问题描述：495 条路由中 210 处请求体为裸 dict，response_model 与 Body(...) 均为 0，无 schemas 目录；类型/范围/多余字段完全依赖手写 if 校验。
-代码位置：api-server/app/api/resources.py（30 处）、db_connections.py（24）、clusters.py（9）等
+代码位置：api/app/api/resources.py（30 处）、db_connections.py（24）、clusters.py（9）等
 涉及函数或类：全部写接口 handler
 调用链：前端 axios → /api/v1/* → handler(payload: dict)
 根本原因：快速迭代期未引入 Pydantic 模型
@@ -439,8 +439,8 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题名称：巨型函数（2 个 >1000 行、12 个 >200 行）不可测试不可 Review
 问题等级：P2
 所属模块：stats / alert_auto / db_collector / approval
-问题描述：stats._compute_dashboard 1058 行、alert_auto_service._process_one 1053 行，单函数承载 10+ 职责分支；api-server/app 共 2475 函数中 208 个超 50 行。
-代码位置：api-server/app/api/stats.py:327；api-server/app/services/alert_auto_service.py:2464；db_collector.py:487/695/918；approval_service.py:851
+问题描述：stats._compute_dashboard 1058 行、alert_auto_service._process_one 1053 行，单函数承载 10+ 职责分支；api/app 共 2475 函数中 208 个超 50 行。
+代码位置：api/app/api/stats.py:327；api/app/services/alert_auto_service.py:2464；db_collector.py:487/695/918；approval_service.py:851
 涉及函数或类：_compute_dashboard、_process_one、_mysql_collect_health、_pg_collect_health、_oracle_health_sync、execute_approved_plan
 调用链：GET /api/v1/stats/dashboard → _compute_dashboard；告警处理循环 → _process_one
 根本原因：按「一个接口一个函数」堆叠，未抽子函数
@@ -456,7 +456,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P2
 所属模块：数据库方言层
 问题描述：split_sql_statements(153 行) 与 _split_oracle_sql(150 行) 近乎逐行相同；另有 6 份 _parse_dt、8 份 background_loop、sql_optimize_service 内 40 行重复。
-代码位置：api-server/app/services/dialects/base.py:160-312；dialects/oracle.py:347-496；api/host_audits.py:25 等 6 处 _parse_dt
+代码位置：api/app/services/dialects/base.py:160-312；dialects/oracle.py:347-496；api/host_audits.py:25 等 6 处 _parse_dt
 涉及函数或类：split_sql_statements、_split_oracle_sql
 调用链：SQL 审核单/导入 → split_sql_statements → 逐条执行
 根本原因：复制粘贴后各自演进
@@ -472,7 +472,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P2
 所属模块：全局
 问题描述：861 处 except Exception（856 处 noqa: BLE001），其中 137 处首个语句为 pass；资源/告警自愈文件中最多（各 12 处）。
-代码位置：api-server/app/api/resources.py（12）、services/alert_auto_service.py（12）、api/host_terminal.py（8）、api/release.py（6）
+代码位置：api/app/api/resources.py（12）、services/alert_auto_service.py（12）、api/host_terminal.py（8）、api/release.py（6）
 涉及函数或类：见各文件
 调用链：自愈主循环 alert_auto_service._process_one → 各工具调用 → 静默失败
 根本原因：以「接口不报错」为优先目标
@@ -488,7 +488,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P2
 所属模块：数据层
 问题描述：64 处 created_at 无 index=True，而 where(created_at) 出现 24 次；ExecutionLog.status 无索引但被 plan_id+status 轮询。
-代码位置：api-server/app/models/audit.py:26、models/alert.py:85、models/diagnostic.py:32,50、models/repair_plan.py:23、models/execution.py:20
+代码位置：api/app/models/audit.py:26、models/alert.py:85、models/diagnostic.py:32,50、models/repair_plan.py:23、models/execution.py:20
 涉及函数或类：AuditRecord、AlertEvent、ExecutionLog
 调用链：GET /api/v1/audit/search、告警列表分页、报表聚合
 根本原因：建表时只给外键加了索引
@@ -504,7 +504,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P2
 所属模块：executor_client / prometheus_service / feishu_service / crash_log_service
 问题描述：_PULL_CHANNELS 只增不减（移除 pull 目标时未 close channel）；prometheus_service._http_clients 从不 aclose；feishu _token_cache/_member_cache 与 crash_log 三个去重 dict 无 TTL 上限。
-代码位置：api-server/app/clients/executor_client.py:378-405；services/prometheus_service.py:94-102；services/feishu_service.py:21,141；services/crash_log_service.py:105-107
+代码位置：api/app/clients/executor_client.py:378-405；services/prometheus_service.py:94-102；services/feishu_service.py:21,141；services/crash_log_service.py:105-107
 涉及函数或类：set_pull_target、_pull_channel、_client_for、crash_log_service
 调用链：后台 30s 刷新 pull 目标 → _PULL_CHANNELS；告警处理 → crash_log 去重
 根本原因：用模块级 dict 做缓存，未设计淘汰
@@ -520,7 +520,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P2
 所属模块：全局
 问题描述：332 处 commit vs 11 处 rollback，0 处 begin()；审批执行流程 4 段独立提交，中途失败靠后续 except 分支再开 session 修补。
-代码位置：api-server/app/services/approval_service.py:851-940；core/database.py:31-38
+代码位置：api/app/services/approval_service.py:851-940；core/database.py:31-38
 涉及函数或类：execute_approved_plan、get_db
 调用链：approve → execute_approved_plan（4 次 commit）→ 告警/计划/审计三表
 根本原因：未使用 Unit of Work 思路
@@ -536,7 +536,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P2
 所属模块：启动流程
 问题描述：创建默认用户时把明文密码写入 warning 日志，容器日志/Loki 可查。
-代码位置：api-server/app/main.py:54
+代码位置：api/app/main.py:54
 涉及函数或类：startup_tasks / 默认用户初始化
 调用链：app 启动 lifespan → startup_tasks
 根本原因：便于首次部署抄密码
@@ -552,7 +552,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P3
 所属模块：日志/监控/镜像对比
 问题描述：流式转发用 timeout=None（合理但有挂死风险）；镜像仓库访问全局关闭 TLS 校验，未限定目标地址。
-代码位置：api-server/app/api/oracle_clients.py:92、api/logs.py:119、api/watch.py:22；services/image_compare_service.py:219,541,661、image_file_reader.py:225
+代码位置：api/app/api/oracle_clients.py:92、api/logs.py:119、api/watch.py:22；services/image_compare_service.py:219,541,661、image_file_reader.py:225
 涉及函数或类：ores 流式代理、image_compare
 调用链：GET /api/v1/logs/stream → httpx stream
 根本原因：流式场景怕超时切断
@@ -568,7 +568,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P3
 所属模块：通知
 问题描述：webhook 3 次重试（1s/2s/4s）针对非幂等外部推送；循环末尾无条件 sleep，第 3 次失败后仍阻塞 4s。
-代码位置：api-server/app/services/notification_service.py:227-250
+代码位置：api/app/services/notification_service.py:227-250
 涉及函数或类：_send_webhook_with_retry
 调用链：告警通知 → _send_webhook_with_retry → 钉钉/企微/飞书
 根本原因：简单重试模板
@@ -584,7 +584,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P3
 所属模块：日志
 问题描述：98 处 get_logger 用 JSON，15 处 logging.getLogger 走默认格式；TraceIdFilter 定义了但未挂到 handler。
-代码位置：api-server/app/core/logging.py:12-60
+代码位置：api/app/core/logging.py:12-60
 涉及函数或类：JsonFormatter、get_logger、TraceIdFilter
 调用链：任意 logger.xxx → stdout
 根本原因：渐进式改造未收尾
@@ -600,7 +600,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 问题等级：P3
 所属模块：frontend
 问题描述：147 个 ts/tsx 共 35,063 行，其中 api.ts 集中了全部接口封装（1455 行），两个终端页面近千行。
-代码位置：frontend/src/services/api.ts、src/pages/SqlTerminal.tsx、src/pages/WebTerminal.tsx
+代码位置：console/src/services/api.ts、src/pages/SqlTerminal.tsx、src/pages/WebTerminal.tsx
 涉及函数或类：api 对象、SqlTerminal 组件
 调用链：页面 → api.xxx → axios
 根本原因：无按域拆分
@@ -630,7 +630,7 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 
 ## 15. 无法确认事项
 
-1. `frontend/public/monitor-bigscreen-old.html`（1,346 行）是否仍被引用 → 需读 `App.tsx` 路由与 nginx 静态配置，本次未追（可能只是死文件）。
+1. `console/public/monitor-bigscreen-old.html`（1,346 行）是否仍被引用 → 需读 `App.tsx` 路由与 nginx 静态配置，本次未追（可能只是死文件）。
 2. `agent_gateway.py` 双向流在「同一隧道多路复用 ExecPodStream + 普通 unary」时的写序化是否有锁保护 → 需读 `bridge.go` 与 `agent_gateway.py` 全文，本次只看了 310-335 段。
 3. `crash_log_service` 三个去重 dict 是否在别处有定时清理（`grep _dedup` 只看了定义与前几处用法）→ 暂时无法确认。
 4. 各模型 `created_at` 无索引是否已在 alembic 迁移里手工 `CREATE INDEX`（ORM 声明与 DB 实际可能不一致）→ 需解析 123 个迁移文件，本次未做。
@@ -640,10 +640,10 @@ grep -rn --include='*.py' "Body(" api-server/app | wc -l          # 0
 ## 16. 审计覆盖范围
 
 **已读/已统计**：
-- 全仓文件行数（`find`+`wc`）、`api-server/app` 全部 272 个 py 文件 AST 函数规模、`k8s-executor` 全部 go 文件函数规模。
+- 全仓文件行数（`find`+`wc`）、`api/app` 全部 272 个 py 文件 AST 函数规模、`k8s-executor` 全部 go 文件函数规模。
 - `app/api`、`app/services`、`app/models`、`app/core`、`app/clients` 的关键文件：`executor_client.py`、`approval_service.py`、`agent_gateway.py`、`http_client.py`、`database.py`、`logging.py`、`orm_hooks.py`、`command_guard.py`、`dialects/{base,mysql,oracle}.py`、`prometheus_service.py`、`notification_service.py`、`stats.py`(头部)、`db_approvals.py`、`db_collector.py`(片段)。
-- 前端 `frontend/src` 文件规模。
+- 前端 `console/src` 文件规模。
 
-**未读**：`ai-service/app` 全量（仅统计规模与 requirements）、`k8s-executor/internal/*` 逐包细读（仅规模与 retry/gray_release 片段）、123 个 alembic 迁移、`frontend/src/pages` 逐页。原因：本报告聚焦「可量化质量指标」，功能正确性见 04/05/06 等报告。
+**未读**：`ai/app` 全量（仅统计规模与 requirements）、`executor/internal/*` 逐包细读（仅规模与 retry/gray_release 片段）、123 个 alembic 迁移、`console/src/pages` 逐页。原因：本报告聚焦「可量化质量指标」，功能正确性见 04/05/06 等报告。
 
 **未执行的检查及原因**：ruff/flake8（未安装，不允许装）、compileall（写 `__pycache__`）、go vet（写 build cache，改用 go test）、覆盖率统计（无 pytest-cov，不允许装）。

@@ -78,17 +78,17 @@ make agent-image
 # 等价：docker build -f agent/Dockerfile -t autohealops-agent:latest .
 ```
 
-服务名与镜像/构建目录的对应关系（目录名暂未改）：
+服务名与镜像/构建目录的对应关系（目录名已改，镜像仓库名暂未改）：
 
 | 服务 | 镜像 | 构建目录 | 说明 |
 |---|---|---|---|
-| `edge` | `autohealops/gateway` | `gateway/` | Go 入口 |
-| `api` | `autohealops/api-server` | `api-server/` | 控制面 |
-| `hub` | `autohealops/api-server` | `api-server/` | 同镜像，command 不同 |
-| `ai` | `autohealops/ai-service` | `ai-service/` | AI 诊断 |
-| `executor` | `autohealops/k8s-executor` | `k8s-executor/` | gRPC 执行器 |
-| `executor-logs` | `autohealops/k8s-executor` | `k8s-executor/` | 同镜像，角色不同 |
-| `console` | `autohealops/frontend` | `frontend/` | Web 控制台 |
+| `edge` | `autohealops/gateway` | `edge/` | Go 入口 |
+| `api` | `autohealops/api-server` | `api/` | 控制面 |
+| `hub` | `autohealops/api-server` | `api/` | 同镜像，command 不同 |
+| `ai` | `autohealops/ai-service` | `ai/` | AI 诊断 |
+| `executor` | `autohealops/k8s-executor` | `executor/` | gRPC 执行器 |
+| `executor-logs` | `autohealops/k8s-executor` | `executor/` | 同镜像，角色不同 |
+| `console` | `autohealops/frontend` | `console/` | Web 控制台 |
 | `agent` | `autohealops-agent` | 仓库根 + `agent/Dockerfile` | 被管环境 Agent |
 
 #### K8s 发布
@@ -145,7 +145,7 @@ cp .env.example .env
 ### 3. 初始化数据库
 
 ```bash
-cd api-server
+cd api
 python3.11 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/alembic upgrade head   # 建表
@@ -154,17 +154,17 @@ python3.11 -m venv .venv
 ### 4. 启动服务（本地开发）
 
 ```bash
-# 终端 1：k8s-executor
-cd k8s-executor && go run ./cmd/executor
+# 终端 1：executor
+cd executor && go run ./cmd/executor
 
-# 终端 2：ai-service
-cd ai-service && .venv/bin/uvicorn app.main:app --port 9000
+# 终端 2：ai
+cd ai && .venv/bin/uvicorn app.main:app --port 9000
 
-# 终端 3：api-server
-cd api-server && .venv/bin/uvicorn app.main:app --port 8080
+# 终端 3：api
+cd api && .venv/bin/uvicorn app.main:app --port 8080
 
-# 终端 4：前端
-cd frontend && npm install && npm run dev
+# 终端 4：console
+cd console && npm install && npm run dev
 ```
 
 ### 5. 访问

@@ -41,7 +41,7 @@
 
 ~~告警协作（认领/备注）｜审批增强（批量/加签/转办）｜知识库治理（导入导出）｜报表导出+定时推送｜AI 反馈闭环｜LDAP↔本地登录切换~~ → ✅ **均已实现**（前后端入口核实在位：`AlertList.assignAlert`、`ApprovalList` 加签/转办、`KnowledgeBase` 导入导出、`Reports` 定时推送、`FaultDiagnosis` 反馈、`PlatformSettings` LDAP）。
 
-~~唯一缺口：值班排班/换班/日历 UI~~ → ✅ **已完成（2026-10-28，`36ab1c7`）**：新增 `frontend/src/pages/OnDuty.tsx`（排班规则 CRUD / 值班日历月视图 / 换班代班 + 节假日），路由 `/on-duty`，菜单「告警与工单 → 值班排班」。C 组已清空。
+~~唯一缺口：值班排班/换班/日历 UI~~ → ✅ **已完成（2026-10-28，`36ab1c7`）**：新增 `console/src/pages/OnDuty.tsx`（排班规则 CRUD / 值班日历月视图 / 换班代班 + 节假日），路由 `/on-duty`，菜单「告警与工单 → 值班排班」。C 组已清空。
 
 ### D. 🟢 技术债/小尾巴（不影响集群，可插空做）
 
@@ -155,8 +155,8 @@
    - 目的：区分「平台动作的功劳」 vs 「故障自己恢复」，避免口径被误解
 
 **落点**：
-- `api-server/app/api/stats.py`：`kpi` 增 `auto_processed_with_action` / `auto_healed_without_action`；action 卡片数据增 `alert_count`（触发过动作的告警去重数）与 `healed_without_action`
-- `frontend/src/pages/Dashboard.tsx`：KPI 卡保持「自动处理(24小时)」；卡片标题改「自动处理动作（最近 24 小时）」+ 加汇总行
+- `api/app/api/stats.py`：`kpi` 增 `auto_processed_with_action` / `auto_healed_without_action`；action 卡片数据增 `alert_count`（触发过动作的告警去重数）与 `healed_without_action`
+- `console/src/pages/Dashboard.tsx`：KPI 卡保持「自动处理(24小时)」；卡片标题改「自动处理动作（最近 24 小时）」+ 加汇总行
 
 **验收**：`./scripts/ci_check.sh` 全绿 + `/stats/dashboard` 真接口对账（KPI = 有动作告警 ∪ 自愈告警；卡片动作数 ≥ 有动作告警数；with_action + without_action = auto_processed_24h）
 
@@ -268,7 +268,7 @@ M2 executor HA ─► B3
 既费钱又看不出结论。诊断 753 条里按「集群+ns+资源+fault_type」归并后只有 512 条（重复占 32%）。
 
 **改法（提交 `feat(诊断): 同一问题诊断去重`）**：
-1. 新增 `api-server/app/services/diagnosis_reuse.py`
+1. 新增 `api/app/services/diagnosis_reuse.py`
    - `find_reusable_diagnosis(cluster_id, ns, resource, fault_type, window)`：窗口内最近一条**有结论**的诊断
    - `find_alert_diagnosis(alert_id)`：同一告警自己的历史诊断（N5 聚合告警重复诊断的根治）
 2. `alert_auto_service.process_alert`：本告警无诊断时，先按窗口复用同资源同故障诊断 → 不调 AI
@@ -323,7 +323,7 @@ ai-service 侧：`render_ctx` 增 `{probe_evidence}`，存量模板没占位符�
 根因：`alerts.dedup_key`（唯一索引）只在 `pending/awaiting_approval` 时非空，告警一 resolved 键变 NULL → 下次插新行。
 
 改法（四路落地，口径统一）：
-1. 新增 `api-server/app/services/alert_merge.py`：`find_merge_target`（先找**活跃**告警，再找窗口内**已解决**的同类）
+1. 新增 `api/app/services/alert_merge.py`：`find_merge_target`（先找**活跃**告警，再找窗口内**已解决**的同类）
    + `apply_merge`（event_count+1 / 刷新 message·resource_name·detected_at；reopen 时清 resolved_*、状态回 pending）
 2. `agent_alert_service`（agent 事件落库）、`pod_restart_service`（N5）、`resource_alert_service`（CPU/内存阈值）全部改走它
 3. Go `internal/watcher/sink.go`：Pod/Node 落地两处同样加「窗口内已解决 → reopen 复用」（平台侧 watcher 直连 DB 时）
@@ -343,4 +343,4 @@ ai-service 侧：`render_ctx` 增 `{probe_evidence}`，存量模板没占位符�
   新的 `plan_runner.run_plan` 统一执行「平台动作 + shell 步骤」，审批通过后走同一条路
 - 安全口径：改探针会滚动重启 Pod → **强制至少单人审批**（自愈规则 `force_auto` 仍可覆盖）；
   已有平台动作方案时复用不重复建单
-- 单测：`api-server/tests/test_probe_audit.py`（8 条，锁住判定口径/参数边界/未知动作安全失败）
+- 单测：`api/tests/test_probe_audit.py`（8 条，锁住判定口径/参数边界/未知动作安全失败）

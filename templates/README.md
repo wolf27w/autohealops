@@ -56,11 +56,11 @@ templates/
 
 ## 附：重新生成「现有风格」截图
 
-前置：本地服务已启动（`./start.sh`），且 `frontend/public/__seed.html` 存在（用于注入本地令牌）。
+前置：本地服务已启动（`./start.sh`），且 `console/public/__seed.html` 存在（用于注入本地令牌）。
 
 ```bash
 # 1) 临时种子页（同源注入 token/user 后跳转）
-cat > frontend/public/__seed.html <<'HTML'
+cat > console/public/__seed.html <<'HTML'
 <!doctype html><meta charset="utf-8"><script>
 const p=new URLSearchParams(location.search);
 localStorage.setItem('token',p.get('t')||'');
@@ -73,7 +73,7 @@ HTML
 bash templates/tools/shots-all.sh
 
 # 3) 清理种子页
-rm -f frontend/public/__seed.html
+rm -f console/public/__seed.html
 ```
 
 > 注：截图为本地开发环境真实渲染结果，非设计稿。

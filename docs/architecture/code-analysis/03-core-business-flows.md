@@ -2,7 +2,7 @@
 
 > **代码基线**：`main @ b3b9f03`　**方式**：逐跳阅读源码（非按文件名推断）；未运行任何代码
 > **路径缩写**（均相对项目根 `/Users/wolf/Documents/project/autohealops/`）：
-> `A/` = `api-server/app/`　`I/` = `ai-service/app/`　`F/` = `frontend/src/`　`G/` = `k8s-executor/`
+> `A/` = `api/app/`　`I/` = `ai/app/`　`F/` = `console/src/`　`G/` = `executor/`
 > **标注**：【事实】= 逐文件 grep/read 确认；【推断】= 未逐行核实但证据指向明确；【待验证】= 需运行期确认
 
 ---

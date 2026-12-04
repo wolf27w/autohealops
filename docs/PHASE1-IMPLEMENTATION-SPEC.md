@@ -543,7 +543,7 @@ CREATE TABLE applications (
 | A3 | `models/project.py`、`services/user_permission_service.py`、`api/projects.py`、`api/hosts.py`、`api/resources.py`、`api/db_connections.py`、迁移 |
 | A4 | `services/alert_auto_service.py`、`services/ticket_service.py`、`services/approval_service.py`、`services/notification_service.py`、新 `services/idempotency_service.py`、`services/outbox_service.py`、迁移 |
 | C1 | `models/application.py`、`api/applications.py`、迁移 |
-| 共享（单一 owner） | `models/__init__.py`、`api/__init__.py`、`app/main.py`、`frontend/src/App.tsx`、`MainLayout.tsx`、`services/api.ts`、迁移链 |
+| 共享（单一 owner） | `models/__init__.py`、`api/__init__.py`、`app/main.py`、`console/src/App.tsx`、`MainLayout.tsx`、`services/api.ts`、迁移链 |
 
 ### 6.3 不可并行
 

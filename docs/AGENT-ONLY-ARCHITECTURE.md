@@ -40,7 +40,7 @@
 
 | 能力 | 状态 | 证据 |
 |---|---|---|
-| 反向隧道 + 令牌签发/吊销 + 心跳 + 一键安装清单 | ✅ 已有（2026-10-16 测试环境真连通过） | `api-server/app/agent_gateway.py`、`api/clusters.py`（`/agent-onboard`、`/agent/install.yaml`）、`cmd/agent/main.go` |
+| 反向隧道 + 令牌签发/吊销 + 心跳 + 一键安装清单 | ✅ 已有（2026-10-16 测试环境真连通过） | `api/app/agent_gateway.py`、`api/clusters.py`（`/agent-onboard`、`/agent/install.yaml`）、`cmd/agent/main.go` |
 | **agent 支持的方法** | ⚠️ **只有 2 个**：`ExecuteCommand`、`GetPodLogs` | `cmd/agent/main.go` → `handleRequest()` 的 switch；其余走 `default: agent 暂不支持的方法` |
 | **api-server 走 agent 的调用** | ⚠️ 只有 2 处 | `clients/executor_client.py` 的 `_agent_call`（execute_command、get_pod_logs）；`get_pod_status` / `list_pods` / `list_workloads` / `query_prometheus` / `StartWatch` 等仍直连集群 |
 | **告警检测（watcher）** | ✅ **已下沉（2026-10-28, `50eba3c`）**：agent 内跑 Pod/Node watcher（策略由平台 config 帧下发），事件经隧道上报，平台统一落库/去重/触发自动处理 | `executor_client.start_watch()` → `StartWatch`；`internal/watcher/{pod_watcher,node_watcher}.go` |
@@ -101,7 +101,7 @@
 
 ```bash
 # 1) 本机交叉编译（不需要目标机装 Go）
-cd k8s-executor
+cd executor
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
   -ldflags "-s -w -X main.version=0.1.0" -o /tmp/autohealops-agent ./cmd/agent
 

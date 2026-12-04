@@ -23,7 +23,7 @@
 
 解密时：base64 解码 → 前 12 字节为 IV → 剩余为 ciphertext_with_tag → AESGCM.decrypt。
 
-## Python 实现（api-server/app/core/security.py）
+## Python 实现（api/app/core/security.py）
 
 ```python
 import base64, secrets
@@ -39,7 +39,7 @@ def decrypt_aes256_gcm(b64: str) -> str:
     return AESGCM(KEY).decrypt(raw[:12], raw[12:], None).decode()
 ```
 
-## Go 实现（k8s-executor/internal/k8sclient/crypto.go）
+## Go 实现（executor/internal/k8sclient/crypto.go）
 
 ```go
 func Encrypt(plaintext string) (string, error) {

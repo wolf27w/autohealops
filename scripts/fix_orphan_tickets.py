@@ -10,8 +10,8 @@
 并补一条 type=action 的流转记录，保留「哪個集群被删」的线索。
 
 用法：
-    ./api-server/.venv/bin/python scripts/fix_orphan_tickets.py            # 只统计（默认）
-    ./api-server/.venv/bin/python scripts/fix_orphan_tickets.py --apply    # 真改
+    ./api/.venv/bin/python scripts/fix_orphan_tickets.py            # 只统计（默认）
+    ./api/.venv/bin/python scripts/fix_orphan_tickets.py --apply    # 真改
 """
 from __future__ import annotations
 

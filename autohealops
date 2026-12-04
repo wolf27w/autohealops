@@ -151,7 +151,7 @@ start_api_server() {
     return 0
   fi
   # remote 模式：agent 隧道在独立的 agent-tunnel 进程（9095/9096），api-server 只开 8080
-  nohup sh -c "cd '$ROOT/api-server' && AGENT_GATEWAY_MODE=remote AGENT_GATEWAY_INTERNAL_ADDR=127.0.0.1:9096 exec ./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080 --timeout-graceful-shutdown 8" >> "$LOG_DIR/api-server.log" 2>&1 < /dev/null &
+  nohup sh -c "cd '$ROOT/api' && AGENT_GATEWAY_MODE=remote AGENT_GATEWAY_INTERNAL_ADDR=127.0.0.1:9096 exec ./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080 --timeout-graceful-shutdown 8" >> "$LOG_DIR/api-server.log" 2>&1 < /dev/null &
   echo "  [启动] api-server -> :8080（remote 模式，agent 隧道走 agent-tunnel:9096）"
 
   local i=0
@@ -172,7 +172,7 @@ start_agent_tunnel() {
     echo "  [跳过] agent-tunnel 已在运行 (:9095)"
     return 0
   fi
-  nohup sh -c "cd '$ROOT/api-server' && exec ./.venv/bin/python -m app.agent_gateway_main" >> "$LOG_DIR/agent-tunnel.log" 2>&1 < /dev/null &
+  nohup sh -c "cd '$ROOT/api' && exec ./.venv/bin/python -m app.agent_gateway_main" >> "$LOG_DIR/agent-tunnel.log" 2>&1 < /dev/null &
   echo "  [启动] agent-tunnel -> :9095 (隧道) / :9096 (内部 gRPC)"
 
   local i=0
@@ -190,14 +190,14 @@ start_agent_tunnel() {
 
 start_ai_service() {
   if port_listening 9000; then echo "  [跳过] ai-service 已在运行 (:9000)"; return; fi
-  nohup sh -c "cd '$ROOT/ai-service' && exec ./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 9000" >> "$LOG_DIR/ai-service.log" 2>&1 < /dev/null &
+  nohup sh -c "cd '$ROOT/ai' && exec ./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 9000" >> "$LOG_DIR/ai-service.log" 2>&1 < /dev/null &
   echo "  [启动] ai-service -> :9000"
 }
 
 start_executor_grpc() {
   if port_listening 9090; then echo "  [跳过] k8s-executor(grpc) 已在运行 (:9090)"; return 0; fi
-  pkill -9 -f "k8s-executor/bin/executor -role grpc" 2>/dev/null || true
-  nohup sh -c "cd '$ROOT' && exec ./k8s-executor/bin/executor -role grpc" >> "$LOG_DIR/executor.log" 2>&1 < /dev/null &
+  pkill -9 -f "executor/bin/executor -role grpc" 2>/dev/null || true
+  nohup sh -c "cd '$ROOT' && exec ./executor/bin/executor -role grpc" >> "$LOG_DIR/executor.log" 2>&1 < /dev/null &
   echo "  [启动] k8s-executor(grpc) -> :9090"
 
   local i=0
@@ -212,8 +212,8 @@ start_executor_grpc() {
 
 start_executor_logs() {
   if port_listening 9099; then echo "  [跳过] k8s-executor-logs 已在运行 (:9099)"; return 0; fi
-  pkill -9 -f "k8s-executor/bin/executor -role logstream" 2>/dev/null || true
-  nohup sh -c "cd '$ROOT' && EXECUTOR_ROLE=logstream LOGSTREAM_ADDR=:9099 exec ./k8s-executor/bin/executor -role logstream" >> "$LOG_DIR/executor-logs.log" 2>&1 < /dev/null &
+  pkill -9 -f "executor/bin/executor -role logstream" 2>/dev/null || true
+  nohup sh -c "cd '$ROOT' && EXECUTOR_ROLE=logstream LOGSTREAM_ADDR=:9099 exec ./executor/bin/executor -role logstream" >> "$LOG_DIR/executor-logs.log" 2>&1 < /dev/null &
   echo "  [启动] k8s-executor-logs -> :9099"
 
   local i=0
@@ -228,18 +228,18 @@ start_executor_logs() {
 
 start_frontend() {
   if port_listening 5173; then echo "  [跳过] frontend 已在运行 (:5173)"; return; fi
-  nohup sh -c "cd '$ROOT/frontend' && exec ./node_modules/.bin/vite" >> "$LOG_DIR/frontend.log" 2>&1 < /dev/null &
+  nohup sh -c "cd '$ROOT/console' && exec ./node_modules/.bin/vite" >> "$LOG_DIR/frontend.log" 2>&1 < /dev/null &
   echo "  [启动] frontend -> :5173"
 }
 
 start_gateway() {
   if port_listening 8000; then echo "  [跳过] gateway 已在运行 (:8000)"; return 0; fi
-  if [ ! -x "$ROOT/gateway/bin/gateway" ]; then
-    echo "  [构建] gateway -> gateway/bin/gateway"
-    (cd "$ROOT/gateway" && go build -o bin/gateway .) || { echo "  [错误] gateway 构建失败"; return 1; }
+  if [ ! -x "$ROOT/edge/bin/gateway" ]; then
+    echo "  [构建] gateway -> edge/bin/gateway"
+    (cd "$ROOT/edge" && go build -o bin/gateway .) || { echo "  [错误] gateway 构建失败"; return 1; }
   fi
   # 本地：agent TCP 关闭（9095 由 agent-tunnel 持有）；前端走 Vite 5173
-  nohup sh -c "cd '$ROOT/gateway' && GATEWAY_HTTP_ADDR=:8000 GATEWAY_AGENT_ADDR='' API_SERVER_URL=http://127.0.0.1:8080 FRONTEND_URL=http://localhost:5173 GATEWAY_AUTH_ENABLED=false exec ./bin/gateway" >> "$LOG_DIR/gateway.log" 2>&1 < /dev/null &
+  nohup sh -c "cd '$ROOT/edge' && GATEWAY_HTTP_ADDR=:8000 GATEWAY_AGENT_ADDR='' API_SERVER_URL=http://127.0.0.1:8080 FRONTEND_URL=http://localhost:5173 GATEWAY_AUTH_ENABLED=false exec ./bin/gateway" >> "$LOG_DIR/gateway.log" 2>&1 < /dev/null &
   echo "  [启动] gateway -> :8000（本地不启用 agent TCP）"
 
   local i=0
@@ -293,13 +293,13 @@ stop_all() {
   else
     echo "  [未运行] frontend"
   fi
-  kill_pattern "k8s-executor/bin/executor -role grpc" "k8s-executor(grpc)"
-  kill_pattern "k8s-executor/bin/executor -role logstream" "k8s-executor-logs"
+  kill_pattern "executor/bin/executor -role grpc" "k8s-executor(grpc)"
+  kill_pattern "executor/bin/executor -role logstream" "k8s-executor-logs"
   # 兼容旧版（没有 -role 的单进程 all 实例）
-  kill_pattern "k8s-executor/bin/executor" "k8s-executor(legacy/all)"
+  kill_pattern "executor/bin/executor" "k8s-executor(legacy/all)"
   # 等旧进程真正退出，避免紧接着的 start 误判「已在运行」而跳过启动
   local i=0
-  while pgrep -f "k8s-executor/bin/executor" >/dev/null 2>&1 && [ "$i" -lt 5 ]; do sleep 1; i=$((i+1)); done
+  while pgrep -f "executor/bin/executor" >/dev/null 2>&1 && [ "$i" -lt 5 ]; do sleep 1; i=$((i+1)); done
 }
 
 # ---------- 状态 ----------

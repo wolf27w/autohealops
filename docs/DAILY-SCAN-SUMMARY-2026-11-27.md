@@ -75,7 +75,7 @@
 | k8s-executor（Go） | 28 | 25 passed / 3 skipped（需真实集群或 DB） |
 | frontend | 0 | 无测试框架；`npx tsc --noEmit` 通过 |
 
-关键空白：`approval_service.py`（审批→执行）、`audit_service.py`（哈希链）、`rbac_service.py`、`db_approval_service.py`、`action_verify.py` **5 个核心模块 0 测试引用**；97 个测试文件仅 1 个用 `TestClient`，494 条路由 HTTP 层未验证；`scripts/ci_check.sh` **不跑 `go test`**，无覆盖率门禁；`ai-service/.venv` 与 `requirements.txt` 版本大面积漂移（fastapi 0.141.1 vs 0.115.0 等），本地通过不代表生产依赖组合。
+关键空白：`approval_service.py`（审批→执行）、`audit_service.py`（哈希链）、`rbac_service.py`、`db_approval_service.py`、`action_verify.py` **5 个核心模块 0 测试引用**；97 个测试文件仅 1 个用 `TestClient`，494 条路由 HTTP 层未验证；`scripts/ci_check.sh` **不跑 `go test`**，无覆盖率门禁；`ai/.venv` 与 `requirements.txt` 版本大面积漂移（fastapi 0.141.1 vs 0.115.0 等），本地通过不代表生产依赖组合。
 
 ### 1.6 八个系统性根因（比单点漏洞更重要）
 
@@ -96,10 +96,10 @@
 
 | 模块 | 技术 | 职责 |
 |---|---|---|
-| `frontend/` | React 18 + TS + Vite 5 + AntD 5 + react-query + axios | 148 个源文件，`App.tsx:128-230` 集中路由；`/screen` 大屏为 980 行独立 HTML（不进构建） |
-| `api-server/` | Python 3.11 + FastAPI + SQLAlchemy2(async) + Alembic | 唯一对外入口：66 路由模块 / 499 端点 / 约 150 个 service / 90+ 模型 |
-| `ai-service/` | FastAPI + OpenAI/DeepSeek/Claude 适配 | 多模型降级与仲裁、ReAct 决策、Prompt 版本灰度、RAG、Embedding、SQL/JVM 分析 |
-| `k8s-executor/` | Go + gRPC + client-go | 约 50 个 RPC（3 个流）、Pod/Node watcher、命令执行/回滚、批量、配额、Prometheus 代理、日志流 9099 |
+| `console/` | React 18 + TS + Vite 5 + AntD 5 + react-query + axios | 148 个源文件，`App.tsx:128-230` 集中路由；`/screen` 大屏为 980 行独立 HTML（不进构建） |
+| `api/` | Python 3.11 + FastAPI + SQLAlchemy2(async) + Alembic | 唯一对外入口：66 路由模块 / 499 端点 / 约 150 个 service / 90+ 模型 |
+| `ai/` | FastAPI + OpenAI/DeepSeek/Claude 适配 | 多模型降级与仲裁、ReAct 决策、Prompt 版本灰度、RAG、Embedding、SQL/JVM 分析 |
+| `executor/` | Go + gRPC + client-go | 约 50 个 RPC（3 个流）、Pod/Node watcher、命令执行/回滚、批量、配额、Prometheus 代理、日志流 9099 |
 | `agent/` + `cmd/agent` | Go 单二进制 + gRPC 双向流 | 集群内 agent，mTLS 反向隧道至 `agent-gateway` 9095 → 9096 |
 | 基础设施 | MySQL（平台库，executor 双写）、Redis（锁/缓存/黑名单）、可选 ES / Prometheus | 无消息队列，用 Redis 锁 + DB 轮询 + HTTP 回调替代 |
 

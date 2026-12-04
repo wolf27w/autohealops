@@ -13,8 +13,8 @@
 1. **1 个 P0 级「任意登录用户可外泄平台凭据 + SSRF」**：`GET /api/v1/resources/registry/tags?image=<任意host>/repo` 只要 `require_any_user`，服务端会向该 host 发 `https://<host>/v2/<repo>/tags/list`，并且 `_resolve_creds` 在按 host 匹配失败后**回退到全局 `registry_username/password`**（`services/registry_service.py:71-74`）→ **凭据被 Basic Auth 发到攻击者主机**；`_fetch_token` 还会把同一份 creds 发到 401 响应里给的任意 `realm` URL（`registry_service.py:84-90`）。
 2. **2 个 P0 级「内部端口零鉴权」**：`k8s-executor` 的 gRPC 9090 是 `grpc.NewServer()` 裸服务 + `reflection.Register` + 监听 `:9090`（`cmd/executor/main.go:95-98,109`），**任意能连到该端口的人 = 被管集群 cluster-admin**；`agent-gateway` 的内部 gRPC 9096 是**明文 + 无鉴权**，且提供 `IssueClientCert`（给任意 `cluster_id` 签发 agent 客户端证书）（`app/agent_gateway_service.py:68-83`）。
 3. **NetworkPolicy 有明确缺口**：`k8s/networkpolicy.yaml` 只保护 `k8s-executor` 与 `ai-service`，**没有保护 agent-gateway（9095/9096）、api-server（8080）**；而 `docker-compose.yml` 把 `9090:9090`、`9000:9000` 发布到宿主所有网卡。
-4. **密钥治理的最大问题是「一个密钥三用」**：`JWT_SECRET_KEY` 同时是用户 JWT 签名密钥、api-server→ai-service 的内部令牌、executor→api-server 回调令牌（`api/ai_proxy.py:23`、`clients/ai_client.py:28`、`api/alerts.py:539`、`k8s-executor/internal/config/config.go:66`、`ai-service/app/main.py:47`）。配置本身**无默认值**（`core/config.py:26,31,35` 均为必填），但 `.env.example` 给的是 `change-me` 占位符且**启动期没有强度校验**。
-5. **凭据传输位置不安全**：WebSocket 终端与全部 SSE 都用 `?token=<JWT>`（`api/terminal.py:45`、`api/screens.py:31`、`api/stats.py:1441`、`api/workload_logs.py:288`），会被 nginx access log / 反代日志 / 浏览器历史记录完整留存；前端 JWT 存 `localStorage`（`frontend/src/App.tsx:67`、`components/TerminalModal.tsx:29`），一旦 XSS 即全量泄露（当前无明显 XSS 面，见 4.5）。
+4. **密钥治理的最大问题是「一个密钥三用」**：`JWT_SECRET_KEY` 同时是用户 JWT 签名密钥、api-server→ai-service 的内部令牌、executor→api-server 回调令牌（`api/ai_proxy.py:23`、`clients/ai_client.py:28`、`api/alerts.py:539`、`executor/internal/config/config.go:66`、`ai/app/main.py:47`）。配置本身**无默认值**（`core/config.py:26,31,35` 均为必填），但 `.env.example` 给的是 `change-me` 占位符且**启动期没有强度校验**。
+5. **凭据传输位置不安全**：WebSocket 终端与全部 SSE 都用 `?token=<JWT>`（`api/terminal.py:45`、`api/screens.py:31`、`api/stats.py:1441`、`api/workload_logs.py:288`），会被 nginx access log / 反代日志 / 浏览器历史记录完整留存；前端 JWT 存 `localStorage`（`console/src/App.tsx:67`、`components/TerminalModal.tsx:29`），一旦 XSS 即全量泄露（当前无明显 XSS 面，见 4.5）。
 6. **注入面清理得比较干净**：Go 侧 K8s 操作全部走 client-go 结构化调用（不拼 shell），命令白名单 + 危险模式双重校验（`internal/executor/execute.go:104-127,224-236`）；Python 侧容器内命令有 `_bad_path` 限制（`api/resources.py:1216-1219`）；`yaml.safe_load` 全局使用；**无 pickle / 无 eval / 无 shell=True**（实测 grep）。
    唯一的命令拼接风险在 registry 侧（见结论 1）与 `kubectl` 风格字符串拼接（`resources.py:2457,2467,2634` 的 `f"cordon {node_name}"` 等，由 Go 侧 ParseCommand 分词，无 shell 解释，风险可控但建议改为结构化 API）。
 7. **文件操作整体安全**：`/files` 只允许纯文件名并显式拦 `/\`、`.`、`..`（`internal/logstream/server.go:71-83`）；SFTP 有「白名单 + 黑名单」双校验并先 normpath（`api/host_terminal.py:499-514`）；容器内读文件限定只读命令 + 路径字符过滤。
@@ -30,7 +30,7 @@
 | `ENCRYPTION_KEY`（AES-256-GCM，加密 kubeconfig/DB 密码/主机私钥） | 无默认值；示例同为 `change-me…`；长度必须 32 字节否则 `AESGCM` 抛错 | `core/config.py:35`、`core/security.py:24-46`、`.env.example:18` | 同上；且 AES 密钥与 JWT 密钥同处一个 `.env`，泄露即「解密全部集群凭据 + 伪造身份」 |
 | DB / Redis 口令 | 走 `DATABASE_URL` / `REDIS_URL` | `.env.example:7,10` | 单点文件 |
 | 初始管理员口令 | `ADMIN_INITIAL_PASSWORD` 缺省为空 → 随机 12 字节并**打印到 WARNING 日志** | `core/config.py:39`、`main.py:39-55` | 凭据进日志聚合系统（P3，见 SEC-11） |
-| 内部服务令牌 | ≡ `JWT_SECRET_KEY` | `api/ai_proxy.py:23`、`clients/ai_client.py:28`、`api/alerts.py:539,553`、`ai-service/app/main.py:47` | 见 SEC-04 |
+| 内部服务令牌 | ≡ `JWT_SECRET_KEY` | `api/ai_proxy.py:23`、`clients/ai_client.py:28`、`api/alerts.py:539,553`、`ai/app/main.py:47` | 见 SEC-04 |
 | agent token | 每集群独立，存 `agent_token_hash`（sha256） | `agent_gateway.py:44-53`、`models/cluster.py` | 设计正确（哈希存储 + 常量凭证入 metadata） |
 | `.env` 入库 | **未入库** | `git ls-files` 只返回 `.env.example` | 合规 |
 | 示例配置含真实值 | 未发现真实主机/密钥；`192.168.6.99` 只出现在 `docker-compose.yml:1` 的注释与 `.env.example` 的注释里 | 实测 grep（`sk-`/`AKIA` 无命中） | 低 |
@@ -44,13 +44,13 @@
 
 | 端口/服务 | 监听 | 鉴权 | k8s 保护 | 证据 | 判定 |
 |---|---|---|---|---|---|
-| api-server :8080 | `0.0.0.0` | JWT（逐路由） | **无 NetworkPolicy** | `api-server/Dockerfile:16`、`start.sh:97-116`、`k8s/networkpolicy.yaml`（未选 api-server） | 集群内任意 Pod 可访问 `/mcp` 等未在 Ingress 暴露的路径 |
+| api-server :8080 | `0.0.0.0` | JWT（逐路由） | **无 NetworkPolicy** | `api/Dockerfile:16`、`start.sh:97-116`、`k8s/networkpolicy.yaml`（未选 api-server） | 集群内任意 Pod 可访问 `/mcp` 等未在 Ingress 暴露的路径 |
 | k8s-executor :9090 gRPC | `:9090` 全接口 | **无**（`grpc.NewServer()` 无拦截器）+ 开 reflection | NetworkPolicy 仅允许 `app=api-server` 入站 | `cmd/executor/main.go:95-98,109`、`k8s/networkpolicy.yaml:4-16` | k8s 内受保护；**compose/本地形态 = 裸奔**（`docker-compose.yml:23` 映射到宿主） |
 | k8s-executor :9099 HTTP（/logs /files /prom/range /watch） | `0.0.0.0` | **无** | 同上（同一 Pod 的 NP 覆盖全部端口） | `internal/logstream/server.go:44-52` | 本地/非 k8s 形态可被同网段任意读取 Pod 日志 |
 | agent-gateway :9095（mTLS） | `0.0.0.0` | mTLS（`require_client_auth=True`） | **无 NetworkPolicy** | `app/agent_gateway.py:398-406`、`k8s/services.yaml:73-82` | 需持有 CA 签发证书 |
 | agent-gateway :9096（内部 gRPC） | `0.0.0.0` | **无（明文）** | **无 NetworkPolicy** | `app/agent_gateway_service.py:87-95` | **集群内任意 Pod 可 `TunnelCall` 任意 method / `IssueClientCert`** |
-| ai-service :9000 | `0.0.0.0` | `X-Internal-Token`（≡JWT 密钥） | NP 仅 api-server | `ai-service/app/main.py:37-48`、`k8s/networkpolicy.yaml:18-31` | 可接受（前提：密钥不泄） |
-| frontend :80 | `0.0.0.0` | 静态资源 | 无 NP | `frontend/nginx.conf:1-19` | 低 |
+| ai-service :9000 | `0.0.0.0` | `X-Internal-Token`（≡JWT 密钥） | NP 仅 api-server | `ai/app/main.py:37-48`、`k8s/networkpolicy.yaml:18-31` | 可接受（前提：密钥不泄） |
+| frontend :80 | `0.0.0.0` | 静态资源 | 无 NP | `console/nginx.conf:1-19` | 低 |
 | api-server `/metrics` | 同 8080 | **无** | 无 | `main.py:618-660` | 泄露集群数/告警数/成本（P3） |
 
 **结论**：真正危险的是「9090 无鉴权」与「9096 无鉴权且无 NP」——两者都等于**被管集群的完全控制权**。前者在 k8s 里靠 NetworkPolicy 兜底（依赖 CNI 强制），后者**完全没有兜底**（`k8s/networkpolicy.yaml` 无 agent-gateway 的 podSelector）。
@@ -88,7 +88,7 @@
 | **`GET /resources/registry/tags?image=`** | **任意登录用户，host 完全可控** | `api/resources.py:2162-2170` → `services/registry_service.py:166-215`（`https://{h}/v2/{repo}/tags/list`） | **P0**（SEC-01） |
 | `_fetch_token(realm)` | 由**远端** 401 响应决定（攻击者可控 realm） | `registry_service.py:84-90` | P0 同源 |
 | Prometheus / ES 地址 | admin 配置（`system_settings`/`.env`） | `services/prometheus_service.py`、`services/es_client.py:13-35` | P3（SEC-12） |
-| AI `base_url` | admin 配置（DB `ai_model_configs`） | `ai-service/app/services/model_adapter.py` | P3 |
+| AI `base_url` | admin 配置（DB `ai_model_configs`） | `ai/app/services/model_adapter.py` | P3 |
 | LDAP `host/port` | admin 配置 | `api/auth.py:73-99` | P3 |
 | DB 连接 `host/port` | **admin** 才能建连接（`db_connections.py:288`），但 `GET /{id}/test` 任何登录用户可触发 | `db_connections.py:1613-1622` | P2（SEC-12 + 13 报告 PERM-14） |
 | Webhook URL（钉钉/企微/飞书） | admin 配置 | `services/notification_service.py` | P3 |
@@ -96,7 +96,7 @@
 ### 4.5 XSS / 前端
 
 - 无 `dangerouslySetInnerHTML`、无 `eval`/`new Function`（实测 grep 0 命中）。
-- 无外部 CDN：`frontend/index.html` 仅引 `/src/main.tsx`；nginx 同源托管。
+- 无外部 CDN：`console/index.html` 仅引 `/src/main.tsx`；nginx 同源托管。
 - JWT + user 存 `localStorage`（`App.tsx:67,77`、`TerminalModal.tsx:29`），无 HttpOnly Cookie → **任一 XSS 即完全接管**；同时无法防 CSRF 但也无需 CSRF token（认证靠 Authorization 头）。
 
 ### 4.6 反序列化 / XXE / YAML / pickle
@@ -139,7 +139,7 @@
 ## 6. CORS / CSRF
 
 - api-server：显式白名单 + `allow_credentials=True`（`main.py:575-585`），默认白名单是 localhost 三个来源；生产需配 `CORS_ORIGINS`。**不是 `*`，可接受**。
-- ai-service：`allow_origins=["*"]` + `allow_credentials=True`（`ai-service/app/main.py:59-64`）——浏览器规范下该组合无效（不会带凭据），但意图过宽；且 ai-service 不该被浏览器直连（有内部 token 中间件兜底）。P2。
+- ai-service：`allow_origins=["*"]` + `allow_credentials=True`（`ai/app/main.py:59-64`）——浏览器规范下该组合无效（不会带凭据），但意图过宽；且 ai-service 不该被浏览器直连（有内部 token 中间件兜底）。P2。
 - CSRF：认证全走 `Authorization: Bearer`（非 Cookie），浏览器不会自动携带 → **CSRF 不适用**。外部接入用 `X-External-Token` 头（`external_access.py:23-27`），同样不受 CSRF 影响。
 
 ---
@@ -164,13 +164,13 @@
 
 | 项 | 现状 | 证据 | 风险 |
 |---|---|---|---|
-| 以 root 运行 | 4 个 Dockerfile 均无 `USER` | `api-server/Dockerfile:1-16`、`ai-service/Dockerfile:1-14`、`k8s-executor/Dockerfile:1-25`、`frontend/Dockerfile:1-14` | P2（容器逃逸后直接 root、可写 rootfs） |
+| 以 root 运行 | 4 个 Dockerfile 均无 `USER` | `api/Dockerfile:1-16`、`ai/Dockerfile:1-14`、`executor/Dockerfile:1-25`、`console/Dockerfile:1-14` | P2（容器逃逸后直接 root、可写 rootfs） |
 | 基础镜像 | `alpine:latest`、`nginx:alpine`、`node:20-alpine`、`python:3.11-slim`（未 pin digest） | 同上 | P2（供应链漂移，重建即变更） |
 | securityContext | Deployments 未见 `runAsNonRoot/readOnlyRootFilesystem/allowPrivilegeEscalation:false/capabilities.drop` | `k8s/deployments.yaml`（全文未见） | P2 |
-| Python 依赖 | 已 `==` 锁定（19 行中 18 行带 `==`） | `api-server/requirements.txt` | 合规 |
-| Node 依赖 | `npm install`（非 `npm ci`）；`frontend/package-lock.json` **存在且已跟踪** | `frontend/Dockerfile:5`、`git ls-files frontend \| grep lock` | P3（`npm install` 可能按 semver 更新锁文件，构建不完全可复现；建议改 `npm ci`） |
+| Python 依赖 | 已 `==` 锁定（19 行中 18 行带 `==`） | `api/requirements.txt` | 合规 |
+| Node 依赖 | `npm install`（非 `npm ci`）；`console/package-lock.json` **存在且已跟踪** | `console/Dockerfile:5`、`git ls-files frontend \| grep lock` | P3（`npm install` 可能按 semver 更新锁文件，构建不完全可复现；建议改 `npm ci`） |
 | secrets 进镜像 | 未 COPY `.env`；只 COPY `app/`、`alembic/`、`requirements.txt` | 各 Dockerfile | 合规；但**本地 `build` 后镜像层会包含 `alembic/versions` 等非敏感内容**，可接受 |
-| executor 镜像额外拉取 | 构建期从 GitHub 下载 `grpc_health_probe` 未校验 sha256 | `k8s-executor/Dockerfile:19-22` | P3 |
+| executor 镜像额外拉取 | 构建期从 GitHub 下载 `grpc_health_probe` 未校验 sha256 | `executor/Dockerfile:19-22` | P3 |
 | agent 权限 | ClusterRole `*/*` + impersonate（安装模板） | `api/clusters.py:441-467`（ARCH-13） | P2（已在前序报告） |
 
 ---
@@ -203,8 +203,8 @@
   （services/registry_service.py:84-90）
   另外该接口不校验 cluster_id 归属，也不在 resources.py 的 77 个 _deny_cluster 守卫之内。
 代码位置：
-  api-server/app/api/resources.py:2162-2170
-  api-server/app/services/registry_service.py:44-54（env 凭据）、57-81（_resolve_creds 全局回退）、
+  api/app/api/resources.py:2162-2170
+  api/app/services/registry_service.py:44-54（env 凭据）、57-81（_resolve_creds 全局回退）、
   84-97（_fetch_token 任意 realm）、166-215（list_tags）
 涉及函数或类：registry_tags、list_tags、_resolve_creds、_creds_from_env、_fetch_token、_creds_from_cluster
 调用链：
@@ -245,17 +245,17 @@
       reflection.Register(grpcServer)
       ...
       lis, err := net.Listen("tcp", ":"+cfg.GRPCPort)     // 全接口
-  （k8s-executor/cmd/executor/main.go:95-98,109）
+  （executor/cmd/executor/main.go:95-98,109）
   ExecutorService 覆盖 DeleteResource / ExecuteCommand / ApplyWorkloadYaml / ScaleWorkload /
   ExecPodStream / RunScript / BatchExecute 等 30+ 方法，且 server.go 内没有任何
   token/证书校验（grep `metadata` 只用于取 trace_id，`internal/grpc/server.go:60-67`）。
   部署暴露面：
    - docker-compose 把 9090 发布到宿主所有网卡：`"9090:9090"`（docker-compose.yml:23）；
-   - 本地 start.sh 直接跑 `./k8s-executor/bin/executor`（start.sh:125-144），监听 0.0.0.0；
+   - 本地 start.sh 直接跑 `./executor/bin/executor`（start.sh:125-144），监听 0.0.0.0；
    - k8s 里靠 NetworkPolicy 仅允许 `app=api-server` 入站（k8s/networkpolicy.yaml:4-16）——依赖 CNI 强制。
 代码位置：
-  k8s-executor/cmd/executor/main.go:95-98,109
-  k8s-executor/internal/grpc/server.go:40-140（getExecutor/ExecuteCommand/ExecutePlan 无鉴权）
+  executor/cmd/executor/main.go:95-98,109
+  executor/internal/grpc/server.go:40-140（getExecutor/ExecuteCommand/ExecutePlan 无鉴权）
   docker-compose.yml:19-26
   k8s/networkpolicy.yaml:1-16
 涉及函数或类：execgrpc.NewServer、ExecutorService 全部 handler
@@ -290,7 +290,7 @@
    - TunnelStreamCall(...)                     → 流式执行（可走 ExecPodStream）
    - IsConnected(...)
    - IssueClientCert(cluster_id, days)         → agent_pki.issue_client_cert(...)  # 签发客户端证书
-  （api-server/app/agent_gateway_service.py:27-83）
+  （api/app/agent_gateway_service.py:27-83）
   服务以明文启动：
       server.add_insecure_port(addr)     # addr = :9096
   （agent_gateway_service.py:87-95）
@@ -299,7 +299,7 @@
   另外 `IssueClientCert` 直接按请求里的 cluster_id 签发（不校验调用者身份、
   不校验该集群是否已登记），返回 cert_pem + key_pem + ca_pem。
 代码位置：
-  api-server/app/agent_gateway_service.py:27-83（4 个 RPC）、87-95（明文监听）
+  api/app/agent_gateway_service.py:27-83（4 个 RPC）、87-95（明文监听）
   k8s/services.yaml:73-97（9095/9096 ClusterIP）
   k8s/networkpolicy.yaml（无 agent-gateway 策略）
 涉及函数或类：AgentGatewayInternalServicer.TunnelCall / TunnelStreamCall / IssueClientCert、start_internal_server
@@ -336,17 +336,17 @@
    1) 用户 JWT 签名（core/security.py:56-62）；
    2) api-server → ai-service 的 X-Internal-Token（api/ai_proxy.py:23、clients/ai_client.py:28）；
    3) executor → api-server 回调（api/alerts.py:539,553；Go 侧 internal/config/config.go:66）；
-   4) 平台 → ai-service 的服务身份（ai-service/app/main.py:46-48）。
+   4) 平台 → ai-service 的服务身份（ai/app/main.py:46-48）。
   `.env.example:13` 给出 `change-me…` 占位符，而 `core/config.py:26` 只要求「非空」，
   **没有任何启动期强度/占位符校验**（全仓 grep 无相关检查）→ 直接复制示例部署即等于
   「公开的 JWT 密钥」。
 代码位置：
-  api-server/app/core/security.py:53-62
-  api-server/app/api/ai_proxy.py:23
-  api-server/app/clients/ai_client.py:28
-  api-server/app/api/alerts.py:536-545
-  ai-service/app/main.py:37-48
-  api-server/app/core/config.py:26
+  api/app/core/security.py:53-62
+  api/app/api/ai_proxy.py:23
+  api/app/clients/ai_client.py:28
+  api/app/api/alerts.py:536-545
+  ai/app/main.py:37-48
+  api/app/core/config.py:26
   .env.example:13-18
 涉及函数或类：create_jwt、decode_jwt、_internal_headers、internal_auth_middleware
 调用链：
@@ -357,7 +357,7 @@
 修改建议：
   1) 引入独立 `INTERNAL_API_TOKEN`（可轮换），逐步替换 4 处；
   2) 启动自检：密钥长度 ≥32、不等于示例值、不等于已知弱值，否则拒绝启动（fail-fast）；
-  3) `alerts.py`、`ai-service/main.py` 的 token 比较改 `secrets.compare_digest`。
+  3) `alerts.py`、`ai/main.py` 的 token 比较改 `secrets.compare_digest`。
 验证方法：以 `.env.example` 为模板直接启动，应被拒绝（当前可正常启动）。
 是否需要立即处理：是
 ```
@@ -373,17 +373,17 @@
   - SSE：screens.py:31、stats.py:1441、workload_logs.py:288 均为 `?token=`；
   - 前端把 JWT 存 localStorage：App.tsx:67、TerminalModal.tsx:29、WorkloadLogsModal.tsx:68,134,271、
     components/trace/api.ts:77。
-  URL 中的 token 会进入：nginx access_log（frontend/nginx.conf 默认 log_format 含 $request）、
+  URL 中的 token 会进入：nginx access_log（console/nginx.conf 默认 log_format 含 $request）、
   反代/网关日志、浏览器历史、Referer（同源请求会带完整 URL 作为 Referer）。
   另外这两条 WS 路径**未校验 Redis 黑名单**（terminal.py:22-32 只 decode_jwt + is_active），
   登出后 token 仍可建立新终端直到过期。
 代码位置：
-  api-server/app/api/terminal.py:22-32,45
-  api-server/app/api/host_terminal.py:139-142
-  api-server/app/api/screens.py:26-38
-  api-server/app/api/stats.py:1439-1450
-  api-server/app/api/workload_logs.py:277-292
-  frontend/src/App.tsx:67,73-77、components/TerminalModal.tsx:29
+  api/app/api/terminal.py:22-32,45
+  api/app/api/host_terminal.py:139-142
+  api/app/api/screens.py:26-38
+  api/app/api/stats.py:1439-1450
+  api/app/api/workload_logs.py:277-292
+  console/src/App.tsx:67,73-77、components/TerminalModal.tsx:29
 涉及函数或类：ws_exec_pod、ws_host_terminal、screen_stream、dashboard_stream、_resolve_user
 调用链：浏览器 → wss://host/api/v1/ws/...?token=eyJ... → nginx 记录完整 URL → 日志可读即 token 可读
 根本原因：EventSource/WebSocket 无法自定义头，选择了最省事的 query 传 token。
@@ -412,8 +412,8 @@
   `cfg.LogStreamAddr` 默认 `:9099`），start.sh 直接跑二进制 → 0.0.0.0:9099。
   k8s 里由 NetworkPolicy（app=api-server 入站）兜底（k8s/networkpolicy.yaml:4-16）。
 代码位置：
-  k8s-executor/internal/logstream/server.go:44-52,71-83
-  api-server/app/core/config.py:41（EXECUTOR_LOGSTREAM_ADDR 默认 localhost:9099）
+  executor/internal/logstream/server.go:44-52,71-83
+  api/app/core/config.py:41（EXECUTOR_LOGSTREAM_ADDR 默认 localhost:9099）
   k8s/networkpolicy.yaml:1-16
 涉及函数或类：logstream.Server.Start、handleLogs、handleFile、handlePromRange、handleWatch
 调用链：任意 HTTP 客户端 → GET :9099/logs?cluster_id=1&namespace=prod&pod=api-xxx&follow=1
@@ -443,7 +443,7 @@
   本地登录的限制维度只有 username（无 IP/无全局阈值），
   攻击者可对大量用户名各试 5 次（password spray），也可用不存在的用户名无限触发 Redis incr。
 代码位置：
-  api-server/app/api/auth.py:20-56（本地）、29-31（LDAP 短路）、59-158（_ldap_login 无计数）
+  api/app/api/auth.py:20-56（本地）、29-31（LDAP 短路）、59-158（_ldap_login 无计数）
 涉及函数或类：login、_ldap_login、_ldap_escape
 调用链：POST /api/v1/auth/login {auth_type:"ldap", username, password} 循环 → 无 429
 根本原因：限流放在 local 分支之后。
@@ -468,8 +468,8 @@
   （`runAsNonRoot`/`readOnlyRootFilesystem`/`allowPrivilegeEscalation:false`/`capabilities.drop`）。
   executor 构建期从 GitHub 下载 grpc_health_probe 未校验校验和。
 代码位置：
-  api-server/Dockerfile:1-16、ai-service/Dockerfile:1-14、
-  k8s-executor/Dockerfile:1-25（19-22 下载校验缺失）、frontend/Dockerfile:1-14
+  api/Dockerfile:1-16、ai/Dockerfile:1-14、
+  executor/Dockerfile:1-25（19-22 下载校验缺失）、console/Dockerfile:1-14
   k8s/deployments.yaml（全文无 securityContext）
 涉及函数或类：—（构建/部署）
 调用链：镜像被投毒或应用 RCE → 以 root 在容器内操作 → 可写 rootfs、读取所有挂载 secret
@@ -499,8 +499,8 @@
   → Redis 抖动/被攻击时，已登出/已吊销的 token 在过期前（默认 24h）继续可用。
   同一降级思路也出现在分布式锁（多副本重复执行，见 ARCH-03）。
 代码位置：
-  api-server/app/middleware/auth.py:26-35
-  api-server/app/api/terminal.py:22-32（WS 路径完全不查黑名单）
+  api/app/middleware/auth.py:26-35
+  api/app/api/terminal.py:22-32（WS 路径完全不查黑名单）
 涉及函数或类：get_current_user
 调用链：用户登出（写黑名单）→ Redis 挂 → 旧 token 继续通过鉴权
 根本原因：可用性优先于安全性，且没有「短 TTL + refresh」机制兜底。
@@ -521,11 +521,11 @@
 问题描述：
       app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True,
                          allow_methods=["*"], allow_headers=["*"])
-  （ai-service/app/main.py:59-64）
+  （ai/app/main.py:59-64）
   浏览器规范下 `*` + credentials 会被拒绝（不会真的带 cookie），但配置意图过宽；
   一旦将来改成 cookie 认证或加 `allow_origin_regex`，会立刻变成真实风险。
   同时该服务的鉴权是 `X-Internal-Token`（≡JWT 密钥）。
-代码位置：ai-service/app/main.py:37-48,59-64
+代码位置：ai/app/main.py:37-48,59-64
 涉及函数或类：internal_auth_middleware、CORSMiddleware
 调用链：浏览器 → ai-service:9000（若网络可达）
 根本原因：模板化配置未收敛。
@@ -543,10 +543,10 @@
 问题描述：
   1) 首次启动创建 admin/operator/viewer 时以 WARNING 级别打印明文密码：
      `logger.warning("已创建默认用户 %s，初始密码: %s（请首次登录后立即修改）", ...)`
-     （api-server/app/main.py:54）。日志若进 ELK/Loki，等于把初始凭据长期留存。
+     （api/app/main.py:54）。日志若进 ELK/Loki，等于把初始凭据长期留存。
   2) `MYSQL_PWD="$MYSQL_PASSWORD" mysqldump ...`（k8s/backup-cronjob.yaml:54）→ 密码出现在
      进程 argv，同一节点上 `ps aux` 可见。
-代码位置：api-server/app/main.py:39-55、k8s/backup-cronjob.yaml:46-60
+代码位置：api/app/main.py:39-55、k8s/backup-cronjob.yaml:46-60
 涉及函数或类：seed_default_users、backup CronJob
 调用链：首次启动 → 日志 → 日志平台
 根本原因：便利性优先。
@@ -574,9 +574,9 @@
   另外 `GET /db-connections/{id}/test` 只 require_any_user（1613-1622），任何登录用户可
   触发一次对已存 host 的连接测试。
 代码位置：
-  api-server/app/services/prometheus_service.py、es_client.py:13-35
-  api-server/app/api/auth.py:73-99
-  api-server/app/api/db_connections.py:288,1613-1622
+  api/app/services/prometheus_service.py、es_client.py:13-35
+  api/app/api/auth.py:73-99
+  api/app/api/db_connections.py:288,1613-1622
 涉及函数或类：es_client、_ldap_login、test_connection
 调用链：admin 配置内部地址 → 平台代发请求（本质是设计内的功能）
 根本原因：平台天然需要访问内网中间件，SSRF 与功能难分离。
@@ -601,7 +601,7 @@
   LDAP 自动建号写 `password_hash=""`（api/auth.py:141-148），该账号走本地登录时
   `verify_password(anything, "")` 会因 bcrypt 抛 ValueError 被捕获返回 False（安全），
   但空串哈希值本身是脏数据。
-代码位置：api-server/app/api/users.py:40、api/auth.py:141-148
+代码位置：api/app/api/users.py:40、api/auth.py:141-148
 涉及函数或类：create_user、_ldap_login、verify_password
 调用链：admin 建号不带 password → 空密码账号
 根本原因：缺参数校验。
@@ -625,7 +625,7 @@
   Go 侧 ParseCommand 按空白分词后走白名单 + client-go 结构化调用，**没有 shell 解释**，
   因此不构成命令注入；但「值与命令同串」会让含空格/`--flag` 的 node/pod 名改变语义
   （例如 pod 名含 `--all-namespaces` 之类），属于健壮性缺陷。
-代码位置：api-server/app/api/resources.py:2453-2670、api/alerts.py:390-400,640-650
+代码位置：api/app/api/resources.py:2453-2670、api/alerts.py:390-400,640-650
 涉及函数或类：node_cordon/node_taint/node_labels、get_alert_describe
 调用链：URL 里的 node_name → f-string → ParseCommand → client-go
 根本原因：早期用「命令字符串」作为 executor 的通用接口。
@@ -659,7 +659,7 @@
 | `.env` 实际值是否为 `change-me` | 只读原则未读取真实值；只能确认「无启动期校验」，无法确认部署是否已改 |
 | 生产 CNI 是否强制 NetworkPolicy | 仓库只有 YAML，未连集群 |
 | 9095/9096 是否经 SamWaf/nginx stream 对外暴露 | `k8s/services.yaml:61-72` 只留注释三选一，实际网关配置不在仓库 |
-| `frontend/` 是否有 `package-lock.json` 且被提交 | 已确认：存在且已跟踪（`git ls-files`），此项结案 |
+| `console/` 是否有 `package-lock.json` 且被提交 | 已确认：存在且已跟踪（`git ls-files`），此项结案 |
 | 生产是否开启 `AGENT_TLS_ENABLED` | 默认 True（`config.py:89`），但 agent 安装参数由接入时决定 |
 | 是否已配 egress 策略/防火墙 | 仓库内无 NetworkPolicy egress 段 |
 | ai-service 依赖的 `JWT_SECRET_KEY` 是否与实际 api-server 同源 | 同一 `.env` 注入（`docker-compose.yml` env_file），k8s 走 `secretRef`，值不可见 |
@@ -669,20 +669,20 @@
 ## 十二、审计方法与覆盖范围
 
 **精读**
-- `api-server/app/core/security.py`（全 92 行）、`core/config.py`（1-140）
-- `api-server/app/middleware/auth.py`、`middleware/permission.py`
-- `api-server/app/api/auth.py`（170）、`ai_proxy.py`（47）、`users.py`（密码/创建段）、
+- `api/app/core/security.py`（全 92 行）、`core/config.py`（1-140）
+- `api/app/middleware/auth.py`、`middleware/permission.py`
+- `api/app/api/auth.py`（170）、`ai_proxy.py`（47）、`users.py`（密码/创建段）、
   `external_access.py`、`mcp.py`、`terminal.py`、`webhooks.py`（验签段）、`alerts.py`（528-560）
-- `api-server/app/services/registry_service.py`（1-215）、`db_approval_service.py`（执行段）、
+- `api/app/services/registry_service.py`（1-215）、`db_approval_service.py`（执行段）、
   `audit_service.py`（1-60）、`oracle_client_service.py`（subprocess 段）
-- `api-server/app/utils/pod_logs.py`（235-340）、`api/resources.py`（1207-1250、2155-2200）
-- `k8s-executor/cmd/executor/main.go`（88-115）、`internal/grpc/server.go`（40-240）、
+- `api/app/utils/pod_logs.py`（235-340）、`api/resources.py`（1207-1250、2155-2200）
+- `executor/cmd/executor/main.go`（88-115）、`internal/grpc/server.go`（40-240）、
   `internal/executor/execute.go`（85-240）、`internal/logstream/server.go`（1-110）、
   `internal/script/runner.go`、`internal/agentbridge/bridge.go`（160-210）
-- `ai-service/app/main.py`（108 行全文）
-- `frontend/nginx.conf`、`frontend/Dockerfile`、`frontend/index.html`、`frontend/src/App.tsx`（token 段）
+- `ai/app/main.py`（108 行全文）
+- `console/nginx.conf`、`console/Dockerfile`、`console/index.html`、`console/src/App.tsx`（token 段）
 - 4 个 Dockerfile、`docker-compose.yml`、`k8s/{networkpolicy,ingress,services,backup-cronjob}.yaml`
-- `api-server/requirements.txt`、`.env.example`（键名）、`k8s/secret.example.yaml`
+- `api/requirements.txt`、`.env.example`（键名）、`k8s/secret.example.yaml`
 
 **扫描式 grep（均记录结果）**
 - `git ls-files | grep env` → `.env` 未跟踪
@@ -696,7 +696,7 @@
 - `securityContext|runAsNonRoot|USER ` 于 Dockerfile/Deployment → 0 命中
 
 **未读**
-- `api-server/app/services/*` 全量（除上述点名文件）；`ai-service/app/services/*`（模型适配细节）；
+- `api/app/services/*` 全量（除上述点名文件）；`ai/app/services/*`（模型适配细节）；
   前端 69 个页面组件（只审计认证/token/渲染危险 API 的使用点）；
   124 个 alembic 版本。
 

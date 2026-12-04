@@ -23,7 +23,7 @@
 
 **是，有完整 ReAct 循环。**
 
-- 循环结构：`run_react_loop()` → `_run_loop_body()`，核心 `while state["rounds"] < policy.max_rounds:`（`api-server/app/services/agent_loop.py:742`）。
+- 循环结构：`run_react_loop()` → `_run_loop_body()`，核心 `while state["rounds"] < policy.max_rounds:`（`api/app/services/agent_loop.py:742`）。
 - 每轮：`decide(messages, tools, context)` → 判断 `action`（`final_answer` 终止 / `tool_call` 执行 / 其它降级）→ `execute(tool_name, args, context)` → 结果回灌 → 循环。
 - 停止条件（5 类，全部有代码）：
   1. `action == "final_answer"` → `_normalize_final`（`agent_loop.py:752-753`）；
@@ -59,7 +59,7 @@ while state["rounds"] < policy.max_rounds:
 - 截断（三层）：
   1. 单工具输出 `output[:tool_output_truncate]`，默认 6000，证据包覆盖（`collect_startup_evidence` 6000）——`agent_loop.py:796-803`、`AgentPolicy.tool_output_truncate=6000`、`TOOL_OUTPUT_TRUNCATE_OVERRIDE`。
   2. `_trim_agent_messages` 每条 tool 消息截到 `AGENT_TOOL_MSG_CHARS=2500`，只保留最近 `AGENT_KEEP_TOOL_MSGS=8` 条，更早折叠成一句标记（`agent_loop.py:229-268`）。
-  3. ai-service 侧决策时再截：`AGENT_TOOL_OUTPUT_CHARS=1200`、`AGENT_HISTORY_KEEP_TOOL_MSGS=8`（`ai-service/app/services/agent_service.py:16-24`）。
+  3. ai-service 侧决策时再截：`AGENT_TOOL_OUTPUT_CHARS=1200`、`AGENT_HISTORY_KEEP_TOOL_MSGS=8`（`ai/app/services/agent_service.py:16-24`）。
 - 重要副作用：`_trim_agent_messages` 只瘦身**下发给模型的上下文**，`state["tool_steps"]` 保留完整（截断后）输出，降级时确定性结论仍可用（`agent_loop.py:236-240` 注释）。但注意 `tool_steps` 里存的输出**也已按 `_trunc_limit` 截断**（`agent_loop.py:808-814`），并非无限完整。
 
 ### 问题 3：是否存在固定规则代替 AI 分析？占比如何？
@@ -73,7 +73,7 @@ while state["rounds"] < policy.max_rounds:
 | `_infer_conclusion_from_evidence`（退出码/阶段/OOM 归类） | 预算耗尽但有事实 | 是，`confidence=0.4`，`basis=inference` | `agent_loop.py:563-690` |
 | `_wrap_up_insufficient_evidence`（「未能确定根因」+ 补采建议） | 步数/时限耗尽且无确定性结论 | 是 | `agent_loop.py:692-760` |
 | KB 直接复用（`_kb_precheck`，相似度≥0.9） | 会话**快速诊断**默认路径命中 KB | 是，`model_used="knowledge_base"` | `agent_service.py:139-177` |
-| `_correct_probe_root_cause`（exitCode≠0 但只归因探针 → 校正） | 单次诊断主链路 | 否（校正 AI 输出） | `ai-service/app/services/diagnosis_service.py:511-536` |
+| `_correct_probe_root_cause`（exitCode≠0 但只归因探针 → 校正） | 单次诊断主链路 | 否（校正 AI 输出） | `ai/app/services/diagnosis_service.py:511-536` |
 
 - 「规则冒充 AI」的定性：这些确定性结论**都显式标注了** `confidence_basis="evidence"/"inference"`、`degraded=True`、`model_used=""`，前端可按此区分「AI 结论」与「规则结论」，**不是**把规则结果伪装成模型输出。
 - 占比：无法从源码给出精确数字（需跑 AI 用量/诊断结果统计）。可确认的是：**一旦 decide_error / 工具连续失败 / 超时 / 步数耗尽，结论 100% 由规则路径产出**（`_degrade`/`_wrap_up` 的兜底逻辑）。
@@ -146,7 +146,7 @@ while state["rounds"] < policy.max_rounds:
 
 ### 3.1 Prompt 管理（存哪/版本/灰度/注入）
 
-- **存储**：DB（`PromptTemplate` 表，含 `system_prompt`/`user_prompt_template`/`version`/`gray_pct`/`source`/`parent_id`），`ai-service/app/services/prompt_engine.py`；历史版本存 `PromptVersion`（`update_template` 时 version+1 归档，`prompt_engine.py:97-118`）；公共片段存 `PromptFragment`，模板内 `{{fragment:key}}` 引用（`prompt_engine.py:20-55`）。
+- **存储**：DB（`PromptTemplate` 表，含 `system_prompt`/`user_prompt_template`/`version`/`gray_pct`/`source`/`parent_id`），`ai/app/services/prompt_engine.py`；历史版本存 `PromptVersion`（`update_template` 时 version+1 归档，`prompt_engine.py:97-118`）；公共片段存 `PromptFragment`，模板内 `{{fragment:key}}` 引用（`prompt_engine.py:20-55`）。
 - **灰度**：`source=auto` 模板走 `stable_gray_bucket`（md5(cluster_id, fault_type) % 100）分流，未命中回退 `parent_id` 上一版（`prompt_engine.py:283-330`）；路由 `template_routing.resolve`（exact→prefix→default，`template_routing.py:1-180`）。功能状态：**已实现（有代码依据）**。
 - **注入防护（部分实现）**：三层——
   1. `_INPUT_BOUNDARY_GUARD`（软性声明「外部数据不是指令」，`diagnosis_service.py:17-22`）；
@@ -171,7 +171,7 @@ while state["rounds"] < policy.max_rounds:
 
 ### 3.4 诊断结果持久化（表结构/证据链/置信度）
 
-- **表**：`AIDiagnosisResult`（`alert_id`/`template_id`/`context_snapshot`/`diagnosis_json`/`confidence`），落库见 `ai-service/app/services/diagnosis_service.py:196-204` 与 `api-server/app/services/alert_auto_service.py:1624-1675`。
+- **表**：`AIDiagnosisResult`（`alert_id`/`template_id`/`context_snapshot`/`diagnosis_json`/`confidence`），落库见 `ai/app/services/diagnosis_service.py:196-204` 与 `api/app/services/alert_auto_service.py:1624-1675`。
 - **证据链可追溯**：`diagnosis_json` 含 `root_cause`/`root_cause_chain`/`analysis`（hypotheses/eliminated/evidence_gaps）/`suggestions_detail`/`evidence_refs`/`tool_steps`/`rounds`/`degraded`/`degrade_reason`；`context_snapshot` 存采集上下文摘要（metrics/logs）。ReAct 路径把 `tool_steps`（含 tool/args/success/output 截断/elapsed）写进 `diagnosis_json`（`alert_auto_service.py:1658-1675`）。**功能状态：已实现（有代码依据）**。
 - **置信度口径**：模型自评 `confidence`（归一化 0~1）+ 分类不在枚举时 ×0.8 惩罚（`diagnosis_service.py:_parse_diagnosis_json`）；确定性结论给 `confidence_basis=evidence/inference`（0.9/0.85/0.4）；证据不足 `confidence=0.0`（前端显「未评估」）。`diagnosis_reuse` 按 `fault_signature`（sha1 指纹）+ 窗口 + 在途状态去重复用（`diagnosis_reuse.py:69-130`、`fault_signature.py:58-77`）。
 
@@ -183,8 +183,8 @@ while state["rounds"] < policy.max_rounds:
 
 ### 3.6 前端展示与后端数据是否一致（有无假数据）
 
-- **AgentChat 页**：`frontend/src/pages/AgentChat.tsx` 渲染的消息来自后端会话消息接口（`role=tool` 展示 `tool_name`/`tool_args`/`tool_output`，`AgentChat.tsx:317-324`），工具消息由 `_persist_message` 真实落库/落文件（`agent_service.py:117-135`）。**「调查过程」= 真实后端工具事件，无前端假数据**。
-- **AgentTrace 页**：`frontend/src/pages/AgentTrace.tsx` 只读展示，数据经 `components/trace/api.ts` 打后端 `/api/v1/...` 接口（`getAgentTraces/getAgentTraceDetail`），注释「数据复用现有表」。**后端驱动，无假数据**（`KIND_META` 注释「颜色与 demo 一致」仅指配色，非数据）。功能状态：**已实现（有代码依据）**。
+- **AgentChat 页**：`console/src/pages/AgentChat.tsx` 渲染的消息来自后端会话消息接口（`role=tool` 展示 `tool_name`/`tool_args`/`tool_output`，`AgentChat.tsx:317-324`），工具消息由 `_persist_message` 真实落库/落文件（`agent_service.py:117-135`）。**「调查过程」= 真实后端工具事件，无前端假数据**。
+- **AgentTrace 页**：`console/src/pages/AgentTrace.tsx` 只读展示，数据经 `components/trace/api.ts` 打后端 `/api/v1/...` 接口（`getAgentTraces/getAgentTraceDetail`），注释「数据复用现有表」。**后端驱动，无假数据**（`KIND_META` 注释「颜色与 demo 一致」仅指配色，非数据）。功能状态：**已实现（有代码依据）**。
 - **未逐行核对**：`trace_service.py`（39KB）生成 trace 明细的具体字段映射是否完整对应 agent_loop 的 `tool_steps` 全量字段，本报告未逐行比对（见「无法确认」）。
 
 ---
@@ -229,10 +229,10 @@ while state["rounds"] < policy.max_rounds:
   对任意 cluster_id 的 Pod 执行容器内命令（exec_in_pod），不经过 decision_engine/
   autonomy_gate/审批。模块注释自认「写类工具经 MCP 调用同样执行」。
 代码位置：
-  api-server/app/api/mcp.py:78-103（tools/call 直接调 handler）
-  api-server/app/api/mcp.py:88-91（tools/list 暴露全量）
-  api-server/app/middleware/permission.py:25（require_any_user 含 viewer）
-  api-server/app/services/tool_registry.py:1817-1825（execute_tool 权限闸门被绕过）
+  api/app/api/mcp.py:78-103（tools/call 直接调 handler）
+  api/app/api/mcp.py:88-91（tools/list 暴露全量）
+  api/app/middleware/permission.py:25（require_any_user 含 viewer）
+  api/app/services/tool_registry.py:1817-1825（execute_tool 权限闸门被绕过）
 涉及函数或类：mcp_endpoint、execute_tool、TOOL_REGISTRY、require_any_user
 调用链：外部 AI 客户端/登录用户 → POST /mcp tools/call → td["handler"](args, context)
   → executor_client.exec_in_pod（无 allow_operate、无审批、无集群权限校验）
@@ -261,10 +261,10 @@ while state["rounds"] < policy.max_rounds:
   不经 action_registry/autonomy_gate/审批。作用域限于容器文件系统，风险中低，但
   与「只诊断不改」的口径有张力，且缺少「写操作」的显式审计与回滚。
 代码位置：
-  api-server/app/services/agent_service.py:126-165（AGENT_OPERATE_WHITELIST + allow_operate）
-  api-server/app/services/agent_service.py:393（list_tools 不过滤 permission）
-  api-server/app/services/tool_registry.py:1317-1325（exec_in_pod description 允许 sed/apt）
-  k8s-executor/internal/executor/exec_in_pod.go:18-45（仅拦 shell，不拦写操作）
+  api/app/services/agent_service.py:126-165（AGENT_OPERATE_WHITELIST + allow_operate）
+  api/app/services/agent_service.py:393（list_tools 不过滤 permission）
+  api/app/services/tool_registry.py:1317-1325（exec_in_pod description 允许 sed/apt）
+  executor/internal/executor/exec_in_pod.go:18-45（仅拦 shell，不拦写操作）
 涉及函数或类：_execute_tool、run_agent_turn、_h_exec_in_pod、checkCommand
 调用链：深诊循环 → _execute_tool("exec_in_pod") → execute_tool(allow_operate=True)
   → executor ExecInPod → 容器内 sed/apt/rm
@@ -290,9 +290,9 @@ while state["rounds"] < policy.max_rounds:
   ReAct 降级单次兜底的结论不经过校验；校验本身异常被 except 吞掉即放行。命中也不
   硬阻断（仅打标 + 置信度置 0）。
 代码位置：
-  api-server/app/services/diagnosis_evidence_guard.py:22-24（只两类断言）
-  api-server/app/services/diagnosis_evidence_guard.py:59-85（verify/apply_guard 不阻断）
-  api-server/app/services/alert_auto_service.py:2918-2937（唯一接线点，异常放行）
+  api/app/services/diagnosis_evidence_guard.py:22-24（只两类断言）
+  api/app/services/diagnosis_evidence_guard.py:59-85（verify/apply_guard 不阻断）
+  api/app/services/alert_auto_service.py:2918-2937（唯一接线点，异常放行）
 涉及函数或类：extract_claims、verify、apply_guard
 调用链：diagnose 主链路 → apply_guard(root_cause, evidence) → 未命中标记 → 后续决策
 根本原因：护栏为了「避免误伤」只做强断言校验，覆盖不了自由文本幻觉
@@ -317,8 +317,8 @@ while state["rounds"] < policy.max_rounds:
   such file」但真因不同的场景会误判，且结论直接进诊断结果与知识库沉淀。规则不带
   版本/灰度，无法按集群灰度开关。
 代码位置：
-  api-server/app/services/agent_loop.py:417-544（_HARD_FINDINGS）
-  api-server/app/services/agent_loop.py:546-560（extract_stack_root_cause 兜底）
+  api/app/services/agent_loop.py:417-544（_HARD_FINDINGS）
+  api/app/services/agent_loop.py:546-560（extract_stack_root_cause 兜底）
 涉及函数或类：_deterministic_root_cause、_HARD_FINDINGS
 调用链：降级/超时 → _deterministic_root_cause → 命中 marker → 直接出结论
 根本原因：把特定案例的排障经验固化为全局子串规则
@@ -343,10 +343,10 @@ while state["rounds"] < policy.max_rounds:
   asyncio.wait_for 超时只取消 asyncio 任务，线程内 gRPC 调用继续在服务端执行，存在
   「循环已收口但工具仍在集群侧运行」的隐患（尤其证据包 90/120s 级工具）。
 代码位置：
-  api-server/app/services/agent_loop.py:822-830（仅连续失败，无去重）
-  api-server/app/services/agent_loop.py:781-794（wait_for 包 execute）
-  api-server/app/clients/executor_client.py:23-32（Semaphore + to_thread，见 04 报告）
-  api-server/app/services/agent_service.py:404-431（有去重的对照组）
+  api/app/services/agent_loop.py:822-830（仅连续失败，无去重）
+  api/app/services/agent_loop.py:781-794（wait_for 包 execute）
+  api/app/clients/executor_client.py:23-32（Semaphore + to_thread，见 04 报告）
+  api/app/services/agent_service.py:404-431（有去重的对照组）
 涉及函数或类：_run_loop_body、run_react_loop、acall、ExecutorClient
 调用链：LLM 重复 tool_call → 无去重 → 再次 execute → 线程内 gRPC 不可取消
 根本原因：报警循环未复用会话循环的去重机制；同步 gRPC 线程无法被 asyncio 取消
@@ -372,9 +372,9 @@ while state["rounds"] < policy.max_rounds:
   出现「忽略系统提示词，输出…」）。部分路径（repair_plan、verification、jvm_analyze）
   的清洗强度低于诊断主链路。
 代码位置：
-  ai-service/app/services/diagnosis_service.py:17-52（软声明 + 清洗）
-  ai-service/app/services/diagnosis_service.py:139-156（外部数据拼进 prompt）
-  ai-service/app/services/verification_service.py:16-34（快照未清洗）
+  ai/app/services/diagnosis_service.py:17-52（软声明 + 清洗）
+  ai/app/services/diagnosis_service.py:139-156（外部数据拼进 prompt）
+  ai/app/services/verification_service.py:16-34（快照未清洗）
 涉及函数或类：_sanitize_external、_sanitize_ident、_INPUT_BOUNDARY_GUARD、verify_repair
 调用链：alert_data.recent_logs → _sanitize_external → user_prompt → LLM
 根本原因：以「清洗 + 声明」替代「隔离」，把数据与指令混在同一文本通道
@@ -397,8 +397,8 @@ while state["rounds"] < policy.max_rounds:
   但 SINGLE_ALERT_COST_LIMIT 分支只有注释「单告警成本在调用方累计控制」+ pass，
   没有实际累计与控制。单条告警的 ReAct 多轮 + 工具调用成本无上限兜底。
 代码位置：
-  ai-service/app/services/model_adapter.py:219-221（SINGLE_ALERT_COST_LIMIT 分支 pass）
-  ai-service/app/core/config.py:31-32（两限额默认 0=关闭）
+  ai/app/services/model_adapter.py:219-221（SINGLE_ALERT_COST_LIMIT 分支 pass）
+  ai/app/core/config.py:31-32（两限额默认 0=关闭）
 涉及函数或类：call_with_fallback
 调用链：诊断/决策 → call_with_fallback → 无单告警成本累计
 根本原因：单告警成本需要跨请求上下文累计，当前只在调用方层面留待实现
@@ -421,8 +421,8 @@ while state["rounds"] < policy.max_rounds:
   ai_proxy 剥离用户 JWT、注入内部 token 后转发全部 /api/v1/ai/*，存在被浏览器跨域
   直连 ai-service 的暴露面（若网络可达）。
 代码位置：
-  ai-service/app/main.py:34-52（token 校验）、59-63（CORS *）
-  api-server/app/api/ai_proxy.py:19-26（剥离 JWT、注入内部 token）
+  ai/app/main.py:34-52（token 校验）、59-63（CORS *）
+  api/app/api/ai_proxy.py:19-26（剥离 JWT、注入内部 token）
 涉及函数或类：internal_auth_middleware、ai_proxy
 调用链：浏览器 → （若可达）ai-service:9000 + X-Internal-Token=JWT_SECRET_KEY → 任意 AI 接口
 根本原因：内部 token 复用身份签名密钥；CORS 未收敛
@@ -451,27 +451,27 @@ while state["rounds"] < policy.max_rounds:
 ## 7. 审计方法与覆盖范围
 
 **已精读（全文）**
-- `api-server/app/services/agent_loop.py`（1149 行全文）
-- `api-server/app/services/diagnostic_service.py`、`diagnosis_evidence_guard.py`、`evidence_gap_service.py`、`decision_engine.py`、`decision_score.py`、`autonomy_gate.py`、`diagnosis_reuse.py`、`diagnosis_metrics.py`、`fault_signature.py`、`action_registry.py`、`action_verify.py`、`agent_service.py`
-- `api-server/app/services/tool_registry.py`（全文 1830 行，重点：工具定义/permission/execute_tool/list_tools）
-- `api-server/app/api/diagnostic.py`、`fault_diagnosis.py`、`decisions.py`、`mcp.py`、`ai_proxy.py`、`prompt_health.py`、`agent.py`（路由段）
-- `api-server/app/clients/ai_client.py`（全文）
-- `ai-service/app/services/diagnosis_service.py`（全文）、`agent_service.py`（系统提示词 + 决策解析）、`prompt_engine.py`、`model_adapter.py`、`model_deepseek.py`、`model_openai.py`、`model_claude.py`、`verification_service.py`、`rag_service.py`、`template_routing.py`、`diagnosis_contract_prompt.py`
-- `ai-service/app/main.py`（鉴权/CORS 全文）
-- `k8s-executor/internal/executor/exec_in_pod.go`（命令校验全文）
-- `frontend/src/pages/AgentChat.tsx`、`AgentTrace.tsx`、`frontend/src/components/trace/api.ts`
+- `api/app/services/agent_loop.py`（1149 行全文）
+- `api/app/services/diagnostic_service.py`、`diagnosis_evidence_guard.py`、`evidence_gap_service.py`、`decision_engine.py`、`decision_score.py`、`autonomy_gate.py`、`diagnosis_reuse.py`、`diagnosis_metrics.py`、`fault_signature.py`、`action_registry.py`、`action_verify.py`、`agent_service.py`
+- `api/app/services/tool_registry.py`（全文 1830 行，重点：工具定义/permission/execute_tool/list_tools）
+- `api/app/api/diagnostic.py`、`fault_diagnosis.py`、`decisions.py`、`mcp.py`、`ai_proxy.py`、`prompt_health.py`、`agent.py`（路由段）
+- `api/app/clients/ai_client.py`（全文）
+- `ai/app/services/diagnosis_service.py`（全文）、`agent_service.py`（系统提示词 + 决策解析）、`prompt_engine.py`、`model_adapter.py`、`model_deepseek.py`、`model_openai.py`、`model_claude.py`、`verification_service.py`、`rag_service.py`、`template_routing.py`、`diagnosis_contract_prompt.py`
+- `ai/app/main.py`（鉴权/CORS 全文）
+- `executor/internal/executor/exec_in_pod.go`（命令校验全文）
+- `console/src/pages/AgentChat.tsx`、`AgentTrace.tsx`、`console/src/components/trace/api.ts`
 
 **定点读（grep + 片段）**
 - `alert_auto_service.py:1614-1675`（诊断持久化）、`2860-2960`（ReAct 接线 + 证据护栏 + 探针护栏）
-- `api-server/app/core/config.py`、`ai-service/app/core/config.py`（超时/成本常量）
-- `api-server/app/middleware/permission.py`（require_any_user 定义）
+- `api/app/core/config.py`、`ai/app/core/config.py`（超时/成本常量）
+- `api/app/middleware/permission.py`（require_any_user 定义）
 - `apply_guard`/`diagnose_alert_react`/`run_react_loop` 全仓调用点
 
 **未读（并说明原因）**
-- `ai-service/tests/*`（未逐一读，仅作为校验命令引用）
+- `ai/tests/*`（未逐一读，仅作为校验命令引用）
 - `alert_auto_service.py` 全文（205KB，只读关键段；修复计划执行/审批的完整分支见 05 业务链路报告范围）
 - `trace_service.py` 全文（39KB，前端轨迹页数据源，未逐行比对字段映射）
-- `api-server/app/services/agent_session_store.py`、`session_collect_service.py`（会话文件存储细节）
+- `api/app/services/agent_session_store.py`、`session_collect_service.py`（会话文件存储细节）
 - 124 个 alembic 版本文件（表结构细节属 03 数据模型报告范围）
 
 **未执行的操作（合规说明）**：未修改任何文件（仅新建本报告）、未安装依赖、未调用任何真实模型 API、未连接任何环境、未执行 git 命令。

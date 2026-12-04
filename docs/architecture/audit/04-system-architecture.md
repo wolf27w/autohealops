@@ -10,11 +10,11 @@
 ## 1. 结论摘要
 
 1. **系统是 5 个自有进程 + 3 个外部中间件的单体拆分架构**：`frontend(nginx)` → `api-server(FastAPI)` → {`k8s-executor(Go, gRPC)`、`ai-service(FastAPI)`、`agent-gateway(Python gRPC)`}，中间件为外部 MySQL / Redis / ES / Prometheus（`docker-compose.yml:1`、`k8s/deployments.yaml`）。
-2. **存在两套运行时形态且拓扑不同**：本地/Compose 是「api-server 一个进程同时持有 8080+9095 隧道网关」（`start.sh:97-116`，`AGENT_GATEWAY_MODE` 默认 `inproc`，`api-server/app/core/config.py:100`）；K8s 是「网关拆成独立 `agent-gateway`（9095/9096）+ api-server 双副本」（`k8s/deployments.yaml:17,83-106`、`k8s/configmap.yaml:84`）。
-3. **Agent 通道不是 WebSocket，是 gRPC HTTP/2 双向流 + mTLS**：`service AgentService { rpc Tunnel(stream AgentFrame) returns (stream AgentFrame); }`（`api-server/app/proto/agent.proto:10-12`），服务端实现见 `api-server/app/agent_gateway.py:252-350`，客户端见 `k8s-executor/cmd/agent/main.go:242-262`。
-4. **api-server 启动时会拉起约 26 个后台协程**（审批超时、告警自动处理、日志告警扫描、恢复收敛、Pod 重启诊断、主动巡检、指标降采样、仪表盘预热等），全部在 `lifespan.startup_tasks()` 内创建（`api-server/app/main.py:544-570` + `startup_tasks` 全段）。
-5. **k8s-executor 是第二个数据库写者**：它直连 MySQL（GORM）并把告警 `db.Create(&alert)` 写进 `alerts` 表（`k8s-executor/cmd/executor/main.go:45-47`、`k8s-executor/internal/watcher/sink.go:196-215`），同时再 HTTP 回调 api-server 触发处理（`k8s-executor/internal/watcher/notify.go:30-45`）。Schema 只由 api-server 的 alembic 管理（`api-server/alembic/versions`，124 个版本）。
-6. **agent 接入的集群，任务实际在集群内执行**：平台把「方法名 + 原始 protobuf 字节」经隧道下发，agent 在进程内起一个真实的 `ExecutorService` gRPC server 承接（loopback + raw codec），因此 30+ 个 RPC 全量可用（`k8s-executor/internal/agentbridge/bridge.go:1-20,104`）。
+2. **存在两套运行时形态且拓扑不同**：本地/Compose 是「api-server 一个进程同时持有 8080+9095 隧道网关」（`start.sh:97-116`，`AGENT_GATEWAY_MODE` 默认 `inproc`，`api/app/core/config.py:100`）；K8s 是「网关拆成独立 `agent-gateway`（9095/9096）+ api-server 双副本」（`k8s/deployments.yaml:17,83-106`、`k8s/configmap.yaml:84`）。
+3. **Agent 通道不是 WebSocket，是 gRPC HTTP/2 双向流 + mTLS**：`service AgentService { rpc Tunnel(stream AgentFrame) returns (stream AgentFrame); }`（`api/app/proto/agent.proto:10-12`），服务端实现见 `api/app/agent_gateway.py:252-350`，客户端见 `executor/cmd/agent/main.go:242-262`。
+4. **api-server 启动时会拉起约 26 个后台协程**（审批超时、告警自动处理、日志告警扫描、恢复收敛、Pod 重启诊断、主动巡检、指标降采样、仪表盘预热等），全部在 `lifespan.startup_tasks()` 内创建（`api/app/main.py:544-570` + `startup_tasks` 全段）。
+5. **k8s-executor 是第二个数据库写者**：它直连 MySQL（GORM）并把告警 `db.Create(&alert)` 写进 `alerts` 表（`executor/cmd/executor/main.go:45-47`、`executor/internal/watcher/sink.go:196-215`），同时再 HTTP 回调 api-server 触发处理（`executor/internal/watcher/notify.go:30-45`）。Schema 只由 api-server 的 alembic 管理（`api/alembic/versions`，124 个版本）。
+6. **agent 接入的集群，任务实际在集群内执行**：平台把「方法名 + 原始 protobuf 字节」经隧道下发，agent 在进程内起一个真实的 `ExecutorService` gRPC server 承接（loopback + raw codec），因此 30+ 个 RPC 全量可用（`executor/internal/agentbridge/bridge.go:1-20,104`）。
 7. **同步链路全部有显式超时，但预算分层严格**：api-server→executor 默认 30s（`executor_client.py:544`），AI 决策 45s / 诊断 100s / 方案 60s（`config.py:44-50`），ai-service 侧对应 40s/60s（`k8s/configmap.yaml:110-116`），代理层 120s（`api/api_proxy`→`api/ai_proxy.py:40`）。
 8. **单点集中在 3 处**：`k8s-executor`（单副本、Recreate、单写 watcher，`deployments.yaml:147-152`）、`agent-gateway`（单副本 + RWO CA PVC，`deployments.yaml:86-90`）、以及 api-server 的「进程内后台循环 + 进程内隧道表」（`inproc` 模式下的 `_agents` 全局字典，`agent_gateway.py:26`）。
 
@@ -156,7 +156,7 @@ sequenceDiagram
 
 | 单元 | 镜像/入口 | 端口 | 协议 | 副本 | 发布策略 | 探针 | 资源 req/lim |
 |---|---|---|---|---|---|---|---|
-| frontend | `autohealops/frontend:latest`（node 构建 → nginx）`frontend/Dockerfile:1-14` | 80 | HTTP | 2 | RollingUpdate | `/`（httpGet） | 未设置（`deployments.yaml:250-278`） |
+| frontend | `autohealops/frontend:latest`（node 构建 → nginx）`console/Dockerfile:1-14` | 80 | HTTP | 2 | RollingUpdate | `/`（httpGet） | 未设置（`deployments.yaml:250-278`） |
 | api-server | `autohealops/api-server:latest`，`uvicorn app.main:app` | 8080 HTTP；`inproc` 模式下额外 9095 gRPC | HTTP/JSON + WS + SSE | 2（HPA 2-5） | RollingUpdate maxUnavailable=0 | `/health`(live) `/ready`(db+redis) | 100m/256Mi → 500m/1Gi |
 | agent-gateway | 同 api-server 镜像，`python -m app.agent_gateway_main` | 9095（mTLS，对外）/ 9096（内部明文 gRPC） | gRPC | 1 | **Recreate** | tcpSocket 9096 | 100m/256Mi → 500m/1Gi |
 | k8s-executor | `autohealops/k8s-executor:latest`（Go 二进制） | 9090 gRPC / 9099 HTTP（logs、/healthz、/prom/range、/files） | gRPC + HTTP | 1 | **Recreate** | tcpSocket 9090 | 100m/256Mi → 1CPU/1Gi |
@@ -164,7 +164,7 @@ sequenceDiagram
 | agent（被管集群） | `harbor.efreight.cn/ops/autohealops-agent:0.2.7`（ConfigMap） | 9100（仅 pull 模式） | gRPC | 1 | Deployment 默认策略 | 无 | 由 install.yaml 模板给（`api/api/clusters.py:470-505`） |
 | MySQL | 外部 192.168.6.99（`docker-compose.yml:1` 注释） | 3306 | MySQL 协议 | — | — | — | — |
 | Redis | 外部 | 6379 | RESP | — | — | — | — |
-| ES / Prometheus | 外部（ES 配置存 `system_settings`，`ai-service/app/services/es_client.py:13-35`） | — | HTTP | — | — | — | — |
+| ES / Prometheus | 外部（ES 配置存 `system_settings`，`ai/app/services/es_client.py:13-35`） | — | HTTP | — | — | — | — |
 
 批处理单元：
 
@@ -188,13 +188,13 @@ sequenceDiagram
 | 3 | `start.sh:68-100` | `stop_api_server`：先按完整 cmdline `pkill`，SIGTERM 6s 不退则 `-9`（已知 gRPC 线程卡住），最后兜底杀掉占用 8080/9095 的任何 PID |
 | 4 | `start.sh:84-117` | `start_api_server`：先校验 8080/9095 归属；**若被两个不同 PID 占用则拒绝启动**；启动 `uvicorn --port 8080 --timeout-graceful-shutdown 8`；最多等 15s 校验两端口同 PID |
 | 5 | `start.sh:119-123` | `start_ai_service`：`uvicorn app.main:app --port 9000` |
-| 6 | `start.sh:125-144` | `start_executor`：跑 `./k8s-executor/bin/executor`，**等 9090 与 9099 都 LISTEN** 才算就绪（注释说明：api-server 启动瞬间会探活 + 查 Prometheus，早启动会误判 down） |
+| 6 | `start.sh:125-144` | `start_executor`：跑 `./executor/bin/executor`，**等 9090 与 9099 都 LISTEN** 才算就绪（注释说明：api-server 启动瞬间会探活 + 查 Prometheus，早启动会误判 down） |
 | 7 | `start.sh:146-150` | `start_frontend`：`vite` 开发服务器 5173 |
 | 8 | `start.sh:152-165` | `start_all` 顺序：**executor → api-server → ai-service → frontend**（注释：反序会在启动窗口刷 UNAVAILABLE 并让仪表盘 60s 显示 executor down） |
 | 9 | `start.sh:167-189` | `stop_all`：api-server（按名强杀）→ ai-service → 5173 → executor |
 | 10 | `start.sh:191-215` | `status`：逐端口探测 + 双端口归属校验 |
 
-### 5.2 api-server `lifespan` 起了什么（`api-server/app/main.py:544-570`）
+### 5.2 api-server `lifespan` 起了什么（`api/app/main.py:544-570`）
 
 ```
 lifespan():
@@ -227,7 +227,7 @@ lifespan():
 
 > 结论：api-server 是「API 网关 + 调度中心 + 后台任务宿主」三合一。**这些循环没有任何"是否主副本"的判断**，多副本时每个副本都会跑（见 ARCH-03）。
 
-### 5.3 agent 启动流程（被管集群内，`k8s-executor/cmd/agent/main.go`）
+### 5.3 agent 启动流程（被管集群内，`executor/cmd/agent/main.go`）
 
 | 步 | 行号 | 动作 |
 |---|---|---|
@@ -245,9 +245,9 @@ lifespan():
 
 | # | 调用方 | 被调方 | 协议 / 端点 | 超时 | 代码依据 |
 |---|---|---|---|---|---|
-| 1 | 前端 | api-server | HTTP JSON，`baseURL='/api/v1'`，`timeout 30000`；401 → 弹登录，`code!=200` 统一报错；428 交调用方走审批 | 30s（个别接口单独覆盖，如 jvm ai-analyze 300s） | `frontend/src/services/api.ts:10-11,31-68`；`api.ts:1164` |
-| 2 | 前端(dev) | api-server | Vite proxy `/api/v1` → `http://127.0.0.1:8080`，`ws:true` | — | `frontend/vite.config.ts:13-21` |
-| 3 | 前端(prod) | api-server | nginx `location /api/v1 → http://api-server:8080` | — | `frontend/nginx.conf:14-19` |
+| 1 | 前端 | api-server | HTTP JSON，`baseURL='/api/v1'`，`timeout 30000`；401 → 弹登录，`code!=200` 统一报错；428 交调用方走审批 | 30s（个别接口单独覆盖，如 jvm ai-analyze 300s） | `console/src/services/api.ts:10-11,31-68`；`api.ts:1164` |
+| 2 | 前端(dev) | api-server | Vite proxy `/api/v1` → `http://127.0.0.1:8080`，`ws:true` | — | `console/vite.config.ts:13-21` |
+| 3 | 前端(prod) | api-server | nginx `location /api/v1 → http://api-server:8080` | — | `console/nginx.conf:14-19` |
 | 4 | 前端 | api-server | WebSocket 交互终端 `ws/clusters/{id}/namespaces/{ns}/pods/{pod}/exec?token=` | 无（长连） | `api/api/terminal.py:38-55` |
 | 5 | 前端 | api-server | SSE：日志流 / 仪表盘 / 大屏 | 长连 | `api/api/workload_logs.py:298`、`stats.py:1488`、`screens.py:70` |
 | 6 | api-server | k8s-executor | gRPC unary/stream，`K8S_EXECUTOR_GRPC_ADDR`（默认 localhost:9090），`insecure_channel`，metadata `trace-id` | 默认 `ExecutorClient.TIMEOUT=30`；per-call 60/90/120/360/600 | `clients/executor_client.py:47-53,544`；`581-1100` 各方法 |
@@ -257,8 +257,8 @@ lifespan():
 | 10 | agent | 集群 K8s API | client-go（in-cluster 或 kubeconfig）；隧道请求 → 本地 loopback ExecutorService（raw codec） | 由请求上下文/调用方决定 | `agentbridge/bridge.go:104-160,260-340` |
 | 11 | api-server | ai-service | HTTP POST，头 `X-Internal-Token=JWT_SECRET_KEY`，`trust_env=False` | 决策 45 / 诊断 100 / 方案 60 / 其他 120，连接 5s | `clients/ai_client.py:15-40`；`core/config.py:44-50` |
 | 12 | 前端 | api-server(代理) | `/api/v1/ai/*` 通用代理，剥离用户 JWT、注入内部 token | 120s | `api/api/ai_proxy.py:19-47` |
-| 13 | ai-service | LLM Provider | HTTPS，适配器 openai/deepseek/claude；模型配置来自 DB `ai_model_configs`（API Key 加密） | 单请求 120s，上层 40/60s | `ai-service/app/services/model_adapter.py:115-135,184-270`；`core/config.py:44` |
-| 14 | ai-service | MySQL | SQLAlchemy async（读 `ai_model_configs`/`system_settings`/写 `ai_call_logs`），**不建表** | pool 20+40 | `ai-service/app/core/database.py:14-22` |
+| 13 | ai-service | LLM Provider | HTTPS，适配器 openai/deepseek/claude；模型配置来自 DB `ai_model_configs`（API Key 加密） | 单请求 120s，上层 40/60s | `ai/app/services/model_adapter.py:115-135,184-270`；`core/config.py:44` |
+| 14 | ai-service | MySQL | SQLAlchemy async（读 `ai_model_configs`/`system_settings`/写 `ai_call_logs`），**不建表** | pool 20+40 | `ai/app/core/database.py:14-22` |
 | 15 | ai-service | Prometheus / ES | HTTP GET，Prometheus 5s；ES 配置 60s 进程内缓存 | 5s | `services/prometheus_client.py:16-45`；`services/es_client.py:13-60` |
 | 16 | k8s-executor | MySQL | GORM 直连（DSN 由 SQLAlchemy URL 转换），**写 alerts / 读 clusters、alert_policies** | 无显式超时 | `internal/config/config.go:63-110`；`internal/watcher/sink.go:196-215` |
 | 17 | k8s-executor | api-server | HTTP POST `/api/v1/alerts/{id}/auto-process`、`/recovery-notify`，头 `X-Internal-Token`；异步 goroutine，失败只记日志 | 默认 http.Client | `internal/watcher/notify.go:30-80`；`api/api/alerts.py:532-556` |
@@ -275,14 +275,14 @@ lifespan():
 **结论一：协议是 gRPC 双向流，不是 WebSocket。**
 
 ```proto
-// api-server/app/proto/agent.proto:10-12
+// api/app/proto/agent.proto:10-12
 service AgentService {
   rpc Tunnel(stream AgentFrame) returns (stream AgentFrame);
 }
 ```
 
-- 服务端：`api-server/app/agent_gateway.py:252-350`（`_Servicer.Tunnel`，同步 gRPC server 跑在后台线程池 `max_workers=20`，`351-364`）
-- 客户端：`k8s-executor/cmd/agent/main.go:242-262`（`agentpb.NewAgentServiceClient(conn).Tunnel(ctx)`）
+- 服务端：`api/app/agent_gateway.py:252-350`（`_Servicer.Tunnel`，同步 gRPC server 跑在后台线程池 `max_workers=20`，`351-364`）
+- 客户端：`executor/cmd/agent/main.go:242-262`（`agentpb.NewAgentServiceClient(conn).Tunnel(ctx)`）
 - 传输安全：`grpc.ssl_server_credentials(..., require_client_auth=True)` → **mTLS**（`agent_gateway.py:398-406`）；agent 侧 `credentials.NewTLS`（`main.go:157-169`）
 
 **结论二：注册 = 建流后第一帧，不是独立 RPC 或 HTTP 注册接口。**
@@ -326,7 +326,7 @@ service AgentService {
 
 | 功能 | 状态 | 证据 |
 |---|---|---|
-| 前端→后端单一 API 出口（/api/v1） | 已实现（有代码依据） | `frontend/nginx.conf:14-19`；`k8s/ingress.yaml:9-25` |
+| 前端→后端单一 API 出口（/api/v1） | 已实现（有代码依据） | `console/nginx.conf:14-19`；`k8s/ingress.yaml:9-25` |
 | 多集群直连（kubeconfig）执行 | 已实现（有代码依据） | `executor_client.py:51-53`；`internal/k8sclient` Manager |
 | Agent 反向隧道（push） | 已实现（有代码依据） | `agent_gateway.py:252-350`；`proto/agent.proto` |
 | Agent pull 模式 | 部分实现 | 桩/调用齐全，但**推送类能力（watcher/指标/事件）在 pull 下不启用**（`main.go:207-220`） |
@@ -371,7 +371,7 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
 
 ### 9.3 关键耦合
 
-1. **共享数据库 = 共享 schema 契约**：api-server（alembic 定义）、ai-service（独立 `Base` + 手写模型，`ai-service/app/models/__init__.py`）、k8s-executor（GORM struct）三方各自建模。任何列改名都会静默炸在另外两侧（GORM/AI 侧无迁移校验）。
+1. **共享数据库 = 共享 schema 契约**：api-server（alembic 定义）、ai-service（独立 `Base` + 手写模型，`ai/app/models/__init__.py`）、k8s-executor（GORM struct）三方各自建模。任何列改名都会静默炸在另外两侧（GORM/AI 侧无迁移校验）。
 2. **内部鉴权 token 复用 `JWT_SECRET_KEY`**：`X-Internal-Token` 直接等于 JWT 签名密钥（`ai_proxy.py:23`、`ai_client.py:28`、`alerts.py:539`、`cmd/executor/internal/config/config.go:66`）。拿到它的组件可同时伪造用户 JWT 与内部调用。
 3. **`_TunnelAwareStub` 的隐式分支**：30+ 个方法不改调用点，靠 `req.cluster_id` + 在线判断决定走隧道/直连/pull（`executor_client.py:249-300`）。好处是扩展零改动，代价是「一次调用实际走哪条路」只能运行时看日志。
 4. **直连 `agent_gateway` 模块的旁路**：`prometheus_service.py:222`、`db_connections.py:434` 直接 `from app import agent_gateway`，绕过 `_gateway_call` 的 remote 分支 → remote 模式下这些能力静默退化为「走直连 executor」并失败（ARCH-02）。
@@ -392,7 +392,7 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   AGENT_GATEWAY_MODE，代码默认值为 inproc，导致「网关在 api-server 进程里但对外不可达」。
 代码位置：
   docker-compose.yml:4-17（api-server ports 仅 8080；无 AGENT_GATEWAY_MODE）
-  api-server/app/core/config.py:96-101（默认 inproc，注释记录过 ConfigMap 漏项导致 remote 失效）
+  api/app/core/config.py:96-101（默认 inproc，注释记录过 ConfigMap 漏项导致 remote 失效）
   k8s/configmap.yaml:84（AGENT_GATEWAY_MODE: "remote"）
   start.sh:1-19,84-117（本地强制 8080/9095 同进程）
 涉及函数或类：Settings.AGENT_GATEWAY_MODE、agent_gateway.start_server、agent_gateway_main.main
@@ -420,9 +420,9 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   平台侧没有该集群 kubeconfig → 报错。此外能力协商（_agent_capabilities）与双向流
   （_gateway_bidi_call）在 remote 下直接返回 None / 抛异常。
 代码位置：
-  api-server/app/services/prometheus_service.py:220-232
-  api-server/app/api/db_connections.py:434-437
-  api-server/app/clients/executor_client.py:146-150,182-195
+  api/app/services/prometheus_service.py:220-232
+  api/app/api/db_connections.py:434-437
+  api/app/clients/executor_client.py:146-150,182-195
 涉及函数或类：agent_gateway.is_connected / agent_gateway.call / _gateway_bidi_call /
   _agent_capabilities / check_agent_feature
 调用链：
@@ -454,10 +454,10 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   指标 rollup、分区 DROP、各类保留期清理）、_agent_cluster_health_loop、仪表盘预热、
   凭据到期提醒、executor 健康探测等**没有抢锁**。
 代码位置：
-  api-server/app/main.py:544-570（lifespan 无条件 startup_tasks）
-  api-server/app/main.py:117-236（_maintenance_loop 无锁）
-  api-server/app/main.py:241-296（_agent_cluster_health_loop 无锁）
-  api-server/app/services/alert_auto_service.py:3839（有锁的对照组）
+  api/app/main.py:544-570（lifespan 无条件 startup_tasks）
+  api/app/main.py:117-236（_maintenance_loop 无锁）
+  api/app/main.py:241-296（_agent_cluster_health_loop 无锁）
+  api/app/services/alert_auto_service.py:3839（有锁的对照组）
 涉及函数或类：startup_tasks、_interval_worker、_maintenance_loop、
   _agent_cluster_health_loop、_pull_clusters_refresh_loop
 调用链：每个 Pod 启动 → startup_tasks → asyncio.create_task(...) × 26
@@ -483,10 +483,10 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   自动处理、恢复收敛循环也在写同一张表。schema 只由 api-server 的 alembic 管理，
   Go 侧是手写 struct，无迁移与列校验。
 代码位置：
-  k8s-executor/cmd/executor/main.go:45-47（database.Init(DatabaseURL)）
-  k8s-executor/internal/watcher/sink.go:196-215（db.Create(&alert)）
-  k8s-executor/internal/watcher/sink.go:290-320（批量 update 状态）
-  api-server/app/api/alerts.py:532-556（回调入口）
+  executor/cmd/executor/main.go:45-47（database.Init(DatabaseURL)）
+  executor/internal/watcher/sink.go:196-215（db.Create(&alert)）
+  executor/internal/watcher/sink.go:290-320（批量 update 状态）
+  api/app/api/alerts.py:532-556（回调入口）
 涉及函数或类：watcher.Sink、database.Alert、auto_process_alert
 调用链：
   watcher 检测 → sink 写入 alerts → triggerAlertProcess POST /api/v1/alerts/{id}/auto-process
@@ -542,7 +542,7 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
 代码位置：
   k8s/deployments.yaml:83-118（replicas 1 + Recreate + volumeMount /var/lib/autohealops/agent-ca）
   k8s/pvc-agent-ca.yaml:1-20（RWO + 说明）
-  api-server/app/agent_gateway.py:390-397（CA 新建打 ERROR）
+  api/app/agent_gateway.py:390-397（CA 新建打 ERROR）
 涉及函数或类：agent_pki.ensure_server_cert、agent_gateway.start_server
 调用链：Pod 重建 → 端口不可达 → agent 重连失败（3s 重试）→ 任务全失败
 根本原因：CA 私钥只在网关侧 + 连接表在进程内，无法水平扩展
@@ -566,9 +566,9 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   app=api-server 入站）兜底，但本地 start.sh 直接监听 0.0.0.0:9099，同网段任何人
   只要知道 cluster_id 就能读任意 Pod 日志。
 代码位置：
-  k8s-executor/internal/logstream/server.go:44-52（路由注册，无中间件）
-  k8s-executor/internal/logstream/server.go（全文件无 token 校验；grep Authorization 无命中）
-  api-server/app/core/config.py:39（默认 http://localhost:9099）
+  executor/internal/logstream/server.go:44-52（路由注册，无中间件）
+  executor/internal/logstream/server.go（全文件无 token 校验；grep Authorization 无命中）
+  api/app/core/config.py:39（默认 http://localhost:9099）
   k8s/networkpolicy.yaml:1-16（唯一防护）
 涉及函数或类：logstream.Server.handleLogs / handleFile / handlePromRange
 调用链：任意 HTTP 客户端 → GET :9099/logs?cluster_id=&namespace=&pod= → 日志内容
@@ -593,9 +593,9 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   与用户请求共享这 8 个槽位；单次调用最长 600s（execute_plan），一旦被长任务占满，
   用户请求进入排队，前端 30s 超时先失败。
 代码位置：
-  api-server/app/clients/executor_client.py:23（Semaphore）
-  api-server/app/clients/executor_client.py:26-32（acall 抢信号量）
-  api-server/app/clients/executor_client.py:624-646（execute_plan timeout=600）
+  api/app/clients/executor_client.py:23（Semaphore）
+  api/app/clients/executor_client.py:26-32（acall 抢信号量）
+  api/app/clients/executor_client.py:624-646（execute_plan timeout=600）
   k8s/configmap.yaml:23（EXECUTOR_MAX_CONCURRENCY: "8"）
 涉及函数或类：acall、ExecutorClient.execute_plan
 调用链：后台循环 N 个协程 → acall → 抢 8 个槽 → 长调用占满 → 用户请求排队
@@ -620,11 +620,11 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   任一持有者既能伪造任意用户身份，也能调用内部接口（含 /alerts/{id}/auto-process
   触发自动修复）。ai-service 的 CORS 还配了 allow_origins=["*"]。
 代码位置：
-  api-server/app/clients/ai_client.py:28
-  api-server/app/api/ai_proxy.py:23
-  api-server/app/api/alerts.py:539,553
-  k8s-executor/internal/config/config.go:66（InternalToken = JWT_SECRET_KEY）
-  ai-service/app/main.py:46-48（校验），59-63（CORS *）
+  api/app/clients/ai_client.py:28
+  api/app/api/ai_proxy.py:23
+  api/app/api/alerts.py:539,553
+  executor/internal/config/config.go:66（InternalToken = JWT_SECRET_KEY）
+  ai/app/main.py:46-48（校验），59-63（CORS *）
 涉及函数或类：internal_auth_middleware、auto_process_alert、_internal_headers
 调用链：持有密钥者 → POST /api/v1/alerts/1/auto-process + X-Internal-Token → 自动诊断修复
 根本原因：为了少配一个密钥而复用，耦合了「用户身份」与「服务身份」两个信任域
@@ -648,10 +648,10 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   没有按 agent_mode 做能力提示；后台「agent 集群健康检查」也只筛选
   agent_status=='connected'（pull 集群不经过注册，状态由健康检查写）。
 代码位置：
-  k8s-executor/cmd/agent/main.go:207-220（pull 分支提前 return）
-  k8s-executor/cmd/agent/main.go:264-300（仅 push 启动上报协程）
-  api-server/app/main.py:258-262（健康检查只查 source=agent & agent_status=connected）
-  api-server/app/api/clusters.py:345-392（pull 安装清单）
+  executor/cmd/agent/main.go:207-220（pull 分支提前 return）
+  executor/cmd/agent/main.go:264-300（仅 push 启动上报协程）
+  api/app/main.py:258-262（健康检查只查 source=agent & agent_status=connected）
+  api/app/api/clusters.py:345-392（pull 安装清单）
 涉及函数或类：runTunnel、ServePull、_agent_cluster_health_loop
 调用链：pull 集群 → 平台 30s 刷新 _PULL_TARGETS → 直连调用可用；事件/指标链路缺失
 根本原因：两种接入模式共用一套数据模型，未在契约层声明能力差异
@@ -678,9 +678,9 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   另外这些方法携带的是破坏性操作（DropDatabase/ImportSqlRaw），却没有能力协商标记
   （_FEATURE_REQUIRED 只覆盖 hpa / log_time_range）。
 代码位置：
-  k8s-executor/cmd/agent/main.go:460-585（method 字符串分派）
-  api-server/app/api/db_connections.py:434-437（调用方）
-  api-server/app/clients/executor_client.py:169-180（能力表只含 hpa/log_time_range）
+  executor/cmd/agent/main.go:460-585（method 字符串分派）
+  api/app/api/db_connections.py:434-437（调用方）
+  api/app/clients/executor_client.py:169-180（能力表只含 hpa/log_time_range）
 涉及函数或类：handleRequest、agentdb.*、_FEATURE_REQUIRED
 调用链：平台 _gateway_call(cid, "DropDatabase", json) → agent 字符串匹配 → agentdb 执行
 根本原因：proto 变更成本高（本机缺 protoc 插件，见 logstream/server.go 注释），走了 JSON 旁路
@@ -705,10 +705,10 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   k8s-executor 用 GORM struct（database.Alert 等）。三份定义没有自动比对，
   列改名/类型变更不会有编译期或启动期报错。
 代码位置：
-  api-server/alembic/versions（124 个）
-  ai-service/app/core/database.py:12-16（独立 Base，注释「不建表」）
-  ai-service/app/models/__init__.py:21-70（AIModelConfig/PromptTemplate 等副本）
-  k8s-executor/internal/database（GORM 模型）
+  api/alembic/versions（124 个）
+  ai/app/core/database.py:12-16（独立 Base，注释「不建表」）
+  ai/app/models/__init__.py:21-70（AIModelConfig/PromptTemplate 等副本）
+  executor/internal/database（GORM 模型）
 涉及函数或类：Base、AIModelConfig、database.Alert
 调用链：alembic upgrade → 三侧运行 → 只有真正读写该列时才暴露不一致
 根本原因：多语言单体拆分，未引入共享 schema 契约（如 protobuf/OpenAPI 生成或契约测试）
@@ -732,8 +732,8 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   的 impersonate。agent 一旦被攻破（或平台隧道被伪造），等于拿到被管集群的
   cluster-admin。agent 又以 Deployment 常驻，无 NetworkPolicy、无资源限制模板。
 代码位置：
-  api-server/app/api/clusters.py:441-467（ClusterRole/ClusterRoleBinding）
-  api-server/app/api/clusters.py:470-505（Deployment 模板）
+  api/app/api/clusters.py:441-467（ClusterRole/ClusterRoleBinding）
+  api/app/api/clusters.py:470-505（Deployment 模板）
 涉及函数或类：agent_install_yaml
 调用链：平台 → agent 隧道 method=DeleteResource → agent 用 SA 权限删除任意资源
 根本原因：为了支持全部 30+ RPC 与云原生 RBAC impersonation，直接给了超集权限
@@ -758,10 +758,10 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   实际存活判定靠：gRPC keepalive（30s/10s）+ Tunnel 出站循环 context.is_active()。
   agent_last_seen_at 只在注册时写一次，若被前端当「最后在线时间」展示会永远显示注册时刻。
 代码位置：
-  api-server/app/proto/agent.proto:20（type 注释含 ping/pong）
-  k8s-executor/cmd/agent/main.go:352-353（pong 应答）
-  api-server/app/agent_gateway.py:51（last_seen 仅注册写）
-  api-server/app/api/clusters.py:771,803（字段对外暴露）
+  api/app/proto/agent.proto:20（type 注释含 ping/pong）
+  executor/cmd/agent/main.go:352-353（pong 应答）
+  api/app/agent_gateway.py:51（last_seen 仅注册写）
+  api/app/api/clusters.py:771,803（字段对外暴露）
 涉及函数或类：_Servicer.Tunnel、runTunnel
 调用链：无（平台不发 ping）
 根本原因：功能预留未落地，注释与实现不同步
@@ -780,11 +780,11 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
 问题等级：P3
 所属模块：发布流程
 问题描述：
-  api-server/Dockerfile 的 CMD 默认 `alembic upgrade head && uvicorn`；
+  api/Dockerfile 的 CMD 默认 `alembic upgrade head && uvicorn`；
   K8s Deployment 用 RUN_MIGRATIONS=false 交给独立 Job；本地 start.sh 完全不跑迁移
   （依赖人工）。三种形态对「谁负责迁移」的约定不同，容易出现「镜像能跑但表是旧的」。
 代码位置：
-  api-server/Dockerfile:15-16（CMD 含 alembic）
+  api/Dockerfile:15-16（CMD 含 alembic）
   k8s/deployments.yaml:39-52（RUN_MIGRATIONS=false + 条件命令）
   k8s/migrate-job.yaml:1-20（注释：Job 名固定，每次发布前必须 delete）
   start.sh:84-117（无迁移步骤）
@@ -810,9 +810,9 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
   600s 的执行计划流。部分接口在调用点单独覆盖（如 jvm ai-analyze 300000），
   属于「按接口记忆」的散落配置；新增长任务接口若忘记覆盖会稳定超时。
 代码位置：
-  frontend/src/services/api.ts:10-11（全局 30s）
-  frontend/src/services/api.ts:1164,1169（个别 300s）
-  api-server/app/core/config.py:44-50（后端 45/60/100s）
+  console/src/services/api.ts:10-11（全局 30s）
+  console/src/services/api.ts:1164,1169（个别 300s）
+  api/app/core/config.py:44-50（后端 45/60/100s）
 涉及函数或类：axios 实例、http 门面
 调用链：前端请求 → 30s 断开 → 后端仍在跑并写库（用户重试 → 重复执行风险）
 根本原因：超时按接口零散覆盖，缺少统一的长任务通道（异步任务 + 轮询）
@@ -848,31 +848,31 @@ K8s 侧用「拆出 agent-gateway + api-server 双副本」绕开了第 1 条（
 - `start.sh`（全部 240 行）
 - `docker-compose.yml`
 - `k8s/deployments.yaml`、`services.yaml`、`configmap.yaml`、`ingress.yaml`、`hpa.yaml`、`pdb.yaml`、`networkpolicy.yaml`、`migrate-job.yaml`、`pvc-agent-ca.yaml`；`backup-cronjob.yaml` / `retention-cronjob.yaml`（结构与调度）
-- `api-server/Dockerfile`、`ai-service/Dockerfile`、`k8s-executor/Dockerfile`、`frontend/Dockerfile`、`frontend/nginx.conf`、`frontend/vite.config.ts`
-- `api-server/app/main.py`（737 行全文）
-- `api-server/app/core/config.py`、`database.py`、`redis_client.py`
-- `api-server/app/agent_gateway.py`（440 行全文）、`agent_gateway_main.py`、`agent_gateway_service.py`
-- `api-server/app/proto/agent.proto`、`agent_gateway_internal.proto`（服务与方法）、`executor.proto`（服务与方法列表）
-- `api-server/app/clients/ai_client.py`（全文）、`executor_client.py`（1-550 行逐行 + 余下方法签名/超时扫描）
-- `api-server/app/api/ai_proxy.py`、`api/clusters.py:212-505`（agent 接入与 install.yaml）
-- `api-server/app/services/diagnostic_service.py:1-160`、`agent_service.py`（结构 + 循环常量）、`agent_pki.py:1-90`、`prometheus_service.py:220-245`、`executor_health_service.py:20-60`、`agent_alert_service.py`（事件分派）
-- `k8s-executor/cmd/agent/main.go`（关键段：180-585、615-810）、`internal/agentbridge/bridge.go`（1-80 + 函数清单）、`internal/watcher/notify.go`、`internal/config/config.go`、`internal/logstream/server.go:1-60`
-- `k8s-executor/cmd/executor/main.go`（33-140）
-- `ai-service/app/main.py`（108 行全文）、`ai-service/app/core/config.py`、`ai-service/app/core/database.py`、`ai-service/app/models/__init__.py`（模型清单）、`services/es_client.py`、`services/prometheus_client.py`、`services/model_adapter.py`（结构）
-- `frontend/src/services/api.ts:1-120`
+- `api/Dockerfile`、`ai/Dockerfile`、`executor/Dockerfile`、`console/Dockerfile`、`console/nginx.conf`、`console/vite.config.ts`
+- `api/app/main.py`（737 行全文）
+- `api/app/core/config.py`、`database.py`、`redis_client.py`
+- `api/app/agent_gateway.py`（440 行全文）、`agent_gateway_main.py`、`agent_gateway_service.py`
+- `api/app/proto/agent.proto`、`agent_gateway_internal.proto`（服务与方法）、`executor.proto`（服务与方法列表）
+- `api/app/clients/ai_client.py`（全文）、`executor_client.py`（1-550 行逐行 + 余下方法签名/超时扫描）
+- `api/app/api/ai_proxy.py`、`api/clusters.py:212-505`（agent 接入与 install.yaml）
+- `api/app/services/diagnostic_service.py:1-160`、`agent_service.py`（结构 + 循环常量）、`agent_pki.py:1-90`、`prometheus_service.py:220-245`、`executor_health_service.py:20-60`、`agent_alert_service.py`（事件分派）
+- `executor/cmd/agent/main.go`（关键段：180-585、615-810）、`internal/agentbridge/bridge.go`（1-80 + 函数清单）、`internal/watcher/notify.go`、`internal/config/config.go`、`internal/logstream/server.go:1-60`
+- `executor/cmd/executor/main.go`（33-140）
+- `ai/app/main.py`（108 行全文）、`ai/app/core/config.py`、`ai/app/core/database.py`、`ai/app/models/__init__.py`（模型清单）、`services/es_client.py`、`services/prometheus_client.py`、`services/model_adapter.py`（结构）
+- `console/src/services/api.ts:1-120`
 
 **扫描式阅读（grep + 定点读）**
-- 全部 `api-server/app/api/*.py` 的路由与鉴权依赖（66 个 router 的注册顺序）
-- Redis 键：`api-server/app/**` 全量 grep `cache:`/`alert:`/`lock:`/`token_blacklist`/`platform:` 等
+- 全部 `api/app/api/*.py` 的路由与鉴权依赖（66 个 router 的注册顺序）
+- Redis 键：`api/app/**` 全量 grep `cache:`/`alert:`/`lock:`/`token_blacklist`/`platform:` 等
 - `from app import agent_gateway` 的所有旁路调用点
 - 前端 WebSocket / EventSource / setInterval 使用点
 - `X-Internal-Token` 的全部读写点
 
 **未读（并说明原因）**
 - 124 个 alembic 版本文件逐个内容（只统计数量与命名，schema 细节属于 03 数据模型报告范围）
-- `api-server/app/services/*` 业务细节（告警决策、修复计划生成属 05 业务链路范围）
-- `ai-service/app/services/*` 的 prompt 与 RAG 实现细节（属 06 AI 链路范围）
-- `k8s-executor/internal/{k8sclient,quota,metrics,eventstore,script}/` 内部实现（只在 main.go 确认了调度关系）
+- `api/app/services/*` 业务细节（告警决策、修复计划生成属 05 业务链路范围）
+- `ai/app/services/*` 的 prompt 与 RAG 实现细节（属 06 AI 链路范围）
+- `executor/internal/{k8sclient,quota,metrics,eventstore,script}/` 内部实现（只在 main.go 确认了调度关系）
 - 前端页面级组件（只审计了请求层）
 
 **未执行的操作（合规说明）**：未修改任何文件（仅新建本报告）、未安装依赖、未连接任何环境、未执行 git 命令。

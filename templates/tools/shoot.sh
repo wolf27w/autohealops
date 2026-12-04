@@ -11,7 +11,7 @@ CLICK="${3:-}"
 TOKEN=$(cd "$ROOT/api-server" && ./.venv/bin/python -c "from app.core.security import create_jwt; print(create_jwt(1,'admin','admin'))")
 
 # 临时种子页（注入令牌后跳转）
-cat > "$ROOT/frontend/public/__seed.html" <<'HTML'
+cat > "$ROOT/console/public/__seed.html" <<'HTML'
 <!doctype html><meta charset="utf-8"><script>
 const p=new URLSearchParams(location.search);
 localStorage.setItem('token',p.get('t')||'');
@@ -27,4 +27,4 @@ if [ -n "$CLICK" ]; then
 else
   node "$ROOT/templates/tools/shot.mjs" "$URL" "$OUT" 1440 900 4500
 fi
-rm -f "$ROOT/frontend/public/__seed.html"
+rm -f "$ROOT/console/public/__seed.html"

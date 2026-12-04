@@ -11,7 +11,7 @@
 
 ### 1.1 现状与痛点
 
-- **展示层弱**：集群管理页「监控」能力有限——Pod 指标曲线为自研采集（`k8s-executor/internal/metrics/collector.go`），**每分钟全量、仅 CPU/内存/网络三项、保留 3 天**；展示仅有单 Pod 抽屉曲线，**无节点级 / 集群级实时全景**。
+- **展示层弱**：集群管理页「监控」能力有限——Pod 指标曲线为自研采集（`executor/internal/metrics/collector.go`），**每分钟全量、仅 CPU/内存/网络三项、保留 3 天**；展示仅有单 Pod 抽屉曲线，**无节点级 / 集群级实时全景**。
 - **采集层重复造轮子**：`ARCHITECTURE.md` 已定原则「**监控指标复用现有 Prometheus，平台不自行采集存储监控数据**」，但实际自研了 `metrics/collector.go`（Pod 指标）+ `quota/collector.go`（配额快照）。
 - **根因**：**展示层弱 + 采集层重复**，是老板判断「自研监控做得不好」的核心。
 

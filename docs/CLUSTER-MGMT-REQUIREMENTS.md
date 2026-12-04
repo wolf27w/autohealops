@@ -58,7 +58,7 @@
 
 #### 字段采集细化（2026-08-27）
 
-**数据来源（已具备）**：executor `GetPodStatus`（`k8s-executor/internal/executor/pod_status.go`）已结构化采集 `Phase / Ready / RestartCount / ContainerStates`，其中：
+**数据来源（已具备）**：executor `GetPodStatus`（`executor/internal/executor/pod_status.go`）已结构化采集 `Phase / Ready / RestartCount / ContainerStates`，其中：
 - `RestartCount` = 所有容器 `restartCount` 之和（多容器累加）
 - `Ready` = 所有容器 `Ready` 且容器数 > 0
 

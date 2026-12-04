@@ -55,7 +55,7 @@
 
 ## 四、实现清单（估 2~3 天）
 
-1. `api-server/app/services/screen_bus.py`：进程内订阅表 + Redis pub/sub（多副本可用）
+1. `api/app/services/screen_bus.py`：进程内订阅表 + Redis pub/sub（多副本可用）
 2. `GET /api/v1/stats/screen/stream`：SSE 端点（鉴权走现有 JWT，浏览器 EventSource 用一次性 ticket）
 3. 事件挂点：`alert_auto_service`（新建/合并告警）、`execution_service`（自愈动作完成）、`ticket_service`（建单/关单）→ `screen_bus.publish`
 4. 慢变面板聚合：每 3s 采样一次（带 Redis 缓存），组装成一个帧

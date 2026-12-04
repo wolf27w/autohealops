@@ -148,11 +148,11 @@
 
 | # | 位置 | 改动 |
 |---|---|---|
-| 1 | `api-server/app/services/alert_auto_service.py` `_try_rebuild_once` 调用点 | 盲试重建改为「分析后决策」 |
+| 1 | `api/app/services/alert_auto_service.py` `_try_rebuild_once` 调用点 | 盲试重建改为「分析后决策」 |
 | 2 | 同文件 `:1477` `_match_app_crash` 分支 | 不再跳过分析；先出代码位置+引入版本，再转人工 |
 | 3 | 同文件执行闸门 | 接入 R71 三条件 + R72 用户感知判定 |
 | 4 | 告警创建与通知链路 | 七字段 + 两段式 |
-| 5 | `ai-service/app/services/agent_service.py:39` | 去掉「禁止输出证据不足」，改为「无结论须给已排除项+缺失证据」 |
+| 5 | `ai/app/services/agent_service.py:39` | 去掉「禁止输出证据不足」，改为「无结论须给已排除项+缺失证据」 |
 | 6 | `ai-service` 循环 | 默认开启 ReAct（`AGENT_REACT_LOOP_ENABLED`），步数 8/12、时限 90s |
 | 7 | `k8s-executor` | 新增回滚 RPC（rollout undo 等价） |
 | 8 | `api-server` 动作注册表 | 新增动作库（配置 + 校验） |

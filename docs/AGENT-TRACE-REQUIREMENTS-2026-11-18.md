@@ -2,7 +2,7 @@
 
 > 老板 2026-11-18 14:16：「使用这个 demo，并把 agent 的开发需求加入到需求里」
 > **状态：仅登记需求，暂不开发**（老板 2026-11-18 14:19：「写入到需求里，不开发」）——P0 起的代码开发一律不启动，等排期。
-> Demo：`frontend/public/agent-trace-demo.html`（可访问 `/agent-trace-demo.html`；6 条示例轨迹：应用层 OOM 自愈 / 代码 panic 回滚转单 / 慢 SQL 加索引审批闭环 / 点查 IO 只给方案 / 探针配错自愈 / 镜像 401 自愈）
+> Demo：`console/public/agent-trace-demo.html`（可访问 `/agent-trace-demo.html`；6 条示例轨迹：应用层 OOM 自愈 / 代码 panic 回滚转单 / 慢 SQL 加索引审批闭环 / 点查 IO 只给方案 / 探针配错自愈 / 镜像 401 自愈）
 > 关联：R41 三域 Agent 架构、R42 Agent trace 可视化、慢 SQL 优化诊断（`sql_optimize_service`）、数据库审核（`db_approvals`）
 
 ## 0. 定位与边界（先定清楚，别和诊断助手混淆）
@@ -112,7 +112,7 @@ agent_trace_steps (
 
 | 阶段 | 内容 | 依赖 | 工作量 |
 |---|---|---|---|
-| **P0** | trace 表 + 打点接入（app/ai-service/executor）+ **列表页 + 时间轴页**（先只读展示，不接管执行） | 无 | 3~4d |
+| **P0** | trace 表 + 打点接入（app/ai/executor）+ **列表页 + 时间轴页**（先只读展示，不接管执行） | 无 | 3~4d |
 | **P1** | 动作矩阵接入应用层（自动/审批两档）+ 审批联动（复用 `db_approvals` 与风险评分）+ 验证与回滚 | P0 | 4~5d |
 | **P2** | 数据库域闭环（索引 DDL → 审批 → 执行 → 前后对比验证 → 回滚脚本）+ 统计视图 + 重放 | P1、`sql_optimize_service` | 4~5d |
 | **P3** | 评估体系（误判率标注、回归集）、知识库自动沉淀 | P2 | 2~3d |

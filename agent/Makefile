@@ -16,10 +16,10 @@ REMOTE_DIR ?= /tmp/agent-build
 
 .PHONY: build image image-local push remote-image clean
 
-# 交叉编译 linux/amd64 静态二进制（源码在 k8s-executor/cmd/agent）
+# 交叉编译 linux/amd64 静态二进制（源码在 executor/cmd/agent）
 build:
 	@mkdir -p $(BUILD_DIR)
-	cd ../k8s-executor && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+	cd ../executor && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 		-ldflags "-s -w -X main.version=$(VERSION)" -o ../agent/$(BUILD_DIR)/agent ./cmd/agent
 	@echo "✓ built agent/$(BUILD_DIR)/agent ($(VERSION))"
 

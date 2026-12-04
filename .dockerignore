@@ -10,5 +10,5 @@ logs
 data
 backups
 **/.venv
-frontend/node_modules
+console/node_modules
 **/bin/

@@ -37,7 +37,7 @@
   2. executor 落地 MutatingWebhook（Go，管控命名空间），`fail-closed` + `kubedoor-ignore` 同类忽略标签 + 应急删除
   3. 管控表（需求值/限制值/副本数/JVM）+ 批量扩缩容/重启/「配置」/「新增资源」
   4. 新服务策略（免确认开关）、临时扩容豁免窗口
-- **落点**：`k8s-executor/internal/`（新 admission 模块）；`api-server/app/api/`（新 resource-governance 路由）；`frontend/src/pages/ResourceGovernance.tsx`
+- **落点**：`executor/internal/`（新 admission 模块）；`api/app/api/`（新 resource-governance 路由）；`console/src/pages/ResourceGovernance.tsx`
 - **验收**：开启准入后，发布一个未加固的 Deployment，副本/requests/limits 被改写为管控值；关闭时正常放行；应急删除 webhook 配置可恢复。
 - **工时**：~9d（采集 2 + 准入 3 + 管控台 3 + 策略/豁免 1）
 
@@ -59,13 +59,13 @@
 #### R3 镜像更新（列仓库标签一键更新）
 - **现状**：只有 `RepairImagePull`（补 imagePullSecrets），**无镜像更新**。
 - **要点**：对接 ACR / SWR / Harbor 列最近标签；一键更新；进度推送 IM；只读账号可白名单授权。
-- **落点**：executor + `api/resources.py`；`frontend/src/pages/`（Deployment 页入口）
+- **落点**：executor + `api/resources.py`；`console/src/pages/`（Deployment 页入口）
 - **工时**：~5d
 
 #### R4 节点管理 + 节点均衡
 - **现状**：`节点均衡` / `load_balance` **0 命中**；仅 `decision_engine.py` 识别 cordon/drain 风险词，**无节点管理功能**。
 - **要点**：节点列表（CPU/内存/磁盘/Pod 用量与可分配量）、批量 cordon/uncordon、按 CPU 负载生成迁移计划（隔离式分批）；调度到指定节点。
-- **落点**：executor + 新 `frontend/src/pages/NodeManagement.tsx`
+- **落点**：executor + 新 `console/src/pages/NodeManagement.tsx`
 - **工时**：~6d（列表/用量 2 + cordon 批量 1 + 均衡算法 3）
 
 #### R5 实时日志跟随 + 日志增强
@@ -83,7 +83,7 @@
 #### R7 统一监控大屏增强
 - **现状**：有 `/screen` 但与仪表盘同组件，缺多集群统一总览增强。
 - **要点**：全部集群 / 单集群切换、集群/节点/工作负载/Pod/PV 计数、风险节点徽章、TopN 使用率、Top10 异常 Pod/事件、告警趋势。
-- **落点**：`frontend/src/pages/`（大屏）；可选内嵌 Grafana
+- **落点**：`console/src/pages/`（大屏）；可选内嵌 Grafana
 - **工时**：~3d
 
 #### R8 Pod 隔离

@@ -26,7 +26,7 @@
   - `api → ai / executor / executor-logs / hub`
   - `hub → agent`（出站）
   - 监控/日志采集按需
-- [ ] 禁止 Pod 直接访问公网（除必要出口，走 egress gateway/白名单）。
+- [ ] 禁止 Pod 直接访问公网（除必要出口，走 egress edge/白名单）。
 - [ ] 禁止 `hostNetwork`、`hostPath`（除明确需要，如 CA/PVC）。
 - [ ] 不把 Docker socket 挂进业务 Pod。
 

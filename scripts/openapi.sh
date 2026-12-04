@@ -7,7 +7,7 @@
 #
 # 目的：把接口契约固化进仓库；接口有变动却忘了更新契约 → CI 直接失败（杜绝漂移）。
 # 前端可选据此生成类型（需自行安装，属可选）：
-#   cd frontend && npx openapi-typescript ../docs/openapi.json -o src/generated/api-types.ts
+#   cd console && npx openapi-typescript ../docs/openapi.json -o src/generated/api-types.ts
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,7 +15,7 @@ CHK="${1:-}"
 OUT="$ROOT/docs/openapi.json"
 
 gen() {  # $1 = 输出路径
-  ( cd "$ROOT/api-server" && PYTHONPATH=. ./.venv/bin/python - "$1" <<'PY'
+  ( cd "$ROOT/api" && PYTHONPATH=. ./.venv/bin/python - "$1" <<'PY'
 import json, re, sys
 from app.main import app
 spec = app.openapi()

@@ -10,11 +10,11 @@
 #   executor-logs   9099 ← 实时日志流执行器（HTTP）
 #   console         80   ← 用户 Web 控制台（仅容器网络内）
 #
-# 兼容：网络别名保留旧名（gateway/api-server/ai-service/agent-tunnel/k8s-executor/
+# 兼容：网络别名保留旧名（edge/api/ai/agent-tunnel/executor/
 #       k8s-executor-logs/frontend），旧代码/旧配置仍能解析；下一阶段再删。
 services:
   edge:
-    build: ./gateway
+    build: ./edge
     container_name: autohealops-edge
     env_file: .env
     environment:
@@ -39,7 +39,7 @@ services:
     restart: unless-stopped
 
   api:
-    build: ./api-server
+    build: ./api
     container_name: autohealops-api
     env_file: .env
     environment:
@@ -62,7 +62,7 @@ services:
     restart: unless-stopped
 
   hub:
-    build: ./api-server
+    build: ./api
     container_name: autohealops-hub
     command: ["python", "-m", "app.agent_gateway_main"]
     env_file: .env
@@ -78,7 +78,7 @@ services:
     restart: unless-stopped
 
   executor:
-    build: ./k8s-executor
+    build: ./executor
     container_name: autohealops-executor
     env_file: .env
     environment:
@@ -93,7 +93,7 @@ services:
     restart: unless-stopped
 
   executor-logs:
-    build: ./k8s-executor
+    build: ./executor
     container_name: autohealops-executor-logs
     env_file: .env
     environment:
@@ -106,7 +106,7 @@ services:
     restart: unless-stopped
 
   ai:
-    build: ./ai-service
+    build: ./ai
     container_name: autohealops-ai
     env_file: .env
     networks:
@@ -116,7 +116,7 @@ services:
     restart: unless-stopped
 
   console:
-    build: ./frontend
+    build: ./console
     container_name: autohealops-console
     depends_on:
       - api

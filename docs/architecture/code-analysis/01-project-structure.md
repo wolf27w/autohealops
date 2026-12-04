@@ -11,7 +11,7 @@
 ## 0. 结论摘要
 
 1. 【事实】这是一个 **模块化单体 + 卫星执行器** 结构：`api-server` 是唯一对外 API 与业务中枢（67 个 API 文件、495 个路由装饰器、109 个 service、59 个模型文件、123 个迁移），`ai-service` / `k8s-executor` / agent 都是它的能力外延。
-2. 【事实】`agent/` 一级目录**不含任何 Go 源码**，只是构建与部署物料；agent 真实源码在 `k8s-executor/cmd/agent`，与 executor 同属一个 Go module。
+2. 【事实】`agent/` 一级目录**不含任何 Go 源码**，只是构建与部署物料；agent 真实源码在 `executor/cmd/agent`，与 executor 同属一个 Go module。
 3. 【事实】`api-server` 明显过载：单个 `main.py` 承载全部后台调度（26 处 `create_task`），单个 `api/resources.py` 2,883 行覆盖 7 个业务域，单个 `services/alert_auto_service.py` 3,867 行覆盖 10 个子域。
 4. 【事实】存在可确认的历史遗留与重复：2 个前端孤儿页面、5 对跨服务同名但实现分叉的核心模块、2 份重复的 proto 契约、ai-service 重复定义 14 张表、123 个迁移中多组 `add → drop → add`。
 5. 【推断】结构问题的主因不是「目录分得不够细」，而是**分层边界没有约束**：api 层直接写 SQL、直调 gRPC，service 之间互相 import，跨服务靠「口头契约」共享表结构。
@@ -24,11 +24,11 @@
 
 | 范围 | 文件数 | 行数 |
 |---|---:|---:|
-| `api-server/app/*.py` | 272 | 68,888 |
-| `ai-service/app/*.py` | 33 | 4,979 |
-| `frontend/src/*.ts` | 19 | 4,483 |
-| `frontend/src/*.tsx` | 128 | 30,580 |
-| `k8s-executor/*.go` | 78 | 28,750 |
+| `api/app/*.py` | 272 | 68,888 |
+| `ai/app/*.py` | 33 | 4,979 |
+| `console/src/*.ts` | 19 | 4,483 |
+| `console/src/*.tsx` | 128 | 30,580 |
+| `executor/*.go` | 78 | 28,750 |
 
 > 【事实】`docs/architecture/audit/23-audit-summary.md` 记录的 api-server 88,121 行是**整个 api-server 目录下全部 .py**（含 tests、alembic），与上表 `app/` 口径不同，两者不矛盾。
 > 【事实】路由数口径：本次 grep 到 495 个路由装饰器；审计报告 500 条 = 495 HTTP + 4 WS + 1 catch-all，同样不矛盾。
@@ -39,14 +39,14 @@
 
 | 目录 | 实际作用 | 证据 |
 |---|---|---|
-| `agent/` | agent 的 Dockerfile / Makefile / install.yaml 示例 / 预编译二进制，**0 个 .go 文件** | `agent/README.md:15-31` 明确「Go 源码在 k8s-executor/cmd/agent」；`agent/Makefile:22-23` 编译 `./cmd/agent` |
-| `ai-service/` | FastAPI AI 服务：诊断、方案、验证、RAG、Embedding、Prompt 管理 | `ai-service/app/main.py:34`；`app/api/core_api.py:13-83`、`aux_api.py:17-765` |
-| `api-server/` | 唯一对外 API + 全部业务编排 + 平台库 schema owner（alembic） | `api-server/app/main.py:573`；`alembic/versions/` 123 个版本 |
+| `agent/` | agent 的 Dockerfile / Makefile / install.yaml 示例 / 预编译二进制，**0 个 .go 文件** | `agent/README.md:15-31` 明确「Go 源码在 executor/cmd/agent」；`agent/Makefile:22-23` 编译 `./cmd/agent` |
+| `ai/` | FastAPI AI 服务：诊断、方案、验证、RAG、Embedding、Prompt 管理 | `ai/app/main.py:34`；`app/api/core_api.py:13-83`、`aux_api.py:17-765` |
+| `api/` | 唯一对外 API + 全部业务编排 + 平台库 schema owner（alembic） | `api/app/main.py:573`；`alembic/versions/` 123 个版本 |
 | `data/` | **运行产物**，非源码：agent CA 私钥、961 个诊断会话 jsonl、Oracle Instant Client | `data/agent-ca/ca.key`、`data/agent-sessions/100.jsonl`、`data/oracle_clients/.../libclntsh.dylib` |
 | `docs/` | 需求/设计/审计/运维手册/原型 HTML，约 117 个 md | `docs/ARCHITECTURE.md`、`docs/architecture/audit/01~23` |
-| `frontend/` | React SPA + nginx 静态托管 | `frontend/src/main.tsx:34`、`src/App.tsx:124` |
+| `console/` | React SPA + nginx 静态托管 | `console/src/main.tsx:34`、`src/App.tsx:124` |
 | `k8s/` | 15 份部署清单（Deployment/Service/Ingress/HPA/PDB/NetworkPolicy/PVC/备份 CronJob） | `k8s/deployments.yaml:13,83,144,196,250` |
-| `k8s-executor/` | Go：executor 与 agent 双入口 + 20 余个 internal 包 | `k8s-executor/cmd/executor/main.go:33`、`cmd/agent/main.go:84` |
+| `executor/` | Go：executor 与 agent 双入口 + 20 余个 internal 包 | `executor/cmd/executor/main.go:33`、`cmd/agent/main.go:84` |
 | `logs/` | 运行日志、轮转归档、JSON 备份（含 `executor.log` 约 875MB） | `logs/executor.log`、`logs/archive/` |
 | `scripts/` | 运维脚本 18 个：CI、备份/恢复、发布/回滚、日志轮转、数据修复 | `scripts/ci_check.sh:8-40`、`scripts/merge_duplicate_alerts.py` |
 | `templates/` | **UI 换肤素材**，不参与构建：before/after 截图、5 套 HTML 候选稿、无头浏览器截图脚本 | `templates/README.md:1-11,33-45`；`templates/tools/shot.mjs` |
@@ -58,7 +58,7 @@
 
 ## 3. 各服务内部目录职责
 
-### 3.1 `api-server/app/`
+### 3.1 `api/app/`
 
 | 子目录 | 职责 | 规模/证据 |
 |---|---|---|
@@ -71,7 +71,7 @@
 | `proto/` | **手写 .proto 与生成的 _pb2.py 混放** | `executor.proto`、`executor_pb2.py`、`executor_pb2_grpc.py` 同目录 |
 | 顶层 | `main.py`、`agent_gateway.py`、`agent_gateway_main.py`、`agent_gateway_service.py` | `main.py:551-558` inproc/remote 二选一 |
 
-### 3.2 `ai-service/app/`
+### 3.2 `ai/app/`
 
 | 子目录 | 职责 | 证据 |
 |---|---|---|
@@ -81,11 +81,11 @@
 | `core/` | config / database / security / http_client / es_client | `core/config.py:15-35` 共享 DB、JWT、加密密钥 |
 | `main.py` | 内部鉴权 + 健康探针，不建表 | `main.py:38-49` `X-Internal-Token`；`:52-55` Embedding 配置异常转 503 |
 
-### 3.3 `frontend/src/`
+### 3.3 `console/src/`
 
 `pages/` 53 个、`components/` 62 个、`services/api.ts` 1,455 行、`utils/` 6 个。`constants.ts`(15 行) 与 `constants/nav.ts`(186 行) **两个常量入口并存**；`App.tsx:12-64` 全量 lazy 加载、`:128-230` 集中路由；`public/monitor-bigscreen.html` 是 980 行原生 HTML 大屏，不进 TS 构建体系。
 
-### 3.4 `k8s-executor/`
+### 3.4 `executor/`
 
 `cmd/executor/main.go:33` 与 `cmd/agent/main.go:84` 两个 main 共用 `internal/` 20+ 包：`executor/`（真实 K8s 动作）、`watcher/`（Pod/Node 故障检测 + sink）、`k8sclient/`（多集群管理与 AES-GCM 解密）、`agentbridge/`（进程内 gRPC 反代 + pull 服务）、`agentdb/`、`eventstore/`、`grpc/`（1,126 行统一 server）、`quota/`、`prometheus/`、`script/`、`logstream/`。`proto/` 同时放 `.proto` 与 `.pb.go` 生成码。
 
@@ -103,7 +103,7 @@
 | api-server | `main.py:573`；lifespan `:544` | `api/`、`services/`、`models/`、`clients/` | Alert / RepairPlan / Approval / Cluster / Ticket / KnowledgeEntry | :8080 HTTP；:9095 agent 网关（inproc） | MySQL、Redis、ai-service、k8s-executor、ES、Prometheus | 内嵌 gRPC 网关 `agent_gateway.py` 440 行；api 层直接写 SQL（`resources.py:491`）【事实】 |
 | ai-service | `main.py:34` | model_adapter / diagnosis_service / prompt_engine / rag_service | AIModelConfig / PromptTemplate / KnowledgeEntry / AIDiagnosisResult | :9000 HTTP（内部令牌） | 同一 MySQL、LLM API、ES | `models/__init__.py` 直连平台库并维护自有 ORM【事实】 |
 | k8s-executor | `cmd/executor/main.go:33` | `internal/executor`、`watcher`、`k8sclient`、`grpc` | Cluster kubeconfig / Pod / Watcher 事件 | gRPC :9090、日志流 :9099 | MySQL（**直写 alerts**）、K8s API、Prometheus | watcher 直接 GORM 写平台中心库（`internal/watcher/sink.go:137-144`）【事实】 |
-| agent | `k8s-executor/cmd/agent/main.go:84` | `agentbridge`、`watcher`、`agentdb`、`eventstore` | 隧道帧、集群内采集数据 | 主动外连 :9095（mTLS）；pull 模式 :9100 | 平台网关、被管集群 K8s API | 二进制内嵌完整 `ExecutorService`（`main.go:142-143`、`bridge.go:116-127`），既是客户端又是服务端【事实】 |
+| agent | `executor/cmd/agent/main.go:84` | `agentbridge`、`watcher`、`agentdb`、`eventstore` | 隧道帧、集群内采集数据 | 主动外连 :9095（mTLS）；pull 模式 :9100 | 平台网关、被管集群 K8s API | 二进制内嵌完整 `ExecutorService`（`main.go:142-143`、`bridge.go:116-127`），既是客户端又是服务端【事实】 |
 
 ---
 
@@ -130,17 +130,17 @@
 
 ### 6.1 跨服务同名模块分叉【事实】
 
-`api-server/app/core/` 与 `ai-service/app/core/` 存在 5 对同名文件，`md5` 全部不同：`http_client.py`(47/45 行)、`database.py`(39/35)、`security.py`(82/32)、`es_client.py`(318/89)、`fault_taxonomy.py`(170/62)。另有 `api-server/app/services/diag_category.py` ↔ `ai-service/app/services/diagnosis_impact_prompt.py` 等语义重复。
+`api/app/core/` 与 `ai/app/core/` 存在 5 对同名文件，`md5` 全部不同：`http_client.py`(47/45 行)、`database.py`(39/35)、`security.py`(82/32)、`es_client.py`(318/89)、`fault_taxonomy.py`(170/62)。另有 `api/app/services/diag_category.py` ↔ `ai/app/services/diagnosis_impact_prompt.py` 等语义重复。
 
 【推断】这是「复制而非共享包」的产物：配置、连接池、加密、ES 客户端、故障分类规则各自演进，改一处必须人工同步另一处。
 
 ### 6.2 表结构双份定义【事实】
 
-`ai-service/app/models/__init__.py:2` 自述「与 api-server 对应表字段一致；表结构由 api-server alembic 管理」，重复定义 14 张表（`:24,34,53,70,95,115,127,141,154,167,183,195,223,237`），且 ai-service 无 alembic 目录。
+`ai/app/models/__init__.py:2` 自述「与 api-server 对应表字段一致；表结构由 api-server alembic 管理」，重复定义 14 张表（`:24,34,53,70,95,115,127,141,154,167,183,195,223,237`），且 ai-service 无 alembic 目录。
 
 ### 6.3 proto 契约双份 + 生成码混放【事实】
 
-`executor.proto` / `agent.proto` 在 api-server 与 k8s-executor 各存一份；`api-server/app/proto/` 内 `.proto` 与 `*_pb2.py` 同目录；`k8s-executor/proto/` 内 `.proto`、`executor.pb.go`(9,888 行)、`executor_grpc.pb.go`(2,030 行) 同目录。`scripts/ci_check.sh:28-33` 用一致性校验来弥补物理重复。
+`executor.proto` / `agent.proto` 在 api-server 与 k8s-executor 各存一份；`api/app/proto/` 内 `.proto` 与 `*_pb2.py` 同目录；`executor/proto/` 内 `.proto`、`executor.pb.go`(9,888 行)、`executor_grpc.pb.go`(2,030 行) 同目录。`scripts/ci_check.sh:28-33` 用一致性校验来弥补物理重复。
 
 ### 6.4 迁移历史反复【事实】
 
@@ -148,11 +148,11 @@
 
 ### 6.5 前端孤儿页【事实】
 
-`frontend/src/pages/DiagnosticCenter.tsx`、`FaultDiagnosis.tsx` 无任何组件 import：`App.tsx` 有 47 处 lazy / 54 处 `<Route>`，但这两个名字 0 命中；全仓检索仅命中 `types.ts:424` 的类型名与文档注释。【待验证】`docs/RESOURCE-CENTER-LAYOUT-REQUIREMENTS-2026-11-13.md:44` 曾称 DiagnosticCenter 是活代码，与当前代码不符，需确认是否刻意保留待回迁。
+`console/src/pages/DiagnosticCenter.tsx`、`FaultDiagnosis.tsx` 无任何组件 import：`App.tsx` 有 47 处 lazy / 54 处 `<Route>`，但这两个名字 0 命中；全仓检索仅命中 `types.ts:424` 的类型名与文档注释。【待验证】`docs/RESOURCE-CENTER-LAYOUT-REQUIREMENTS-2026-11-13.md:44` 曾称 DiagnosticCenter 是活代码，与当前代码不符，需确认是否刻意保留待回迁。
 
 ### 6.6 多套原型与常量入口【事实】
 
-`frontend/public/*.html` 17 个 demo、`docs/mockups/` 6 个、`templates/proposals/` 5 套 HTML 并存；`src/constants.ts` 与 `src/constants/nav.ts` 并存。
+`console/public/*.html` 17 个 demo、`docs/mockups/` 6 个、`templates/proposals/` 5 套 HTML 并存；`src/constants.ts` 与 `src/constants/nav.ts` 并存。
 
 ### 6.7 网关三文件为双模式残留【推断】
 

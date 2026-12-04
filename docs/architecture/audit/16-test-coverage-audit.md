@@ -10,11 +10,11 @@
 
 1. **Python 单测健康**：`api-server` **1,190 个用例全部通过**（1 skipped，3.1s）；`ai-service` **100 个用例全部通过**（0.14s）。全部跑在本机 venv、未联网、未连数据库。
 2. **Go 单测健康但量少**：12 个测试文件 / **28 个 Test 函数**，**25 passed / 3 skipped / 0 failed**（7 个包 ok）。3 个 skip 都是「需要真实集群/真实 DB」的集成型用例。
-3. **前端零测试**：`frontend/package.json` 只有 `dev/build/preview` 三个脚本，无 test 框架、无 test 依赖（报告 02 已确认）。`npx tsc --noEmit` 通过（类型层面无错），但行为无任何自动化保护。
+3. **前端零测试**：`console/package.json` 只有 `dev/build/preview` 三个脚本，无 test 框架、无 test 依赖（报告 02 已确认）。`npx tsc --noEmit` 通过（类型层面无错），但行为无任何自动化保护。
 4. **核心链路存在系统性空白**：`approval_service.py`（1,055 行，审批通过→执行修复）、`audit_service.py`（SHA256 审计哈希链）、`rbac_service.py`（集群内 RBAC 同步）、`db_approval_service.py`（DB 变更审核执行）、`action_verify.py`（执行后验证）——**这 5 个模块 0 个测试引用**。
 5. **HTTP 契约层几乎无测试**：97 个测试文件里只有 **1 个**用 `TestClient`（`test_permissions.py`，用于越权 403 断言），其余 494 条路由在 HTTP 层没有被自动验证过。
 6. **CI 只跑 Python 单测，不跑 Go 单测**：`scripts/ci_check.sh` 第 5/8 步跑两个 Python 的 unittest，**没有 `go test`**；也没有覆盖率门禁、没有前端构建（要 `--with-frontend-build` 才跑）。28 个 Go 用例在 CI 里从未执行。
-7. **测试环境与生产依赖不一致**：`ai-service/.venv` 的实际安装版本与 `requirements.txt` 大面积不符（例如 fastapi 0.141.1 vs 0.115.0、pydantic 2.13.4 vs 2.9.2、redis 8.1.0 vs 5.0.8、openai 3.1.0 vs 1.51.0），本地 100 个用例的「通过」不能直接代表生产依赖组合。
+7. **测试环境与生产依赖不一致**：`ai/.venv` 的实际安装版本与 `requirements.txt` 大面积不符（例如 fastapi 0.141.1 vs 0.115.0、pydantic 2.13.4 vs 2.9.2、redis 8.1.0 vs 5.0.8、openai 3.1.0 vs 1.51.0），本地 100 个用例的「通过」不能直接代表生产依赖组合。
 8. **测试副作用可见**：跑完 api-server 全量后出现 `ResourceWarning: Unclosed connection <aiomysql...>` + `RuntimeError: Event loop is closed`，说明有测试创建了真实 aiomysql 连接但未关闭（`tests/test_db_direct_dialects.py` / `tests/test_db_r48_r50_r51.py` 中的 mock 不彻底）。
 
 ---
@@ -23,7 +23,7 @@
 
 | 探测项 | 结果 | 影响 |
 |---|---|---|
-| `api-server/.venv/bin/python -V` | Python 3.11.16 | ✅ 可跑 unittest |
+| `api/.venv/bin/python -V` | Python 3.11.16 | ✅ 可跑 unittest |
 | `python -m pytest` | ❌ No module named pytest | **pytest 相关全部跳过** |
 | `python -m coverage` | ❌ No module named coverage | **无覆盖率数字** |
 | `pytest.ini` / `setup.cfg` / `tox.ini` / `.coveragerc` | 均不存在 | 无测试配置、无覆盖率阈值 |
@@ -38,10 +38,10 @@
 ## 3. 测试资产统计
 
 ```bash
-ls api-server/tests/test_*.py | wc -l                      # 97
-grep -rn --include='test_*.py' "def test_" api-server/tests | wc -l   # 1190
-ls ai-service/tests/test_*.py | wc -l                      # 14
-grep -rn --include='test_*.py' "def test_" ai-service/tests | wc -l   # 100
+ls api/tests/test_*.py | wc -l                      # 97
+grep -rn --include='test_*.py' "def test_" api/tests | wc -l   # 1190
+ls ai/tests/test_*.py | wc -l                      # 14
+grep -rn --include='test_*.py' "def test_" ai/tests | wc -l   # 100
 grep -rn --include='*_test.go' "^func Test" k8s-executor | wc -l      # 28
 find k8s-executor -name "*_test.go" | wc -l                # 12
 ```
@@ -79,7 +79,7 @@ Go 包覆盖率（有测试的包 / 总包）：**7 / 19**，`proto`、`grpc`、
 ### 4.1 api-server（Python unittest）
 
 ```bash
-cd api-server
+cd api
 PYTHONDONTWRITEBYTECODE=1 ./.venv/bin/python -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
@@ -113,7 +113,7 @@ RuntimeError: Event loop is closed
 ### 4.2 ai-service（Python unittest）
 
 ```bash
-cd ai-service
+cd ai
 PYTHONDONTWRITEBYTECODE=1 ./.venv/bin/python -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
@@ -137,19 +137,19 @@ OK
 ### 4.3 k8s-executor（Go）
 
 ```bash
-cd k8s-executor
+cd executor
 GOPROXY=off GOFLAGS=-mod=readonly go test ./... -count=1
 ```
 
 实测输出（节选）：
 
 ```
-ok   github.com/autohealops/k8s-executor/internal/agentbridge  0.853s
-ok   github.com/autohealops/k8s-executor/internal/agentdb      0.624s
-ok   github.com/autohealops/k8s-executor/internal/executor     0.733s
-ok   github.com/autohealops/k8s-executor/internal/hostagent    0.622s
-ok   github.com/autohealops/k8s-executor/internal/k8sclient    0.914s
-ok   github.com/autohealops/k8s-executor/internal/watcher      0.781s
+ok   github.com/autohealops/executor/internal/agentbridge  0.853s
+ok   github.com/autohealops/executor/internal/agentdb      0.624s
+ok   github.com/autohealops/executor/internal/executor     0.733s
+ok   github.com/autohealops/executor/internal/hostagent    0.622s
+ok   github.com/autohealops/executor/internal/k8sclient    0.914s
+ok   github.com/autohealops/executor/internal/watcher      0.781s
 ?    ...（其余 13 个包 no test files）
 ```
 
@@ -173,7 +173,7 @@ ok   github.com/autohealops/k8s-executor/internal/watcher      0.781s
 ### 4.4 frontend（类型检查）
 
 ```bash
-cd frontend && npx tsc --noEmit
+cd console && npx tsc --noEmit
 ```
 
 实测：**无输出，exit=0**。即 TypeScript 类型检查通过。
@@ -185,7 +185,7 @@ cd frontend && npx tsc --noEmit
 
 ### 5.1 核心链路测试映射
 
-统计方法：在 `api-server/tests` + `ai-service/tests` 中搜索模块名引用（`grep`），命中数 0 = 无任何测试触及。
+统计方法：在 `api/tests` + `ai/tests` 中搜索模块名引用（`grep`），命中数 0 = 无任何测试触及。
 
 | 核心链路 | 模块 | 规模 | 被测试引用 | 判定 |
 |---|---|---|---:|---|
@@ -222,7 +222,7 @@ cd frontend && npx tsc --noEmit
 
 ### 5.3 前端
 
-0 测试。`frontend/src` 147 个 ts/tsx、35,063 行，包括 Web 终端（xterm + WebSocket）、SQL 终端（DDL 执行）这些**误操作即造成事故**的页面，均无组件测试或 E2E。
+0 测试。`console/src` 147 个 ts/tsx、35,063 行，包括 Web 终端（xterm + WebSocket）、SQL 终端（DDL 执行）这些**误操作即造成事故**的页面，均无组件测试或 E2E。
 
 ---
 
@@ -260,10 +260,10 @@ cd frontend && npx tsc --noEmit
 ### 6.4 测试环境漂移（ai-service）
 
 ```bash
-grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
+grep -vE '^#|^$' ai/requirements.txt | while ... pip show ...
 ```
 
-| 包 | requirements.txt | ai-service/.venv 实际 |
+| 包 | requirements.txt | ai/.venv 实际 |
 |---|---|---|
 | fastapi | 0.115.0 | **0.141.1** |
 | pydantic | 2.9.2 | **2.13.4** |
@@ -277,7 +277,7 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 | uvicorn | 0.30.6 | **0.52.3** |
 | SQLAlchemy | 2.0.35 | **2.0.52** |
 
-`api-server/.venv` 与 requirements **一致**（仅 extras 写法不同），ai-service **11 个直接依赖全部不一致**。openai 1.51 → 3.1 是跨大版本，`model_adapter` 的调用方式/异常类型都可能已变，而 100 个用例是在 3.1 上跑绿的。
+`api/.venv` 与 requirements **一致**（仅 extras 写法不同），ai-service **11 个直接依赖全部不一致**。openai 1.51 → 3.1 是跨大版本，`model_adapter` 的调用方式/异常类型都可能已变，而 100 个用例是在 3.1 上跑绿的。
 
 ### 6.5 其他
 
@@ -307,7 +307,7 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 | 12 | P2 | 告警「决策=approve」时不得直接执行 | `tests/test_alert_auto_gate.py`（新建） | `_process_one` 在 `decision=approve` 分支下不产生 `ExecutePlan` 调用（mock executor_client） |
 
 补充建议（低成本、高收益）：
-- 在 `scripts/ci_check.sh` 增加 `( cd k8s-executor && go test ./... -count=1 )`——28 个已有用例本就全绿，接进去零成本（TST-03）。
+- 在 `scripts/ci_check.sh` 增加 `( cd executor && go test ./... -count=1 )`——28 个已有用例本就全绿，接进去零成本（TST-03）。
 - 修掉测试里的 aiomysql 未关闭连接（TST-08），让 `-W error::ResourceWarning` 可用。
 
 ---
@@ -320,7 +320,7 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 问题等级：P1
 所属模块：审核审批 / 修复执行
 问题描述：1,055 行的 approval_service.py 未被任何测试文件引用；同链路存在 check-then-act 竞态（见 QUA-01），一旦并发重复执行会直接打到生产集群。
-代码位置：api-server/app/services/approval_service.py:851-940（无对应 tests/*.py）
+代码位置：api/app/services/approval_service.py:851-940（无对应 tests/*.py）
 涉及函数或类：execute_approved_plan、approve
 调用链：POST /api/v1/approvals/{id}/approve → execute_approved_plan → plan_runner → executor gRPC
 根本原因：该链路依赖 DB/gRPC，早期用「手工点一遍」代替测试
@@ -336,7 +336,7 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 问题等级：P1
 所属模块：审计
 问题描述：audit_service.py 提供 create_audit_record（带前序哈希）与 verify_audit_chain，但 97 个测试文件中 0 引用；防篡改是合规前提，却只靠人工验证。
-代码位置：api-server/app/services/audit_service.py:31-33,116（无对应测试）
+代码位置：api/app/services/audit_service.py:31-33,116（无对应测试）
 涉及函数或类：create_audit_record、verify_audit_chain、_hash
 调用链：所有写操作 → create_audit_record；GET /api/v1/audit/verify-chain → verify_audit_chain
 根本原因：缺少「造链 + 改一条 + 验链失败」的测试模式
@@ -357,7 +357,7 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 调用链：GitHub Actions → verify job → ci_check.sh
 根本原因：CI 脚本按「编译通过」标准编写，测试未纳入
 可能影响：executor（改生产集群的手）的回归完全依赖开发者自觉
-修改建议：在第 5 步后加 `( cd k8s-executor && go test ./... -count=1 )`；顺带对齐 go 版本（见 DEP-01）
+修改建议：在第 5 步后加 `( cd executor && go test ./... -count=1 )`；顺带对齐 go 版本（见 DEP-01）
 验证方法：故意改坏 revision_ops 的断言，CI 应红
 是否需要立即处理：是
 ```
@@ -368,7 +368,7 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 问题等级：P2
 所属模块：CI / 质量门禁
 问题描述：venv 内无 pytest/coverage/pytest-cov，仓库无 .coveragerc/pytest.ini，CI 无覆盖率报告；无法回答「改动的代码是否被覆盖」。
-代码位置：api-server/（无 pytest.ini、.coveragerc）；scripts/ci_check.sh
+代码位置：api/（无 pytest.ini、.coveragerc）；scripts/ci_check.sh
 涉及函数或类：—
 调用链：—
 根本原因：测试以 unittest 直跑，未引入测量
@@ -383,13 +383,13 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 问题名称：ai-service 测试环境与生产依赖严重漂移，测试结论不可移植
 问题等级：P2
 所属模块：ai-service / 环境
-问题描述：ai-service/.venv 的 11 个直接依赖全部与 requirements.txt 不一致（fastapi 0.141.1 vs 0.115.0、openai 3.1.0 vs 1.51.0、redis 8.1.0 vs 5.0.8 等）；100 个用例在这个组合下跑绿。
-代码位置：ai-service/requirements.txt:1-12 vs ai-service/.venv（实测 pip show）
+问题描述：ai/.venv 的 11 个直接依赖全部与 requirements.txt 不一致（fastapi 0.141.1 vs 0.115.0、openai 3.1.0 vs 1.51.0、redis 8.1.0 vs 5.0.8 等）；100 个用例在这个组合下跑绿。
+代码位置：ai/requirements.txt:1-12 vs ai/.venv（实测 pip show）
 涉及函数或类：model_adapter、diagnosis_service
 调用链：unittest → app.services.* → openai/anthropic SDK
 根本原因：venv 长期未按 requirements 重建
 可能影响：生产镜像（按 requirements 装）与本地测试组合不同，绿测不代表生产可用；openai 1.x→3.x 是破坏性升级
-修改建议：重建 ai-service/.venv 并 `pip install -r requirements.txt`，重跑 100 个用例；若确实要升版本，先改 requirements 再测
+修改建议：重建 ai/.venv 并 `pip install -r requirements.txt`，重跑 100 个用例；若确实要升版本，先改 requirements 再测
 验证方法：`pip freeze` 与 requirements 逐行 diff 为空
 是否需要立即处理：是（但需老板同意重建 venv，本次只读未动）
 ```
@@ -400,7 +400,7 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 问题等级：P2
 所属模块：测试体系
 问题描述：97 个 Python 测试中仅 test_permissions.py 使用 TestClient；无 DB fixture、无 gRPC 端到端、无前端测试（0 个）。
-代码位置：api-server/tests/test_permissions.py:103-110（唯一 TestClient）；frontend/package.json:6-10（无 test 脚本）
+代码位置：api/tests/test_permissions.py:103-110（唯一 TestClient）；console/package.json:6-10（无 test 脚本）
 涉及函数或类：—
 调用链：—
 根本原因：测试策略停留在「纯函数层」
@@ -416,7 +416,7 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 问题等级：P2
 所属模块：k8s-executor
 问题描述：internal/executor 26 个文件仅 2 个测试文件；execScale/execDelete/DeleteResource/DeleteHPA/RollbackPlan 均无直接用例；已有 revision_ops 测试只覆盖 helper。
-代码位置：k8s-executor/internal/executor/execute.go:508,557；hpa_ops.go:128；rollback.go:27
+代码位置：executor/internal/executor/execute.go:508,557；hpa_ops.go:128；rollback.go:27
 涉及函数或类：execScale、execDelete、DeleteResource、RollbackPlan
 调用链：api-server → gRPC ExecuteCommand/RollbackPlan → executor 执行
 根本原因：写操作测试需要 fake clientset 构造，成本高于纯函数
@@ -432,7 +432,7 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 问题等级：P3
 所属模块：测试质量
 问题描述：全量运行尾部出现 Unclosed connection / Event loop is closed；mock 不彻底导致真实连接对象被创建。
-代码位置：api-server/tests/test_db_direct_dialects.py:1-40、tests/test_db_r48_r50_r51.py
+代码位置：api/tests/test_db_direct_dialects.py:1-40、tests/test_db_r48_r50_r51.py
 涉及函数或类：TestDialect*（patch aiomysql.connect）
 调用链：unittest → db_direct_service → aiomysql.connect（mock 返回真实对象）
 根本原因：MagicMock 未替换 `close`/`__aenter__` 的协程语义
@@ -448,7 +448,7 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 问题等级：P3
 所属模块：测试质量
 问题描述：test_automation_policy 里 `skip('动作库当前没有 forbidden 动作')`，属于「测试跟随实现」，动作库恢复后该断言不会被重新启用。
-代码位置：api-server/tests/test_automation_policy.py（TestOverrides.test_library_forbidden_cannot_be_overridden）
+代码位置：api/tests/test_automation_policy.py（TestOverrides.test_library_forbidden_cannot_be_overridden）
 涉及函数或类：TestOverrides
 调用链：—
 根本原因：用 skip 代替 fixture 构造
@@ -464,7 +464,7 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 问题等级：P2
 所属模块：frontend
 问题描述：35,063 行 ts/tsx 无测试框架；WebTerminal（xterm+WS）、SqlTerminal（DDL 执行）等误操作即出事故的页面零覆盖。
-代码位置：frontend/package.json:6-10（scripts 无 test）、frontend/src/pages/SqlTerminal.tsx（1,244 行）、WebTerminal.tsx（989 行）
+代码位置：console/package.json:6-10（scripts 无 test）、console/src/pages/SqlTerminal.tsx（1,244 行）、WebTerminal.tsx（989 行）
 涉及函数或类：SqlTerminal、WebTerminal
 调用链：浏览器 → /api/v1/db-connections/*/execute、/hosts/{id}/terminal(WS)
 根本原因：前端未引入测试基建
@@ -488,5 +488,5 @@ grep -vE '^#|^$' ai-service/requirements.txt | while ... pip show ...
 ## 10. 审计覆盖范围
 
 **已执行**：`api-server` 全量 unittest（1,190）、`ai-service` 全量 unittest（100）、`k8s-executor` 全量 go test（28）、`frontend` `tsc --noEmit`。
-**已读**：`.github/workflows/ci.yml`、`scripts/ci_check.sh`、`frontend/package.json`、两个 `requirements.txt`、`k8s-executor/go.mod`、12 个 Go 测试文件与 97+14 个 Python 测试文件的导入关系（脚本扫描）、`revision_ops_test.go` 全文。
+**已读**：`.github/workflows/ci.yml`、`scripts/ci_check.sh`、`console/package.json`、两个 `requirements.txt`、`executor/go.mod`、12 个 Go 测试文件与 97+14 个 Python 测试文件的导入关系（脚本扫描）、`revision_ops_test.go` 全文。
 **未读**：97 个 Python 测试文件逐行（只做导入/命名/模式的批量统计）、Go 测试文件逐个细读（除 revision_ops）。**未执行**：覆盖率、pytest、lint、前端测试（不存在）。

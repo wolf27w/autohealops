@@ -11,7 +11,7 @@
 |---|---|
 | **查询通道** | executor `QueryPrometheus` 接受任意 PromQL，通用 |
 | **规则表** | `resource_alert_rules.metric_type` 字符串自由扩展 |
-| **模板库** | `api-server/app/services/resource_alert_service.py` 的 `PROMQL_TEMPLATES` 字典，加中间件指标只需加一项 |
+| **模板库** | `api/app/services/resource_alert_service.py` 的 `PROMQL_TEMPLATES` 字典，加中间件指标只需加一项 |
 | **前端** | 告警策略 → 容器资源阈值 → 指标下拉已含中间件分组 |
 
 ## 已预置的中间件指标模板

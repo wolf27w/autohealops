@@ -6,27 +6,27 @@ cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 
 echo "== 0/8 proto 单一来源检查（api-server 与 k8s-executor 的 executor.proto 必须一致）=="
-diff -q k8s-executor/proto/executor.proto api-server/app/proto/executor.proto >/dev/null   || { echo "FAIL: 两份 executor.proto 不一致（改协议请同步后再重新生成 Go/Python stub）"; exit 1; }
+diff -q executor/proto/executor.proto api/app/proto/executor.proto >/dev/null   || { echo "FAIL: 两份 executor.proto 不一致（改协议请同步后再重新生成 Go/Python stub）"; exit 1; }
 echo "  ✓ proto 一致"
 
 echo "== 1/8 api-server py_compile =="
-"$ROOT/api-server/.venv/bin/python" -m compileall -q api-server/app api-server/alembic || { echo "FAIL api-server"; exit 1; }
+"$ROOT/api/.venv/bin/python" -m compileall -q api/app api/alembic || { echo "FAIL api-server"; exit 1; }
 
 echo "== 2/8 ai-service py_compile =="
-"$ROOT/ai-service/.venv/bin/python" -m compileall -q ai-service/app || { echo "FAIL ai-service"; exit 1; }
+"$ROOT/ai/.venv/bin/python" -m compileall -q ai/app || { echo "FAIL ai-service"; exit 1; }
 
 echo "== 3/8 frontend tsc =="
-( cd frontend && npx tsc -b --noEmit ) || { echo "FAIL frontend tsc"; exit 1; }
+( cd console && npx tsc -b --noEmit ) || { echo "FAIL frontend tsc"; exit 1; }
 
 echo "== 4/8 k8s-executor go build =="
-( cd k8s-executor && go build -o /tmp/executor-ci ./cmd/executor ) || { echo "FAIL go build"; exit 1; }
+( cd executor && go build -o /tmp/executor-ci ./cmd/executor ) || { echo "FAIL go build"; exit 1; }
 
 echo "== 5/8 单元测试（api-server / ai-service）=="
-( cd api-server && ./.venv/bin/python -m unittest discover -s tests -p 'test_*.py' ) || { echo "FAIL api-server unit tests"; exit 1; }
-( cd ai-service && ./.venv/bin/python -m unittest discover -s tests -p 'test_*.py' ) || { echo "FAIL ai-service unit tests"; exit 1; }
+( cd api && ./.venv/bin/python -m unittest discover -s tests -p 'test_*.py' ) || { echo "FAIL api-server unit tests"; exit 1; }
+( cd ai && ./.venv/bin/python -m unittest discover -s tests -p 'test_*.py' ) || { echo "FAIL ai-service unit tests"; exit 1; }
 
 echo "== 6/8 跨语言加密互测（如存在） =="
-if [ -f api-server/tests/test_crypto.py ]; then
+if [ -f api/tests/test_crypto.py ]; then
   make crypto-test || { echo "FAIL crypto-test"; exit 1; }
 else
   echo "skip (no crypto test)"
@@ -41,7 +41,7 @@ echo "  ✓ 配置覆盖度通过"
 
 if [ "${1:-}" = "--with-frontend-build" ]; then
   echo "== extra: frontend production build =="
-  ( cd frontend && npm run build ) || { echo "FAIL frontend build"; exit 1; }
+  ( cd console && npm run build ) || { echo "FAIL frontend build"; exit 1; }
 fi
 
 echo "✅ CI check passed"

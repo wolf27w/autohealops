@@ -208,7 +208,7 @@ Tab 骨架（与 K8s 集群详情保持一致的"对象详情"范式）：
 
 ### 5.7 后端现状核实（**本期不需要后端改动**）
 
-已确认存在：`api-server/app/api/db_connections.py`（连接 CRUD、分组、测试、查询/执行、Schema、DDL、导入导出、导出下载、定时 SQL 任务、异常、慢 SQL、慢 SQL 对比、慢 SQL digest 趋势、采集触发）、`api-server/app/api/db_diagnosis.py`（诊断发起、报告列表、指标、进度、趋势）。
+已确认存在：`api/app/api/db_connections.py`（连接 CRUD、分组、测试、查询/执行、Schema、DDL、导入导出、导出下载、定时 SQL 任务、异常、慢 SQL、慢 SQL 对比、慢 SQL digest 趋势、采集触发）、`api/app/api/db_diagnosis.py`（诊断发起、报告列表、指标、进度、趋势）。
 唯一可能需要补的：列表页若需要"异常数/报告数"聚合展示，优先前端对 `/db-connections` 返回值计算，**不为展示新增接口**。
 
 ---
@@ -219,7 +219,7 @@ Tab 骨架（与 K8s 集群详情保持一致的"对象详情"范式）：
 
 **定位**（已核实到行）：
 
-- `frontend/src/pages/cluster/WorkloadDetail.tsx` 第 269~290 行 `podColumns` 的 Dropdown `items` 只有 4 项，`onClick` 也没有 delete 分支 → 缺删除入口。
+- `console/src/pages/cluster/WorkloadDetail.tsx` 第 269~290 行 `podColumns` 的 Dropdown `items` 只有 4 项，`onClick` 也没有 delete 分支 → 缺删除入口。
 - 其余三处 Pod 删除都在，对比可见是"单点漏掉"而非能力缺失：
   - `pages/cluster/PodsList.tsx`（容器组页）：行内 `⋯ → 删除`（`confirmDeleteOne`）+ 顶部「批量删除」（`confirmBatchDelete`）
   - `pages/ClusterDetail.tsx`（容器组 Tab）：行内 `⋯ → 删除`（带确认弹窗）
@@ -237,7 +237,7 @@ Tab 骨架（与 K8s 集群详情保持一致的"对象详情"范式）：
 4. 删除成功后**局部刷新 Pod 列表**（`load()`），不要整页跳转（工作负载本身没被删）。
 5. 权限沿用现有口径（与容器组页一致，不新增判断）。
 
-**文件白名单**：`frontend/src/pages/cluster/WorkloadDetail.tsx`（唯一文件）。
+**文件白名单**：`console/src/pages/cluster/WorkloadDetail.tsx`（唯一文件）。
 **不做**：不改后端、不改容器组页、不往工作负载详情加批量删除（容器组页已有批量）。
 
 **验收**：
@@ -363,9 +363,9 @@ Tab 骨架（与 K8s 集群详情保持一致的"对象详情"范式）：
 
 ### P0 骨架（0.5~1d）— 单人，先做完再并行
 
-- `frontend/src/components/MainLayout.tsx`：新菜单树（4 模块 + 概览）
-- `frontend/src/App.tsx`：全部路由前缀归位 + 旧地址重定向表
-- `frontend/src/constants/nav.ts`（新建）：菜单树 + 角色守卫的唯一来源
+- `console/src/components/MainLayout.tsx`：新菜单树（4 模块 + 概览）
+- `console/src/App.tsx`：全部路由前缀归位 + 旧地址重定向表
+- `console/src/constants/nav.ts`（新建）：菜单树 + 角色守卫的唯一来源
 - 验收：所有页面仍可达（此时不要求页面内容变化）
 
 ### P1 数据库资源模块（2~3d）— 可与 P2 并行

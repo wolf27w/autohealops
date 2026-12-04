@@ -100,8 +100,8 @@ def code_keys() -> dict[str, set[str]]:
     res: dict[str, set[str]] = {"api-server": set(), "ai-service": set(), "k8s-executor": set()}
 
     for svc, path in (
-        ("api-server", ROOT / "api-server/app/core/config.py"),
-        ("ai-service", ROOT / "ai-service/app/core/config.py"),
+        ("api-server", ROOT / "api/app/core/config.py"),
+        ("ai-service", ROOT / "ai/app/core/config.py"),
     ):
         if not path.exists():
             continue
@@ -110,7 +110,7 @@ def code_keys() -> dict[str, set[str]]:
             if m:
                 res[svc].add(m.group(1))
 
-    go = ROOT / "k8s-executor/internal/config/config.go"
+    go = ROOT / "executor/internal/config/config.go"
     if go.exists():
         res["k8s-executor"] |= set(re.findall(r'GetString\("([A-Z][A-Z0-9_]*)"\)', go.read_text(encoding="utf-8")))
     return res

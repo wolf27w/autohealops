@@ -31,7 +31,7 @@
 | # | 需求 | 落点 | 核实结论 |
 |---|---|---|---|
 | 1 | **专项 C · 仪表盘 / 大屏驾驶舱** | 前端 Dashboard 重构 + 新增 `/screen` 大屏路由 | ✅ 2026-09-12（见第五节） |
-| 2 | **批二 · AI 诊断提速**（默认单轮、深度诊断开关） | ai-service/agent_service | ✅ 2026-09-12（知识库优先 + 单轮预采集 + 深度开关） |
+| 2 | **批二 · AI 诊断提速**（默认单轮、深度诊断开关） | ai/agent_service | ✅ 2026-09-12（知识库优先 + 单轮预采集 + 深度开关） |
 | 3 | **批二 · 命名空间加载提速** | resources 接口 | ✅ 2026-09-12（Redis 短缓存 + (cluster_id,namespace) 联合索引，索引迁移待执行） |
 | 4 | **一键回滚修复** | 处理记录 / 执行详情 行内按钮 | ✅ 2026-09-12（复用 executor RollbackPlan 逆序回滚 + 审计） |
 | 5 | **RAG 向量索引**（原 O(N) 全表余弦） | ai-service 知识库检索 | ✅ 2026-09-12（内存归一化矩阵 + 向量化余弦 + TTL/失效；非 faiss/hnsw） |
@@ -84,7 +84,7 @@
 8. **安全「仍待修」5 项复核**：①Prompt 注入、②Mass Assignment、④资源/日志鉴权、⑤IM 回调验签 均已闭环；③告警去重并发已有进程内锁（水平扩容需 DB 索引兜底，注释已标）。
 9. **C1 告警协作（确认/认领/备注）**：`alerts` 加 assigned_to/assigned_at/acknowledged/acknowledged_by/acknowledged_at；新增 `alert_comments` 表（迁移 `c9d0e1f2a3b4`）；API `POST /alerts/{id}/assign|/ack`、`GET|POST /alerts/{id}/comments`；列表返回协作字段；前端 AlertList 加「协作」列 + 认领/确认/备注按钮 + 备注抽屉（协作记录）。工单未做。
 
-> 待环境恢复后执行：`cd api-server && ./.venv/bin/python -m alembic upgrade head`（新迁移 `b8c9d0e1f2a3` + `c9d0e1f2a3b4`）。
+> 待环境恢复后执行：`cd api && ./.venv/bin/python -m alembic upgrade head`（新迁移 `b8c9d0e1f2a3` + `c9d0e1f2a3b4`）。
 
 ---
 
@@ -149,16 +149,16 @@
 
 | 编号 | 内容 | 落点 | 状态 |
 |---|---|---|---|
-| **B3** | **应用诊断「新建诊断会话」点确定后窗口不关，但会话已建成**。后端在 `POST /agent/sessions` 里同步跑完首轮诊断（KB 预检 + 3 个取证工具 + LLM，实测 145s），前端 axios 超时 30s 先中止 → `await createAgentSession()` 抛错 → `setModalOpen(false)` 执行不到。实测 09:35 连点 4 次生成 12–15 号同内容重复会话 | `api-server/app/api/agent.py`、`frontend/src/pages/AgentChat.tsx` | ✅ **方案A**：创建接口只建会话并立即返回（新增 `diagnosing` 标记），首轮诊断 `asyncio.create_task` 后台执行（带异常兜底 + 任务引用集合防 GC）；前端拿到 id 立刻关窗 + 打开会话 + 每 2.5s 轮询 `/messages` 直到出 assistant 结论（切走自动停）；`handleCreate` 加 try/catch，失败保留窗口可重试 |
-| **B4** | **深度诊断动不动就「诊断未完成（达到最大工具步数 12）」**。实测会话 12：12 步里 5 步是同一工具同参数的重复调用（被去重拦截但**仍占轮数**）、2 步参数类型报错（`{"tail":"100"}` 期望 int）、2 步容器内命令不存在，有效信息只有 5 步 → 模型始终不收敛 | `api-server/app/services/agent_service.py`、`app/services/tool_registry.py` | ✅ 三修：①`used_steps` 只在真实执行时 +1，**重复调用不占额**；连续 2 次重复（`MAX_CONSECUTIVE_DUP`）强制收敛；`MAX_DECIDE_ROUNDS=24` 防其他空转 ②新增 `coerce_args()` 参数类型容错（`"100"`→`100`、`"5"`→`5`、`"true"`→`True`），`execute_tool` 校验前归一化，编排循环用归一化后的参数做去重键；`list_tools()` 给 LLM 的工具描述带上「类型：int，必填」 ③剩余预算 ≤2 步注入收敛提示，循环结束仍无结论时追加一次「强制收敛」LLM 调用；兜底文案带真实原因（重复调用/未知工具/决策失败）|
-| **B5** | **审批列表出现不该有的「审核超时」**：人工协助单（`manual_assist`）关联告警已自愈，单据仍一路升级到 `timeout` | `api-server/app/services/approval_service.py`、`app/services/alert_auto_service.py` | ✅ 根因两条：①`_cancel_related_approvals()` 只 `JOIN repair_plans ON id = approvals.plan_id`，而人工协助单 `plan_id` 为 NULL → **被 inner join 整个漏掉**（该函数本就是「资源已恢复→取消 pending 审批单」用的）②`k8s-executor` 强删卡死 Pod 后**直接写库** `alerts.status='self_healed'`（`pod_watcher.go:584`），api-server 完全感知不到，且 `TerminatingStuck` 不在 `POD_RECOVERABLE_FAULTS` 里，恢复关闭路径也不会跑。修：①`_cancel_related_approvals` 改 `outerjoin` + `or_(RepairPlan.alert_id, Approval.alert_id)` 覆盖人工协助单 ②`timeout_handler` 每轮先查关联告警，`self_healed/resolved` 则置 `cancelled`（原因写「关联告警已恢复」）而非 `timeout`；日志加「恢复取消 N 条」。历史脏数据已补偿修正 4 张（#17/18/24/28），备份 `logs/archive/approval_timeout_fix_backup_20260915.json` |
+| **B3** | **应用诊断「新建诊断会话」点确定后窗口不关，但会话已建成**。后端在 `POST /agent/sessions` 里同步跑完首轮诊断（KB 预检 + 3 个取证工具 + LLM，实测 145s），前端 axios 超时 30s 先中止 → `await createAgentSession()` 抛错 → `setModalOpen(false)` 执行不到。实测 09:35 连点 4 次生成 12–15 号同内容重复会话 | `api/app/api/agent.py`、`console/src/pages/AgentChat.tsx` | ✅ **方案A**：创建接口只建会话并立即返回（新增 `diagnosing` 标记），首轮诊断 `asyncio.create_task` 后台执行（带异常兜底 + 任务引用集合防 GC）；前端拿到 id 立刻关窗 + 打开会话 + 每 2.5s 轮询 `/messages` 直到出 assistant 结论（切走自动停）；`handleCreate` 加 try/catch，失败保留窗口可重试 |
+| **B4** | **深度诊断动不动就「诊断未完成（达到最大工具步数 12）」**。实测会话 12：12 步里 5 步是同一工具同参数的重复调用（被去重拦截但**仍占轮数**）、2 步参数类型报错（`{"tail":"100"}` 期望 int）、2 步容器内命令不存在，有效信息只有 5 步 → 模型始终不收敛 | `api/app/services/agent_service.py`、`app/services/tool_registry.py` | ✅ 三修：①`used_steps` 只在真实执行时 +1，**重复调用不占额**；连续 2 次重复（`MAX_CONSECUTIVE_DUP`）强制收敛；`MAX_DECIDE_ROUNDS=24` 防其他空转 ②新增 `coerce_args()` 参数类型容错（`"100"`→`100`、`"5"`→`5`、`"true"`→`True`），`execute_tool` 校验前归一化，编排循环用归一化后的参数做去重键；`list_tools()` 给 LLM 的工具描述带上「类型：int，必填」 ③剩余预算 ≤2 步注入收敛提示，循环结束仍无结论时追加一次「强制收敛」LLM 调用；兜底文案带真实原因（重复调用/未知工具/决策失败）|
+| **B5** | **审批列表出现不该有的「审核超时」**：人工协助单（`manual_assist`）关联告警已自愈，单据仍一路升级到 `timeout` | `api/app/services/approval_service.py`、`app/services/alert_auto_service.py` | ✅ 根因两条：①`_cancel_related_approvals()` 只 `JOIN repair_plans ON id = approvals.plan_id`，而人工协助单 `plan_id` 为 NULL → **被 inner join 整个漏掉**（该函数本就是「资源已恢复→取消 pending 审批单」用的）②`k8s-executor` 强删卡死 Pod 后**直接写库** `alerts.status='self_healed'`（`pod_watcher.go:584`），api-server 完全感知不到，且 `TerminatingStuck` 不在 `POD_RECOVERABLE_FAULTS` 里，恢复关闭路径也不会跑。修：①`_cancel_related_approvals` 改 `outerjoin` + `or_(RepairPlan.alert_id, Approval.alert_id)` 覆盖人工协助单 ②`timeout_handler` 每轮先查关联告警，`self_healed/resolved` 则置 `cancelled`（原因写「关联告警已恢复」）而非 `timeout`；日志加「恢复取消 N 条」。历史脏数据已补偿修正 4 张（#17/18/24/28），备份 `logs/archive/approval_timeout_fix_backup_20260915.json` |
 
-| **B6** | **审批终态未同步关联告警 → 僵尸单**（原计划 P5）。两类：①人工协助单整轮超时后告警仍挂 `awaiting_approval`，但已无 pending 单可审 → 从「待审批」列表消失又回不到自动处理池（告警 309）②人工协助单已 `approved` 但告警仍挂 `awaiting_approval`（告警 308，`execute_approved_plan(None)` 是空跑）| `api-server/app/services/approval_service.py` | ✅ 新增 `_settle_alert_for_manual()`：人工协助单 `approved`（值班人已受理）/`rejected`（人工裁定无需处理）→ 关联告警置 `resolved` + 记 `resolved_by` + 留言留痕；`approved` 且无 plan 时不再调 `execute_approved_plan(None)`。实践验证：老板拒绝 #36（告警 309）→ 告警自动置 `resolved` |
-| **B7** | **审批不该有「超时」**（老板 09-15 口径）：人工协助未恢复又没人处理 → 值班人 **40 分钟**未处理 → **通知所有人**，但**不超时**；之后服务自愈 → **审批流程解除**。原实现会一路升级到 `timeout` 把单子关掉 | `api-server/app/services/approval_service.py`、`app/models/approval_flow.py`、`frontend/src/pages/ApprovalFlows.tsx`、`pages/ApprovalList.tsx`、`components/StatusTag.tsx` | ✅ ①`timeout_handler` 重写：**取消 `timeout` 状态**；当前节点到「提醒时间」→ 推进下一节点并重新通知；到**最后一节点**后保持 `pending`（不再提醒、不判超时）；关联告警自愈/已解决 → `cancelled`（解除）②默认流程：值班人 20→**40** 分钟、末节点不再参与推进；③前端：审批列表 `cancelled` 显示「**解除**」（`StatusTag` 加 `label` 可选项）；审批流程页「超时(分钟)」→「**提醒时间(分钟)**」+ 说明文案；④历史 `timeout` 单 #27 → 解除；⑤删除上轮加的「超时重开单」逻辑（已无超时，无需重开）|
+| **B6** | **审批终态未同步关联告警 → 僵尸单**（原计划 P5）。两类：①人工协助单整轮超时后告警仍挂 `awaiting_approval`，但已无 pending 单可审 → 从「待审批」列表消失又回不到自动处理池（告警 309）②人工协助单已 `approved` 但告警仍挂 `awaiting_approval`（告警 308，`execute_approved_plan(None)` 是空跑）| `api/app/services/approval_service.py` | ✅ 新增 `_settle_alert_for_manual()`：人工协助单 `approved`（值班人已受理）/`rejected`（人工裁定无需处理）→ 关联告警置 `resolved` + 记 `resolved_by` + 留言留痕；`approved` 且无 plan 时不再调 `execute_approved_plan(None)`。实践验证：老板拒绝 #36（告警 309）→ 告警自动置 `resolved` |
+| **B7** | **审批不该有「超时」**（老板 09-15 口径）：人工协助未恢复又没人处理 → 值班人 **40 分钟**未处理 → **通知所有人**，但**不超时**；之后服务自愈 → **审批流程解除**。原实现会一路升级到 `timeout` 把单子关掉 | `api/app/services/approval_service.py`、`app/models/approval_flow.py`、`console/src/pages/ApprovalFlows.tsx`、`pages/ApprovalList.tsx`、`components/StatusTag.tsx` | ✅ ①`timeout_handler` 重写：**取消 `timeout` 状态**；当前节点到「提醒时间」→ 推进下一节点并重新通知；到**最后一节点**后保持 `pending`（不再提醒、不判超时）；关联告警自愈/已解决 → `cancelled`（解除）②默认流程：值班人 20→**40** 分钟、末节点不再参与推进；③前端：审批列表 `cancelled` 显示「**解除**」（`StatusTag` 加 `label` 可选项）；审批流程页「超时(分钟)」→「**提醒时间(分钟)**」+ 说明文案；④历史 `timeout` 单 #27 → 解除；⑤删除上轮加的「超时重开单」逻辑（已无超时，无需重开）|
 
 ### 8.2 验证与回归
 
-- 新增单测 10 个（`api-server/tests/test_units.py`）：`coerce_args` 7 项 + 深度循环预算行为 3 项（重复不占额 / 预算用尽强制收敛 / 收敛失败兜底带原因）。
+- 新增单测 10 个（`api/tests/test_units.py`）：`coerce_args` 7 项 + 深度循环预算行为 3 项（重复不占额 / 预算用尽强制收敛 / 收敛失败兜底带原因）。
 - `./scripts/ci_check.sh` 全绿：py_compile ×2 / frontend tsc / k8s-executor go build / 单测（api-server 17、ai-service 5）/ 跨语言加密互测。
 - B5 用真实库双路径验证：`timeout_handler` 与 `_cancel_related_approvals` 各跑一遍，已自愈告警的 pending 单 → `cancelled`；未恢复告警（对照组）保持 `pending`。
 - B6 用真实库验证：告警 308（审批已通过）→ `resolved`；告警 309（超时无单）→ 重开 pending 单 #36；后续老板拒绝 #36 → 告警 309 自动 `resolved`（新逻辑生效）。
@@ -491,7 +491,7 @@
 | 2 | **已开单抑制**（同故障同服务已有未关闭工单时新告警并入，不重复建单/通知）| ✅ `alert_auto_service._find_open_ticket_for_alert` |
 | 3 | **告警合并显示**（同类型同服务只列最新，合并计数）| ✅ `alerts.py group 参数` + `alert_grouping.py` + 前端「同类型×N」标签 |
 | 4 | executor TerminatingStuck 扫描加固（分页 List + 重试）| ✅ `pod_watcher.go` |
-| 5 | 深层次重复收敛：AI JSON 解析×5 统一、IM 发送层委托 messaging | ✅ `ai-service/app/utils/json_util.py` + `notification_service` |
+| 5 | 深层次重复收敛：AI JSON 解析×5 统一、IM 发送层委托 messaging | ✅ `ai/app/utils/json_util.py` + `notification_service` |
 
 - 待办账本核对：RAG 向量索引 / CI-CD+日志归档 早在 09-12 已完成（本文件历史条目过期）。
 - 数据回填：2 条孤儿 ticketed 告警（#603/#604）→ resolved。
@@ -577,7 +577,7 @@
 > 🔨 **当前状态：已启动（P0 进行中）**。老板 2026-10-12 20:15「开始动手」。
 
 **进度（P0）**
-- ✅ **R2.1 JVM 一键诊断**（jstack/jmap/jcmd/JFR 九动作）——后端 `api-server/app/api/jvm.py` + 前端 `JvmDiagModal` + ServiceDetail 入口，复用 `ExecInPod`、**零 proto 改动**（本机缺 protoc-gen-go，改 proto 生成不了 stub，故全 P0 绕开 proto）；提交 `ab58b95`；**端到端冒烟通过**（测试集群 `efreight-gateway` → `jcmd 7 VM.flags` 返回真实参数）。
+- ✅ **R2.1 JVM 一键诊断**（jstack/jmap/jcmd/JFR 九动作）——后端 `api/app/api/jvm.py` + 前端 `JvmDiagModal` + ServiceDetail 入口，复用 `ExecInPod`、**零 proto 改动**（本机缺 protoc-gen-go，改 proto 生成不了 stub，故全 P0 绕开 proto）；提交 `ab58b95`；**端到端冒烟通过**（测试集群 `efreight-gateway` → `jcmd 7 VM.flags` 返回真实参数）。
 - ✅ **R2.2 JVM 启动参数采集**（Deployment `command/args` + env(`JAVA_OPTS/JAVA_TOOL_OPTIONS/JVM_OPTS/CATALINA_OPTS`) 提取，只读；管控改写归 R1 准入）；接口 `GET /api/v1/jvm/.../deployments/{name}/params`，前端 JVM 弹窗展示。提取逻辑单测通过。
 - ⚠️ **R2.3 堆/G1 指标**：测试集群 Prometheus **无任何 `jvm_*` 指标**（应用未暴露 JMX/Prometheus），无数据源，暂缓（待有 JVM 指标的集群再接）。
 - 🔨 **R1 资源治理+准入**（进行中）：
@@ -799,7 +799,7 @@
 - `pg_stat_statements` 未安装时不报错，该项返回「不可用」
 
 **落点**
-- `k8s-executor/go.mod`：引入 `github.com/jackc/pgx/v5/stdlib`（**需联网拉包，待批准**）
+- `executor/go.mod`：引入 `github.com/jackc/pgx/v5/stdlib`（**需联网拉包，待批准**）
 - `internal/agentdb/query.go`：按 `db_type` 选驱动（`mysql` / `pgx`）；结果归一化（[]byte→string、time→RFC3339）复用
 - `internal/agentdb/health.go`：新增 PG 分支（`pg_stat_activity` / `pg_stat_statements` / `pg_database_size`）
 - 前端连接表单已支持 postgres，无需改
@@ -1109,7 +1109,7 @@ AGENT_DB_CONFIG: '[{"key":"biz-mysql","type":"mysql",...}]'
 ### R9 主机采集支持密码认证（改用 asyncssh）— ✅ 已修复（2026-11-09，commit `36881dc`；8 台主机全部 online）
 
 **现状（Bug，2026-11-05 实测确认）**
-- `api-server/app/services/host_monitor_service.py` 的 `ssh_ps()` 用系统 `ssh -o BatchMode=yes`，
+- `api/app/services/host_monitor_service.py` 的 `ssh_ps()` 用系统 `ssh -o BatchMode=yes`，
   只支持 `-i <私钥路径>`；**保存的 `ssh_password_encrypted` 从未被使用**（代码里既没有 sshpass，也没有 SSH 库）。
 - 结果：配置密码认证的主机**永远 Permission denied → 一直离线**。
   实测：7 台主机（192.168.6.41/42/236/237/183/13/14）全部 offline，只有 192.168.6.36 因为本机有免密密钥才 online。
@@ -1133,7 +1133,7 @@ AGENT_DB_CONFIG: '[{"key":"biz-mysql","type":"mysql",...}]'
 ### R10 提示词按场景体系化管理 — 2~3d（老板 2026-11-05 提）
 
 **现状问题（代码事实）**
-- `ai-service/app/services/diagnosis_service.py` 用 **if/else 硬编码** 选模板：
+- `ai/app/services/diagnosis_service.py` 用 **if/else 硬编码** 选模板：
   `application_diagnosis` / `sql_optimization` / `pod_crash_diagnosis` / `node_pressure_diagnosis`，
   且**兜底是 node 模板** → 未知 fault_type 会拿节点模板去诊断，结论必然跑偏。
 - 模板只有 `category`（diagnosis / repair_plan / risk_assessment / verification），没有「场景」概念；
@@ -1752,7 +1752,7 @@ GET /api/v1/monitoring/clusters/{cid}/workloads/{kind}/{ns}/{name}/metrics?range
 平台**没有任何告警**。
 
 **根因**
-- `k8s-executor/internal/watcher/pod_watcher.go` 只检测两件事：
+- `executor/internal/watcher/pod_watcher.go` 只检测两件事：
   1. 容器 `Waiting` 状态（CrashLoopBackOff / ImagePullBackOff / 配置错误等）
   2. `PodPending` 超过 5 分钟 → `PendingTimeout`
 - **完全没有处理 `status.phase=Failed` + `status.reason=Evicted`**（全仓库仅 `diag_category.py` 里有个 `PodEvicted` 分类名，从未产生告警）
@@ -1796,7 +1796,7 @@ GET /api/v1/monitoring/clusters/{cid}/workloads/{kind}/{ns}/{name}/metrics?range
 
 **实现摘要**：`db_connections.env_tag` / `alerts.env` / `tickets.env` + 回填；executor/agent/DB 三条建单路径写 env；
 告警列表返回 `env`+`source`、按 env 过滤；工单按 env 过滤；大屏（容器 Top10）、仪表盘（实时告警/异常 Pod/水位）、
-故障诊断、处理记录的「集群」列统一改「环境」（中文标签 qa→测试/release→UAT/prod→生产，见 `frontend/src/utils/env.ts`）；
+故障诊断、处理记录的「集群」列统一改「环境」（中文标签 qa→测试/release→UAT/prod→生产，见 `console/src/utils/env.ts`）；
 数据库告警使用独立 IM 模板（无项目/集群/命名空间）。**未做**：仪表盘按环境分组的 KPI 汇总（当前是筛选+标签）。
 
 **背景**：告警/工单里的「集群」列，当初只按 k8s 集群设计；数据库告警没有集群概念
@@ -2011,10 +2011,10 @@ GET /api/v1/monitoring/clusters/{cid}/workloads/{kind}/{ns}/{name}/metrics?range
 
 **现状备注（2026-11-10 18:29 记录）**
 仓库当时还有并行未提交改动，生成契约前需先确认归属：
-- `api-server/app/api/db_connections.py`（已修改）
-- `frontend/src/pages/DBMonitor.tsx`、`frontend/src/services/api.ts`（已修改）
-- `api-server/tests/test_slow_compare.py`（未跟踪）
-- `frontend/tsconfig.tsbuildinfo`（构建产物，建议不纳入提交）
+- `api/app/api/db_connections.py`（已修改）
+- `console/src/pages/DBMonitor.tsx`、`console/src/services/api.ts`（已修改）
+- `api/tests/test_slow_compare.py`（未跟踪）
+- `console/tsconfig.tsbuildinfo`（构建产物，建议不纳入提交）
 
 **估时**：0.2d（主要是确认并行改动归属 + 复核 diff）
 

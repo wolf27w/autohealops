@@ -45,16 +45,16 @@ fi
 if [ "$DO_GO" = 1 ]; then
   echo "== 2) 重编 k8s-executor =="
   ( cd "$ROOT/k8s-executor" && go build -o bin/executor ./cmd/executor ) || { echo "  ✗ go build 失败"; exit 1; }
-  pkill -f "k8s-executor/bin/executor" 2>/dev/null && echo "  停旧 executor"
+  pkill -f "executor/bin/executor" 2>/dev/null && echo "  停旧 executor"
   # 等 9090/9099 都释放（旧进程可能在慢 SQL 写入，TERM 后要几秒才退；不退就 KILL）
   freed=1
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
     if ! port_listening 9090 && ! port_listening 9099; then freed=0; break; fi
-    [ "$i" = 6 ] && pkill -9 -f "k8s-executor/bin/executor" 2>/dev/null
+    [ "$i" = 6 ] && pkill -9 -f "executor/bin/executor" 2>/dev/null
     sleep 1
   done
   [ "$freed" = 1 ] && { echo "  ✗ 9090/9099 未释放"; exit 1; }
-  ( cd "$ROOT" && nohup ./k8s-executor/bin/executor >> "$LOG_DIR/executor.log" 2>&1 & )
+  ( cd "$ROOT" && nohup ./executor/bin/executor >> "$LOG_DIR/executor.log" 2>&1 & )
   wait_port_up 9090 || { echo "  ✗ executor 启动失败（见 logs/executor.log）"; exit 1; }
   echo "  ✓ executor :9090 UP"
   wait_port_up 9099 && echo "  ✓ executor :9099 UP" || { echo "  ✗ :9099 未监听（旧进程未死透，重跑一次）"; exit 1; }

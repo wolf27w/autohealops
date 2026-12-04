@@ -119,7 +119,7 @@ AGENT_GATEWAY_PUBLIC_ADDR: "<任一节点IP>:30905"
 
 ### R49 四项验收
 
-1. **多副本跑起来** ✅ api-server/ai-service/frontend 多副本全部 Ready，无 CrashLoop。
+1. **多副本跑起来** ✅ api/ai/frontend 多副本全部 Ready，无 CrashLoop。
 2. **agent 只连一条** ✅ agent 只有一个 `-platform=192.168.6.36:30905`，连到 agent-gateway；DB `agent_status=connected`、`agent_last_seen_at` 持续刷新。
 3. **一条告警只处理一次** ✅ 多副本运行窗口内：60 分钟 12 条诊断、按 alert_id 分组**重复 0 条**（Redis 单飞锁生效）。
 4. **容器日志/终端经 agent-gateway 转发** ✅ `GET /api/v1/resources/clusters/999025/namespaces/autohealops/pods/<pod>/logs/download` 返回真实日志（gzip，解压后是 k8s-executor watcher 日志）；api-server 日志 6 处「由独立 agent-gateway 服务承载」，ERROR 0 条。
@@ -134,7 +134,7 @@ AGENT_GATEWAY_PUBLIC_ADDR: "<任一节点IP>:30905"
 
 | **D. 告警自动处理必然抛异常** | 多副本日志每轮刷 `告警自动处理 异常: cannot access local variable 'AIDiagnosisResult' where it is not associated with a value`，CPU 被空转打高 | `_process_one()` 里有一处局部 `from app.models import AIDiagnosisResult`，把该名字变成函数局部变量 → 前面第 1740 行先用后赋值（UnboundLocalError） | 删掉该局部导入（模块级已导入），AST 校验函数内无同名导入 |
 
-> 顺带修掉：`api-server/requirements.txt` 里 `cryptography==43.0.1` 与 `asyncssh==2.24.1`（要求 >=48.0.1）冲突 → **镜像根本构建不出来**，已改为 `50.0.2`（本机 venv 同版本，crypto 互测通过）。
+> 顺带修掉：`api/requirements.txt` 里 `cryptography==43.0.1` 与 `asyncssh==2.24.1`（要求 >=48.0.1）冲突 → **镜像根本构建不出来**，已改为 `50.0.2`（本机 venv 同版本，crypto 互测通过）。
 
 ### 镜像
 

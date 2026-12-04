@@ -8,7 +8,7 @@
 ### 最省事（推荐）
 ```
 P1 集群内重构，并行拆这 4 块：工作负载列表 / 工作负载详情 / 容器组+服务 / 存储+配置+节点。
-范围只要 frontend/src/pages/cluster/ 下新文件，别动 App.tsx 和 api.ts。不装依赖。
+范围只要 console/src/pages/cluster/ 下新文件，别动 App.tsx 和 api.ts。不装依赖。
 验收：tsc 通过 + 每块页面能从 /clusters/2/... 路由打开。
 ```
 一句话就够：**目标 + 拆几块 + 文件边界 + 约束 + 验收**。
@@ -31,7 +31,7 @@ P1 集群内重构，并行拆这 4 块：工作负载列表 / 工作负载详�
 |---|---|---|
 | ① 项目 | 仓库路径 | `/Users/wolf/Documents/project/autohealops` |
 | ② 目标 | 要什么结果（不说怎么做） | 「集群内要有 KubeSphere 式左导航」 |
-| ③ 范围 | 允许改的**文件/目录** | `frontend/src/pages/cluster/**`（新文件） |
+| ③ 范围 | 允许改的**文件/目录** | `console/src/pages/cluster/**`（新文件） |
 | ④ 参照 | demo / 截图 / 现有页面 | `docs/mockups/platform-demo.html` 的集群视图 |
 | ⑤ 约束 | 不装依赖 / 不改后端 / 保持兼容 | 「不装依赖；不改 App.tsx / api.ts」 |
 | ⑥ 验收 | 怎么算完成 | 「`npx tsc -b` 通过；4 条路由能打开」 |
@@ -42,7 +42,7 @@ P1 集群内重构，并行拆这 4 块：工作负载列表 / 工作负载详�
 两个人改同一个文件 = 必然互相覆盖，而且不报错。
 
 **公共接线文件一律我自己改，子代理不许碰**：
-`App.tsx`、`MainLayout.tsx`、`services/api.ts`、`api-server/app/main.py`、`models/__init__.py`、迁移链、`package.json`。
+`App.tsx`、`MainLayout.tsx`、`services/api.ts`、`api/app/main.py`、`models/__init__.py`、迁移链、`package.json`。
 
 **子代理 brief 必含 5 条**：目标（确切文件/组件）/ 落点（文件白名单）/ 禁止（公共文件+不装依赖）/ 约束（技术栈、现有约定）/ 验证（跑哪条命令）。
 另加一句「**先落地最小实现，不要长时间探索**」——子代理最常见的失败是探索到超时。

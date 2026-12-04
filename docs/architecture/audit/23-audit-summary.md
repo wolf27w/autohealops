@@ -43,10 +43,10 @@
 
 | 层 | 技术 | 证据 |
 |---|---|---|
-| 前端 | React + TypeScript + Vite + Ant Design（`package.json`），`App.tsx` 集中路由 | `frontend/package.json`、`src/App.tsx:128-231` |
-| 控制面 | Python 3.11 + FastAPI + SQLAlchemy 2.x(async) + Alembic | `api-server/requirements.txt`、`app/main.py` |
-| 执行面 | Go（`go.mod` 声明 **1.26.6**，Dockerfile 却是 **1.22**）+ gRPC + client-go | `k8s-executor/go.mod:3`、`Dockerfile:2` |
-| AI 服务 | Python FastAPI + 多模型适配（DeepSeek/OpenAI/Claude 兼容） | `ai-service/app/services/model_*.py` |
+| 前端 | React + TypeScript + Vite + Ant Design（`package.json`），`App.tsx` 集中路由 | `console/package.json`、`src/App.tsx:128-231` |
+| 控制面 | Python 3.11 + FastAPI + SQLAlchemy 2.x(async) + Alembic | `api/requirements.txt`、`app/main.py` |
+| 执行面 | Go（`go.mod` 声明 **1.26.6**，Dockerfile 却是 **1.22**）+ gRPC + client-go | `executor/go.mod:3`、`Dockerfile:2` |
+| AI 服务 | Python FastAPI + 多模型适配（DeepSeek/OpenAI/Claude 兼容） | `ai/app/services/model_*.py` |
 | Agent | Go 单二进制，gRPC 双向流（`AgentService.Tunnel`），**不是 WebSocket** | `proto/agent.proto:10-12`、`cmd/agent/main.go:242-262` |
 | 数据库 | MySQL（平台库），**executor 也直连同一个库写 alerts** | `internal/database/db.go:18`、`watcher/sink.go:215` |
 | 缓存 | Redis（锁、缓存、登录防爆破、token 黑名单） | `core/redis_client.py` |
