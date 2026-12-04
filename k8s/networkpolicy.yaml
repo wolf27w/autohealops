@@ -1,4 +1,66 @@
-# 网络策略：ai-service 和 k8s-executor 只允许 api-server 命名空间的入站
+# ============================================================
+# 网络策略：默认只允许必要的服务间调用
+# 前提：集群 CNI 支持 NetworkPolicy（Calico/Cilium 等）
+# ============================================================
+
+# 统一网关：唯一对外 HTTP 入口，允许所有入站（由 Ingress/LB 转发）
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-ingress
+  namespace: autohealops
+spec:
+  podSelector:
+    matchLabels:
+      app: gateway
+  policyTypes: [Ingress]
+  ingress:
+    - {}
+---
+# 前端：只允许网关访问
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restrict-frontend
+  namespace: autohealops
+spec:
+  podSelector:
+    matchLabels:
+      app: frontend
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+      ports:
+        - protocol: TCP
+          port: 80
+---
+# api-server：只允许网关（用户请求）与 k8s-executor（告警回调）
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restrict-api-server
+  namespace: autohealops
+spec:
+  podSelector:
+    matchLabels:
+      app: api-server
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+        - podSelector:
+            matchLabels:
+              app: k8s-executor
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# k8s-executor（gRPC）：只允许 api-server
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -14,7 +76,31 @@ spec:
         - podSelector:
             matchLabels:
               app: api-server
+      ports:
+        - protocol: TCP
+          port: 9090
 ---
+# k8s-executor 日志流：只允许 api-server
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restrict-executor-logstream
+  namespace: autohealops
+spec:
+  podSelector:
+    matchLabels:
+      app: k8s-executor-logstream
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api-server
+      ports:
+        - protocol: TCP
+          port: 9099
+---
+# ai-service：只允许 api-server
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -30,3 +116,29 @@ spec:
         - podSelector:
             matchLabels:
               app: api-server
+      ports:
+        - protocol: TCP
+          port: 9000
+---
+# agent-gateway：9095 允许被管集群 agent 接入；9096 只允许 api-server
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agent-gateway-policy
+  namespace: autohealops
+spec:
+  podSelector:
+    matchLabels:
+      app: agent-gateway
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 9095
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api-server
+      ports:
+        - protocol: TCP
+          port: 9096

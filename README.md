@@ -15,6 +15,9 @@ cp .env.example .env      # 填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / J
 常用：`./install.sh --no-start`（只装不启动）、`./install.sh --skip-deps`（复用已有依赖）。
 本地默认端口：前端 5173（大屏 `/screen`）/ api-server 8080 / ai-service 9000 / executor gRPC 9090 + 日志流 HTTP 9099。
 
+> Docker/K8s 部署统一由 `gateway`（nginx）对外暴露 80：`/api/v1/**`、`/mcp` → api-server，`/` → frontend；
+> 其余服务只走集群/容器内网。executor 的 gRPC 与日志流已拆成两个只监听单端口的实例（`EXECUTOR_ROLE`）。
+
 ## 架构
 
 ```
@@ -103,7 +106,7 @@ cd frontend && npm install && npm run dev
 ### 5. 访问
 
 - 前端：http://localhost:5173
-- API 文档（OpenAPI）：http://localhost:8080/docs
+- API 文档（OpenAPI）：默认关闭；本地调试可在 `.env` 设 `ENABLE_API_DOCS=true` 后访问 http://localhost:8080/docs
 
 ### 6. 默认账号
 

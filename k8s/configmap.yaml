@@ -17,8 +17,8 @@ metadata:
 data:
   # ---------- 服务间通信（集群内 DNS，不能是 localhost）----------
   K8S_EXECUTOR_GRPC_ADDR: "k8s-executor:9090"
-  # executor 日志流 HTTP（P1-R5）；默认值 localhost:9099 在 Pod 里会指向自己
-  EXECUTOR_LOGSTREAM_ADDR: "http://k8s-executor:9099"
+  # executor 日志流 HTTP（P1-R5）：独立 Deployment/Service 承载，一个服务一个端口
+  EXECUTOR_LOGSTREAM_ADDR: "http://k8s-executor-logstream:9099"
   AI_SERVICE_HTTP_ADDR: "http://ai-service:9000"
   EXECUTOR_MAX_CONCURRENCY: "8"
   # ---------- AI 调用超时（R76-P0，必须与 ReAct 循环预算对齐）----------
@@ -39,6 +39,10 @@ data:
 
   # ---------- 通用 ----------
   LOG_LEVEL: "INFO"
+  # 生产环境：启动校验密钥强度（弱密钥拒绝启动）
+  ENVIRONMENT: "production"
+  # 生产默认关闭 FastAPI 文档（/docs、/redoc、/openapi.json）
+  ENABLE_API_DOCS: "false"
   # 前端实际访问域名（留空=使用代码内开发默认白名单）
   CORS_ORIGINS: "https://autohealops.example.com"
   COMMAND_WHITELIST: "get,list,describe,logs,top,explain,rollout,scale,set,apply,patch,delete,exec,create,edit,cordon,uncordon,drain,label,taint"
@@ -73,7 +77,7 @@ data:
   #   注意：mTLS 服务端证书 SAN 取这个 host，换地址必须重启 api-server 才会重签证书
   AGENT_GATEWAY_PUBLIC_ADDR: "REPLACE_ME.example.com:9095"
   # ★ 平台对外 URL（生成 agent 一键安装命令用；集群侧必须能访问）
-  PLATFORM_PUBLIC_URL: "http://REPLACE_ME.example.com:8080"
+  PLATFORM_PUBLIC_URL: "http://autohealops.example.com"
   # mTLS：true=只接受带客户端证书的连接（false 仅限本地调试）
   AGENT_TLS_ENABLED: "true"
   # 平台自建 CA 目录 —— 必须挂持久卷（PVC autohealops-agent-ca），
@@ -85,7 +89,7 @@ data:
   AGENT_PENDING_EXPIRE_HOURS: "24"
   # ---------- R2 拆网关：api-server 不再进程内跑隧道网关（由独立 agent-gateway 承载）----------
   AGENT_GATEWAY_MODE: "remote"
-  AGENT_GATEWAY_INTERNAL_ADDR: "agent-gateway:9096"
+  AGENT_GATEWAY_INTERNAL_ADDR: "agent-gateway-internal:9096"
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -94,7 +98,10 @@ metadata:
   namespace: autohealops
 data:
   GRPC_PORT: "9090"
-  # 实时日志跟随 HTTP 端口（与 gRPC 同进程）
+  # 实例角色：grpc=只监听 9090；logstream=只监听 9099；all=两者同进程（仅本地开发）
+  # 生产由两个 Deployment 分别设置，保证一个进程/服务只监听一个端口。
+  EXECUTOR_ROLE: "grpc"
+  # 实时日志跟随 HTTP 端口（logstream 角色使用）
   LOGSTREAM_ADDR: ":9099"
   LOG_LEVEL: "INFO"
   # 写入告警后回调平台立即处理（X-Internal-Token 复用 JWT_SECRET_KEY）
