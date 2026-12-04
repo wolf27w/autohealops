@@ -128,6 +128,8 @@ async def create_db_approval(payload: dict, user=Depends(require_operator)):
         return {"code": 400, "message": "execute_mode 仅支持 immediate/scheduled", "data": None}
 
     action = (payload.get("action") or "sql").lower()
+    if action in ("import", "create_db", "drop_db") and kind != "ddl":
+        return {"code": 400, "message": f"action={action} 必须使用 kind=ddl 审核单", "data": None}
     if action == "import":
         sql = (payload.get("sql") or "").strip()
         if not sql:
@@ -152,6 +154,12 @@ async def create_db_approval(payload: dict, user=Depends(require_operator)):
         sql = (payload.get("sql") or "").strip()
         if not sql:
             return {"code": 400, "message": "sql 必填", "data": None}
+        # DB-01：创建时就做 kind 与 SQL 实际类型交叉校验（不接受 kind=query + DELETE）
+        from app.utils.sql_guard import assert_kind
+        try:
+            assert_kind(sql, kind)
+        except ValueError as e:
+            return {"code": 400, "message": str(e), "data": None}
         stored = {"sql": sql, "database": (payload.get("database") or "")}
 
     async with async_session() as session:
