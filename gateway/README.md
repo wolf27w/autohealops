@@ -1,6 +1,6 @@
-# Gateway（统一 API 网关）
+# Gateway（统一入口网关）
 
-平台唯一对外 HTTP 入口。所有前端/API/MCP 路由都从网关进，后端服务不再直接暴露。
+平台唯一对外入口：HTTP（80）给用户/API，TCP（9095）给被管集群 agent。后端服务不再直接暴露。
 
 ## 路由表
 
@@ -12,6 +12,7 @@
 | `/` | `frontend:80` | SPA 静态资源 |
 | `/docs`、`/redoc`、`/openapi.json`、`/metrics` | — | 直接 404，不对外 |
 | 其它 `/api/**` | — | 404（白名单外一律拒绝） |
+| **TCP 9095** | `agent-gateway:9095` | 被管集群 agent 反向隧道（nginx `stream` 四层透传，mTLS 端到端） |
 
 ## 安全策略
 
@@ -20,12 +21,14 @@
 - 登录限流：`/api/v1/auth/login` 每 IP 5 r/s（burst 10），防爆破。
 - 普通 API 限流：每 IP 30 r/s（burst 100），并发连接每 IP 100。
 - 请求体上限 50MB；API/WS 超时 300s，不缓冲（日志/终端实时）。
-- 后端 `ai-service`、`k8s-executor`、`agent-gateway` 均为 ClusterIP，不经网关暴露。
+- **agent 隧道**：只有 gateway 的 9095 对外；`agent-gateway` 本身是 ClusterIP，不再直接暴露。
+- 后端 `ai-service`、`k8s-executor`、`agent-gateway` 均为 ClusterIP，不经网关暴露（agent-gateway 仅接受 gateway 的 9095 转发）。
 
 ## 部署
 
-- Docker Compose：`docker compose up -d gateway`，对外只映射 `80`。
-- Kubernetes：`k8s/gateway.yaml`（Deployment + Service），Ingress 只指向 gateway。
+- Docker Compose：`docker compose up -d gateway`，对外映射 `80`（HTTP）和 `9095`（agent TCP）。
+- Kubernetes：`k8s/gateway.yaml`（Deployment + Service），Ingress 指向 gateway:80；
+  agent 9095 通过 gateway Service 的 `agent-tunnel` 端口经 NodePort/LB/SamWaf 四层转发暴露。
 
 ## 本地调试
 

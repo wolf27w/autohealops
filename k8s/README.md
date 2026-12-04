@@ -13,7 +13,7 @@
 | `generated/configmap.yaml` | 从 `.env` 生成的真实值 | **否**（gitignore） |
 | `generated/secret.yaml` | 从 `.env` 生成的真实密钥 | **否**（gitignore） |
 | `deployments.yaml` | 4 个 Deployment（envFrom ConfigMap + Secret） | 是 |
-| `services.yaml` | 服务发现（含 agent 网关 9095、日志流 9099） | 是 |
+| `services.yaml` | 服务发现（含 gateway 80/9095、agent 网关内部 9095/9096、日志流 9099） | 是 |
 | `pvc-agent-ca.yaml` | agent 隧道 mTLS 的 CA 持久卷 | 是 |
 | `hpa.yaml` / `pdb.yaml` / `networkpolicy.yaml` / `ingress.yaml` | 运维策略 | 是 |
 | `backup-cronjob.yaml` | 每日 MySQL 备份（另需 `autohealops-backup-secret`） | 是 |
@@ -43,4 +43,5 @@ kubectl apply -f k8s/ingress.yaml
 3. **`AGENT_GATEWAY_PUBLIC_ADDR` 变更后必须重启 api-server**：服务端证书 SAN 在启动时重签，
    否则 agent 报 `certificate is valid for <旧地址>, not <新地址>`。
 
-跨集群接入时 9095 需要对外（NodePort / LB / nginx-SamWaf TCP 四层），详见 `docs/DEPLOYMENT.md`。
+跨集群接入时 9095 通过 **gateway** 对外（NodePort / LB / nginx-SamWaf TCP 四层转发到 gateway:9095）；
+`agent-gateway` 本身是 ClusterIP，不再直接暴露。详见 `docs/DEPLOYMENT.md`。
