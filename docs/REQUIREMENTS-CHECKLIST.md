@@ -28,9 +28,9 @@
 | ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
 |---|---|---|---|---|---|---|
 | A1 | 网关路由清单去环（静态 manifest + strict） | P0 | 2 | 🟡 45% | — | `routes.json` 生成 + 加载 + fail-closed |
-| A2 | 统一审批引擎（biz_type + 执行分发） | P0 | 1 | 🟡 35% | A3/A4 | approvals 泛化迁移、状态机、执行分发 |
+| A2 | 统一审批引擎（biz_type + 执行分发） | P0 | 1 | 🟡 40% | A3/A4 | 模型/迁移已落地；创建/decide API 与执行分发待做 |
 | A3 | 项目权限 PDP + `project_hosts`/`project_app_env` | P0 | 1 | 🟡 70% | C1 | 数据模型/PDP/绑定 API 已落地；hosts/resources/db 接入点待接 |
-| A4 | 一致性与幂等（幂等键/outbox/告警 active key） | P0 | 1 | 🟡 25% | — | `idempotency_keys`、`outbox_events`、`active_alert_keys` |
+| A4 | 一致性与幂等（幂等键/outbox/告警 active key） | P0 | 1 | 🟡 50% | — | 幂等键/outbox 已建；业务接入待做；告警去重复用 `alerts.dedup_key` |
 | A5 | 安全覆盖面（SSRF/脱敏/轮换/供应链/证书） | P0 | 持续 | 🟡 45% | — | URL 白名单、LLM 脱敏、密钥轮换、exec 审计 |
 | A6 | 可观测/测试/交付（SLO/OTel/e2e/镜像） | P1 | 持续 | 🟡 30% | I1 | SLO 看板、OTel、自告警 |
 
@@ -137,9 +137,10 @@
 
 1. ~~**A3-1** `project_hosts` / `project_app_env` 迁移~~ ✅
 2. ~~**C1-1** `applications` 表/模型~~ ✅
-3. **A3-2** 主机/数据库/资源中心接入 PDP（行级过滤）
-4. **C1-2** 应用中心 UI（4 runtime 表单）
-5. **A2-1** `approvals` 泛化迁移
+3. **A2-2** 审批状态机/四眼/参数哈希收口
+4. **A2-3** 按 biz_type 执行分发
+5. **A4-2** 工单/审批/执行接入幂等键
+6. **A3-2** 主机/数据库/资源中心接入 PDP（行级过滤）
 4. **A4-3** `idempotency_keys` / `outbox_events`
 5. **A2-2** 状态机/四眼/参数哈希
 6. **A2-3** 执行分发
@@ -158,6 +159,7 @@
 | 2026-12-04 | 基础设施变更 | 服务/目录/Agent 命名统一；不计入需求进度 |
 | 2026-12-04 | 候选区 | PKI/安全加固/证书续期暂不并入基线 |
 | 2026-12-06 | Phase 1 地基落地 | A3-1/C1-1 迁移 `p1a3c1b2c3d4`；PDP 服务 + 项目绑定 API + 应用 CRUD |
+| 2026-12-06 | Phase 1 第二批 | A2-1 迁移 `p1a2b2c3d4e5`；A4-3 迁移 `p1a4c3d4e5f6` + 幂等/outbox 服务；A4-1 复用 alerts.dedup_key |
 
 ---
 

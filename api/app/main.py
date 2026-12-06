@@ -387,6 +387,10 @@ async def startup_tasks() -> None:
         ("僵尸计划收尾", close_stale_repair_plans, 120.0),
     ):
         _background_tasks.append(asyncio.create_task(_interval_worker(name, 5 if name == "僵尸计划收尾" else 30, fn, timeout)))
+    # A4-3 Outbox 事件派发（每 5 秒）：没注册 handler 的 topic 保持 pending，不消耗重试
+    from app.services.outbox_service import dispatch_due as _outbox_dispatch
+    _background_tasks.append(asyncio.create_task(
+        _interval_worker("outbox 事件派发", 5, _outbox_dispatch, 60.0)))
     # R13 熔断体检（每小时）：auto 模板采纳率 <40% 或无效 ≥3 次 → 降级 draft + 通知管理员
     from app.services.prompt_health_service import sweep as prompt_health_sweep
     _background_tasks.append(asyncio.create_task(

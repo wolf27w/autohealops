@@ -64,6 +64,9 @@
 
 **建议 revision**：`p1_a2_approvals_generic`
 
+> **实际落地（2026-12-06）**：revision `p1a2b2c3d4e5`，down_revision `p1a3c1b2c3d4`；
+> 仅模型/迁移/回填，API 与执行分发（2.4/2.5）待下一批。
+
 ```sql
 ALTER TABLE approvals
   ADD COLUMN biz_type VARCHAR(32) NOT NULL DEFAULT 'alert_repair',
@@ -405,6 +408,11 @@ CREATE TABLE outbox_events (
 ```
 
 **告警活动键**（解决 MySQL 无部分唯一索引）：
+
+> **实现偏差记录（2026-12-06）**：不新建 `active_alert_keys`。平台已存在
+> `alerts.dedup_key`（STORED 生成列，仅活跃状态非空 + `ux_alerts_dedup_key` 唯一索引，迁移
+> `d7e8f9a0b1c2` / `g1b2c3d4e5f6`），机制与本节目标等价且已在线验证；
+> 再建一张活动键表会出现两套去重来源，反而容易不一致。A4-1 视为已由现有机制满足。
 
 ```sql
 CREATE TABLE active_alert_keys (
