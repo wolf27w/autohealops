@@ -412,6 +412,59 @@
         "summary": "Get Endpoint"
       }
     },
+    "/api/v1/agent-endpoints/{endpoint_id}/install": {
+      "get": {
+        "description": "B2：返回安装命令。token 仅创建/rotate 时返回一次，这里默认不含 token。",
+        "operationId": "get_api_v1_agent_endpoints_endpoint_id_install",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rotate",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Rotate",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Install Endpoint"
+      }
+    },
     "/api/v1/agent-endpoints/{endpoint_id}/rotate-token": {
       "post": {
         "operationId": "post_api_v1_agent_endpoints_endpoint_id_rotate_token",
