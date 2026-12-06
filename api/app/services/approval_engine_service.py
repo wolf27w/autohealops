@@ -380,7 +380,7 @@ async def _run_ticket(approval: Approval) -> str:
         ticket = await session.get(Ticket, int(approval.biz_id))
         if not ticket:
             raise ValueError(f"工单 {approval.biz_id} 不存在")
-        if ticket.status in ("open", "pending"):
+        if ticket.status in ("open", "pending", "pending_approval"):
             ticket.status = "in_progress"
         await session.commit()
     return f"工单 {approval.biz_id} 已推进"
