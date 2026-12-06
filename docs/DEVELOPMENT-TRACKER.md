@@ -65,8 +65,8 @@
 | B3 | Agent runtime 抽象 | pending | 15% | B1 | `internal/runtime` + 适配器 |
 | E1 | Docker adapter | pending | 0% | B3/C1 | 容器列表/启停/日志/stats |
 | E2 | Host/JAR adapter | pending | 30% | B3/C1 | systemd/JAR 生命周期 |
-| C2 | 资源/应用中心 | pending | 15% | C1/A3 | 聚合 API + 页面 |
-| C3 | 跨域时间线 | in_progress | 75% | C2 | 对象级 API 完成；Timeline UI 待做 |
+| C2 | 资源/应用中心 | in_progress | 75% | C1/A3 | 资源总览页 + 应用中心已完成 |
+| C3 | 跨域时间线 | in_progress | 90% | C2 | API + Timeline 组件/页面完成；详情页嵌入待做 |
 
 ### Phase 3
 

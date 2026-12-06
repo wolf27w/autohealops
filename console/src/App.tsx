@@ -37,6 +37,7 @@ const WebTerminal = lazy(() => import('./pages/WebTerminal'))
 const HostSessionReplay = lazy(() => import('./pages/HostSessionReplay'))
 const DbResourceList = lazy(() => import('./pages/DbResourceList'))
 const ApplicationCenter = lazy(() => import('./pages/ApplicationCenter'))
+const ResourceCenter = lazy(() => import('./pages/ResourceCenter'))
 const DbDetail = lazy(() => import('./pages/DbDetail'))
 const SqlTerminal = lazy(() => import('./pages/SqlTerminal'))
 // 告警监控
@@ -55,6 +56,7 @@ const AutomationPolicy = lazy(() => import('./pages/AutomationPolicy'))
 const CustomTasks = lazy(() => import('./pages/CustomTasks'))
 const ReleaseHistory = lazy(() => import('./pages/ReleaseHistory'))
 const AgentTrace = lazy(() => import('./pages/AgentTrace'))
+const TimelinePage = lazy(() => import('./pages/TimelinePage'))
 const AgentEval = lazy(() => import('./pages/AgentEval'))
 const ExecutionsPage = lazy(() => import('./pages/ExecutionsPage'))       // H9/D5：执行与审批记录 → 只展示执行明细
 const ExecutionDetail = lazy(() => import('./pages/ExecutionDetail'))
@@ -158,6 +160,7 @@ export default function App() {
 
         {/* ===== 资源中心 ===== */}
         <Route path="clusters" element={<ClusterList />} />
+        <Route path="resources/overview" element={<ResourceCenter />} />
         <Route path="resources/hosts" element={guard('/resources/hosts', <HostManagement />)} />
         <Route path="resources/databases" element={<DbResourceList />} />
         <Route path="resources/applications" element={<ApplicationCenter />} />
@@ -180,6 +183,7 @@ export default function App() {
         <Route path="diagnose/tasks" element={guard('/diagnose/tasks', <CustomTasks />)} />
         <Route path="diagnose/release" element={<ReleaseHistory />} />
         <Route path="diagnose/traces" element={guard('/diagnose/traces', <AgentTrace />)} />
+        <Route path="diagnose/timeline" element={<TimelinePage />} />
         <Route path="diagnose/eval" element={guard('/diagnose/eval', <AgentEval />)} />
         <Route path="diagnose/executions" element={<ExecutionsPage />} />
         <Route path="diagnose/executions/:planId" element={<ExecutionDetail />} />

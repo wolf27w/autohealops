@@ -30,6 +30,7 @@ export const NAV: NavGroup[] = [
     key: 'g-resource', label: '资源中心', icon: 'ClusterOutlined',
     children: [
       { key: '/clusters', label: 'K8s 集群', icon: 'ClusterOutlined' },
+      { key: '/resources/overview', label: '资源总览', icon: 'AppstoreOutlined' },
       { key: '/resources/hosts', label: '节点管理', icon: 'DesktopOutlined', requiresGrant: 'host' },
       { key: '/resources/databases', label: '数据库管理', icon: 'DatabaseOutlined' },
       { key: '/resources/applications', label: '应用中心', icon: 'AppstoreOutlined' },
@@ -57,6 +58,7 @@ export const NAV: NavGroup[] = [
       { key: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined' },
       { key: '/diagnose/executions', label: '执行明细', icon: 'AuditOutlined' },
       { key: '/diagnose/traces', label: 'Agent 运行轨迹', icon: 'NodeIndexOutlined' },
+      { key: '/diagnose/timeline', label: '对象时间线', icon: 'NodeIndexOutlined' },
       { key: '/diagnose/eval', label: '诊断质量评估', icon: 'AuditOutlined' },
     ],
   },

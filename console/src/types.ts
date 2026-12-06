@@ -760,3 +760,78 @@ export interface ApprovalProjectBrief {
   id: number
   name: string
 }
+
+// ============ C2 资源总览 / C3 对象时间线 ============
+/** 项目（GET /projects，含资源计数） */
+export interface ProjectBrief {
+  id: number
+  name: string
+  description?: string | null
+  cluster_ns_count?: number
+  db_count?: number
+  user_count?: number
+}
+
+export interface ProjectResourceClusterNs {
+  id: number
+  cluster_id: number
+  cluster_name?: string | null
+  namespace: string
+}
+
+export interface ProjectResourceDb {
+  id: number
+  db_connection_id?: number | null
+  db_name?: string | null
+}
+
+export interface ProjectResourceHost {
+  id: number
+  host_id: number
+  host_name?: string | null
+  permission?: string | null
+}
+
+export interface ProjectResourceApp {
+  id: number
+  application_id: number
+  app_name?: string | null
+  environment?: string | null
+  permission?: string | null
+}
+
+export interface ProjectResourceCounts {
+  cluster_ns?: number
+  db?: number
+  hosts?: number
+  apps?: number
+}
+
+/** 项目资源明细（GET /projects/{id}/resources） */
+export interface ProjectResources {
+  cluster_ns: ProjectResourceClusterNs[]
+  db: ProjectResourceDb[]
+  hosts: ProjectResourceHost[]
+  apps: ProjectResourceApp[]
+  counts?: ProjectResourceCounts
+}
+
+/** 时间线对象类型（GET /timeline?object_type=） */
+export type TimelineObjectType = 'alert' | 'ticket' | 'approval' | 'application' | 'host' | 'db' | 'cluster'
+
+export interface TimelineEvent {
+  ts: string
+  type: string
+  title: string
+  actor?: string | null
+  result?: string | null
+  link?: string | null
+  trace_id?: string | null
+}
+
+/** 对象时间线（GET /timeline） */
+export interface TimelineResponse {
+  object_type: string
+  object_id: string | number
+  events: TimelineEvent[]
+}
