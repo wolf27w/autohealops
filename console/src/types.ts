@@ -816,6 +816,28 @@ export interface ProjectResources {
   counts?: ProjectResourceCounts
 }
 
+/** 项目主机绑定（GET /projects/{id}/hosts） */
+export interface ProjectHostBinding {
+  id: number
+  host_id: number
+  host_name?: string | null
+  address?: string | null
+  permission?: string | null
+}
+
+/** 项目应用绑定（GET /projects/{id}/apps） */
+export interface ProjectAppBinding {
+  id: number
+  application_id: number
+  app_name?: string | null
+  runtime_type?: string | null
+  environment?: string | null
+  permission?: string | null
+}
+
+/** 项目资源绑定权限 */
+export type ProjectBindPermission = 'read' | 'operate' | 'manage'
+
 /** 时间线对象类型（GET /timeline?object_type=） */
 export type TimelineObjectType = 'alert' | 'ticket' | 'approval' | 'application' | 'host' | 'db' | 'cluster'
 
