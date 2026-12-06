@@ -2,7 +2,7 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 import { message, Modal } from 'antd'
 import type {
-  AiFeedbackData, Alert, AlertComment, Application, ApplicationHealth, ApplicationPayload, Approval, BatchDecideResult, Cluster, CustomTask, DashboardData, DutyOverride,
+  AiFeedbackData, Alert, AlertComment, Application, ApplicationHealth, ApplicationPayload, Approval, ApprovalDetailData, ApprovalListItem, ApprovalProjectBrief, BatchDecideResult, Cluster, CustomTask, DashboardData, DutyOverride,
   FaultDiagnosisItem, KnowledgeEntry, LogSource, NotificationConfig, NotificationLog, NotifyPolicy, OpResult, PageParams, PageResult, PlatformHealth, Ticket, TicketComment, TicketDetail, TicketStats, User, Workload,
 } from '../types'
 
@@ -1478,3 +1478,19 @@ export const updateApplication = (id: number, data: Partial<ApplicationPayload>)
 export const deleteApplication = (id: number) => http.delete(`/applications/${id}`)
 export const refreshApplication = (id: number) => http.post<ApplicationHealth>(`/applications/${id}/refresh`)
 export const getApplicationHealth = (id: number) => http.get<ApplicationHealth>(`/applications/${id}/health`)
+
+// ---------- 审批中心（A2-4） ----------
+export interface ApprovalCenterQuery {
+  status?: string
+  biz_type?: string
+  project_id?: number
+  page?: number
+  page_size?: number
+}
+export const listApprovalCenter = (params?: ApprovalCenterQuery) =>
+  http.get<PageResult<ApprovalListItem>>('/approvals', { params })
+export const getApprovalDetail = (id: number) => http.get<ApprovalDetailData>(`/approvals/${id}`)
+export const cancelApproval = (id: number, reason = '') =>
+  http.post<{ status: string }>(`/approvals/${id}/cancel`, { reason })
+export const executeApproval = (id: number) => http.post<{ status: string }>(`/approvals/${id}/execute`)
+export const listApprovalProjects = () => http.get<ApprovalProjectBrief[]>('/projects')

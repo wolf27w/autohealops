@@ -707,3 +707,56 @@ export interface ApplicationHealth {
   runtime_type: ApplicationRuntimeType
   target?: ApplicationTarget
 }
+
+// ============ 审批中心（A2-4：统一审批引擎多业务类型） ============
+export type ApprovalBizType = 'alert_repair' | 'db_change' | 'k8s_change' | 'vm_change' | 'ticket' | 'app_release'
+
+/** 列表项（GET /approvals） */
+export interface ApprovalListItem {
+  id: number
+  plan_id?: number | null
+  alert_id?: number | null
+  kind?: string | null
+  biz_type?: string | null
+  biz_id?: string | number | null
+  project_id?: number | null
+  action?: string | null
+  risk?: string | null
+  requested_by?: string | null
+  required_level?: number | null
+  status: string
+  approved_by?: string | null
+  execute_mode?: string | null
+  scheduled_at?: string | null
+  created_at?: string | null
+  decided_at?: string | number | null
+  alert_fault_type?: string | null
+  alert_resource?: string | null
+  alert_namespace?: string | null
+  alert_severity?: string | null
+}
+
+/** 详情（GET /approvals/{id}） */
+export interface ApprovalDetailData {
+  approval: ApprovalListItem & {
+    target?: unknown
+    result?: string | null
+    executed_at?: string | null
+    comments?: string | null
+  }
+  plan_summary?: string | null
+  risk_level?: string | null
+  alert?: {
+    fault_type: string
+    resource_name: string
+    namespace: string
+    severity: string
+    message: string
+  } | null
+}
+
+/** 审批页项目下拉（GET /projects 的最小字段） */
+export interface ApprovalProjectBrief {
+  id: number
+  name: string
+}
