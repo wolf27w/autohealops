@@ -434,6 +434,9 @@ async def approve(approval_id: int, user_id: int, comment: str = "", execute_mod
 
         user_row = await session.get(User, user_id)
         username = user_row.username if user_row else str(user_id)
+        # A2 四眼：申请人不能审批自己的单据
+        if approval.requested_by and approval.requested_by == username:
+            return "forbidden_self"
         # 审批人身份校验：操作者须在本单审批人内（当前节点有 receivers 时还须在其中；管理员放行）
         deny = _check_approver_permission(approval, username, is_admin=bool(user_row and user_row.role == "admin"))
         if deny:
@@ -663,6 +666,9 @@ async def reject(approval_id: int, user_id: int, comment: str = "") -> str:
 
         user_row = await session.get(User, user_id)
         username = user_row.username if user_row else str(user_id)
+        # A2 四眼：申请人不能拒绝自己的单据
+        if approval.requested_by and approval.requested_by == username:
+            return "forbidden_self"
         # 审批人身份校验：操作者须在本单审批人内（管理员放行）
         deny = _check_approver_permission(approval, username, is_admin=bool(user_row and user_row.role == "admin"))
         if deny:

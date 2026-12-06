@@ -36,10 +36,10 @@
 
 | ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
 |---|---|---|---|---|---|
-| A2 | 统一审批引擎 | in_progress | 40% | A3/A4 | 模型/迁移已落地；API + 执行分发待做 |
+| A2 | 统一审批引擎 | in_progress | 65% | A3/A4 | 泛化创建/decide/cancel/execute 已落地；K8s/VM/发布执行器待接 |
 | A2-1 | approvals 泛化模型/迁移 | done | 100% | — | 迁移 `p1a2b2c3d4e5` + 回填 |
-| A2-2 | 状态机/四眼/参数哈希 | pending | 60% | A2-1 | 条件更新、decide 统一 |
-| A2-3 | 执行分发（db/k8s/vm/ticket/release） | pending | 10% | A2-2 | 分发表 + handler |
+| A2-2 | 状态机/四眼/参数哈希 | in_progress | 85% | A2-1 | 统一 decide + 自审批拦截 + params_hash 重算 |
+| A2-3 | 执行分发（db/k8s/vm/ticket/release） | in_progress | 55% | A2-2 | db/ticket/alert_repair 已接；k8s/vm/release 占位 |
 | A2-4 | 审批中心 UI | pending | 40% | A2-2 | tabs/项目筛选/批量 |
 | A3 | 项目权限 PDP | in_progress | 70% | C1 | 统一 `check_permission`；接入点收口 |
 | A3-1 | `project_hosts`/`project_app_env` | done | 100% | — | 迁移 + 模型 + 绑定 API |
@@ -49,9 +49,9 @@
 | A4-1 | 告警 active key | done | 100% | — | 复用 `alerts.dedup_key` 生成列（实现偏差已记录） |
 | A4-2 | 工单/审批/执行幂等 | pending | 20% | A2 | 幂等键 + 条件更新 |
 | A4-3 | outbox 重试 | in_progress | 70% | — | 表 + 消费者已建；待业务接入 topic |
-| C1 | Application 模型 | in_progress | 55% | A3 | 后端完成，UI/运行时探测待做 |
+| C1 | Application 模型 | in_progress | 80% | A3 | 后端 + 前端应用中心完成；运行时探测待接 |
 | C1-1 | applications 表/模型 | done | 100% | — | 迁移 + 模型 |
-| C1-2 | 应用 API/UI | in_progress | 50% | C1-1 | CRUD API 完成；4 runtime 表单待做 |
+| C1-2 | 应用 API/UI | in_progress | 80% | C1-1 | CRUD + 4 runtime 表单完成；健康探测占位 |
 
 ### Phase 2
 

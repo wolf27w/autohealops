@@ -3381,6 +3381,38 @@
           },
           {
             "in": "query",
+            "name": "biz_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Biz Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -3428,7 +3460,7 @@
         "summary": "List Approvals"
       },
       "post": {
-        "description": "创建审批（先评估决策级别）",
+        "description": "创建审批。\n\n- 传 `biz_type`（且无 plan_id）：走统一审批引擎（A2）\n- 其余：保持旧行为，按 plan_id 评估决策级别（告警修复审批）",
         "operationId": "post_api_v1_approvals",
         "requestBody": {
           "content": {
@@ -3671,6 +3703,60 @@
         "summary": "Add Approver"
       }
     },
+    "/api/v1/approvals/{approval_id}/cancel": {
+      "post": {
+        "description": "取消审批（申请人或 admin；仅 pending/approved 未执行）。",
+        "operationId": "post_api_v1_approvals_approval_id_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "title": "Approval Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Approval"
+      }
+    },
     "/api/v1/approvals/{approval_id}/decide": {
       "post": {
         "description": "平台内审批（action=approve|reject；approve 可指定 execute_mode=immediate|scheduled + scheduled_at）",
@@ -3723,6 +3809,49 @@
           }
         ],
         "summary": "Decide"
+      }
+    },
+    "/api/v1/approvals/{approval_id}/execute": {
+      "post": {
+        "description": "手动触发已通过审批的执行（执行器幂等，重复调用不会二次执行）。",
+        "operationId": "post_api_v1_approvals_approval_id_execute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "title": "Approval Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Execute Approval"
       }
     },
     "/api/v1/approvals/{approval_id}/transfer": {

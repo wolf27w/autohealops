@@ -8,15 +8,46 @@ from sqlalchemy import select
 from app.core.database import async_session
 from app.middleware.permission import require_admin, require_any_user, require_operator
 from app.models import Alert, Approval, RepairPlan, User
-from app.services import approval_service, system_setting_service
+from app.services import approval_engine_service, approval_service, system_setting_service
 from app.services.decision_engine import evaluate_plan
 
 router = APIRouter(prefix="/api/v1/approvals")
 
 
+def _approval_target(a: Approval):
+    """读取 target_json：兼容 {target,params} 包装与裸 target。"""
+    try:
+        data = json.loads(a.target_json or "{}")
+    except (TypeError, ValueError):
+        return None
+    if isinstance(data, dict) and isinstance(data.get("target"), dict):
+        return data["target"]
+    return data or None
+
+
 @router.post("")
 async def create_approval(payload: dict, user=Depends(require_operator)):
-    """创建审批（先评估决策级别）"""
+    """创建审批。
+
+    - 传 `biz_type`（且无 plan_id）：走统一审批引擎（A2）
+    - 其余：保持旧行为，按 plan_id 评估决策级别（告警修复审批）
+    """
+    if payload.get("biz_type") and not payload.get("plan_id"):
+        result = await approval_engine_service.create_generic(
+            biz_type=payload.get("biz_type"),
+            biz_id=payload.get("biz_id"),
+            project_id=payload.get("project_id"),
+            target=payload.get("target") or {},
+            action=payload.get("action") or "",
+            params=payload.get("params") or {},
+            risk=payload.get("risk") or "medium",
+            user=user,
+            comment=payload.get("comment") or "",
+        )
+        if not result.get("ok"):
+            return {"code": result.get("code", 400),
+                    "message": result.get("message", "创建失败"), "data": None}
+        return {"code": 200, "message": "success", "data": result}
     plan_id = payload.get("plan_id", 0)
     decision = await evaluate_plan(plan_id)
     level_map = {"auto": 0, "auto_with_log": 1, "auto_with_confirm": 2,
@@ -29,7 +60,9 @@ async def create_approval(payload: dict, user=Depends(require_operator)):
 
 
 @router.get("")
-async def list_approvals(status: str | None = None, page: int = 1, page_size: int = 20, user=Depends(require_any_user)):
+async def list_approvals(status: str | None = None, biz_type: str | None = None,
+                         project_id: int | None = None,
+                         page: int = 1, page_size: int = 20, user=Depends(require_any_user)):
     """审批列表：同一 pod（资源名+命名空间）去重（保留最新一张）+ 分页
 
     status 可选值：pending / approved / rejected / cancelled / ...；
@@ -48,6 +81,10 @@ async def list_approvals(status: str | None = None, page: int = 1, page_size: in
         query = select(Approval).order_by(Approval.id.desc())
         # D4/H7：人工协助单不再作为审批展示（统一排除，保证统计数字口径一致）
         query = query.where(Approval.kind != "manual_assist")
+        if biz_type:
+            query = query.where(Approval.biz_type == biz_type)
+        if project_id:
+            query = query.where(Approval.project_id == project_id)
         if status == "handled":
             query = query.where(Approval.status != "pending")
         elif status:
@@ -78,6 +115,8 @@ async def list_approvals(status: str | None = None, page: int = 1, page_size: in
     page_items = deduped[start:start + page_size]
     items = [
         {"id": a.id, "plan_id": a.plan_id, "alert_id": a.alert_id, "kind": a.kind,
+         "biz_type": a.biz_type, "biz_id": a.biz_id, "project_id": a.project_id,
+         "action": a.action, "risk": a.risk, "requested_by": a.requested_by,
          "required_level": a.required_level, "status": a.status,
          "approved_by": a.approved_by, "execute_mode": a.execute_mode,
          "scheduled_at": str(a.scheduled_at) if a.scheduled_at else "",
@@ -164,6 +203,10 @@ async def get_approval(approval_id: int, user=Depends(require_any_user)):
         return {"code": 404, "message": "审批不存在", "data": None}
     return {"code": 200, "message": "success", "data": {
         "approval": {"id": a.id, "plan_id": a.plan_id, "alert_id": a.alert_id, "kind": a.kind,
+                     "biz_type": a.biz_type, "biz_id": a.biz_id, "project_id": a.project_id,
+                     "action": a.action, "risk": a.risk, "requested_by": a.requested_by,
+                     "target": _approval_target(a), "result": a.result,
+                     "executed_at": str(a.executed_at) if a.executed_at else "",
                      "required_level": a.required_level, "status": a.status,
                      "approved_by": a.approved_by, "comments": a.comments},
         "plan_summary": plan.plan_json[:200] if plan else "",
@@ -178,17 +221,43 @@ async def decide(approval_id: int, payload: dict, user=Depends(require_operator)
     """平台内审批（action=approve|reject；approve 可指定 execute_mode=immediate|scheduled + scheduled_at）"""
     action = payload.get("action", "")
     comment = payload.get("comment", "")
-    if action == "approve":
-        status = await approval_service.approve(
-            approval_id, user.id, comment,
-            payload.get("execute_mode", "immediate"),
-            payload.get("scheduled_at", ""),
-        )
-    elif action == "reject":
-        status = await approval_service.reject(approval_id, user.id, comment)
-    else:
+    if action not in ("approve", "reject"):
         return {"code": 400, "message": "action 必须是 approve 或 reject", "data": None}
+    status = await approval_engine_service.decide(
+        approval_id, user.id, action, comment,
+        payload.get("execute_mode", "immediate"), payload.get("scheduled_at", ""),
+    )
+    if status == "not_found":
+        return {"code": 404, "message": "审批不存在", "data": None}
+    if status == "forbidden_self":
+        return {"code": 403, "message": "申请人不能审批自己的单据", "data": {"status": status}}
     # 非本单审批人：approval_service 校验不通过时返回 forbidden（不再静默记票）
     if status == "forbidden":
         return {"code": 403, "message": "你不是该审批单的审批人，无权处理", "data": {"status": status}}
+    return {"code": 200, "message": "success", "data": {"status": status}}
+
+
+@router.post("/{approval_id}/cancel")
+async def cancel_approval(approval_id: int, payload: dict, user=Depends(require_any_user)):
+    """取消审批（申请人或 admin；仅 pending/approved 未执行）。"""
+    status = await approval_engine_service.cancel(
+        approval_id, user.id, (payload or {}).get("reason", ""),
+    )
+    if status == "not_found":
+        return {"code": 404, "message": "审批不存在", "data": None}
+    if status == "forbidden":
+        return {"code": 403, "message": "只有申请人或管理员可取消", "data": None}
+    return {"code": 200, "message": "success", "data": {"status": status}}
+
+
+@router.post("/{approval_id}/execute")
+async def execute_approval(approval_id: int, user=Depends(require_operator)):
+    """手动触发已通过审批的执行（执行器幂等，重复调用不会二次执行）。"""
+    async with async_session() as session:
+        a = await session.get(Approval, approval_id)
+    if not a:
+        return {"code": 404, "message": "审批不存在", "data": None}
+    if user.role != "admin" and a.requested_by != user.username:
+        return {"code": 403, "message": "仅申请人或管理员可触发执行", "data": None}
+    status = await approval_engine_service.execute_approval(approval_id)
     return {"code": 200, "message": "success", "data": {"status": status}}
