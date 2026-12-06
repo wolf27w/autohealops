@@ -60,7 +60,7 @@
 | A1 | 网关路由清单去环 | pending | 45% | — | 静态 `routes.json` + strict |
 | A1-1 | 生成脚本/静态加载 | pending | 0% | — | `gen_gateway_routes.py` |
 | A1-2 | strict/fail-closed | pending | 0% | A1-1 | 配置 + 启动逻辑 |
-| B1 | AgentEndpoint 模型 | pending | 20% | A3 | 统一表 + K8s 回填 |
+| B1 | AgentEndpoint 模型 | in_progress | 70% | A3 | 表/API/K8s 同步已落地；B2 安装向导待做 |
 | B2 | 接入向导 | pending | 15% | B1/B3 | 4 种安装模板 |
 | B3 | Agent runtime 抽象 | pending | 15% | B1 | `internal/runtime` + 适配器 |
 | E1 | Docker adapter | pending | 0% | B3/C1 | 容器列表/启停/日志/stats |

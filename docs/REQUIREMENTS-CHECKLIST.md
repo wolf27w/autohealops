@@ -38,7 +38,7 @@
 
 | ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
 |---|---|---|---|---|---|---|
-| B1 | AgentEndpoint 统一模型 | P0 | 2 | 🟡 20% | A3 | 统一表 + K8s 回填 |
+| B1 | AgentEndpoint 统一模型 | P0 | 2 | 🟡 70% | A3 | 表/迁移/API/K8s 同步完成；B2 安装向导待做 |
 | B2 | 接入向导（K8s/Docker/Swarm/Host） | P0 | 2 | 🟡 15% | B1/B3 | 4 种安装模板、状态轮询 |
 | B3 | Agent runtime 抽象（`--runtime`） | P0 | 2 | 🟡 15% | B1 | `internal/runtime` + k8s/docker/host 适配器 |
 | B4 | 证书/版本管理（90 天 + 自动续期 + 吊销） | P1 | 2 | 🟡 10% | B1 | `RenewAgentCert`、CRL、证书字段 |
@@ -160,6 +160,7 @@
 | 2026-12-04 | 候选区 | PKI/安全加固/证书续期暂不并入基线 |
 | 2026-12-06 | Phase 1 地基落地 | A3-1/C1-1 迁移 `p1a3c1b2c3d4`；PDP 服务 + 项目绑定 API + 应用 CRUD |
 | 2026-12-06 | Phase 1 第二批 | A2-1 迁移 `p1a2b2c3d4e5`；A4-3 迁移 `p1a4c3d4e5f6` + 幂等/outbox 服务；A4-1 复用 alerts.dedup_key |
+| 2026-12-06 | B1 统一端点 | 迁移 `p2b1c2d3e4f5` agent_endpoints + K8s 回填；4 runtime 登记/轮换/吊销 API |
 
 ---
 
