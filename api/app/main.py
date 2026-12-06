@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.api import (
     agent, ai_proxy, alert_policies, alert_silences, alerts, approvals, approval_flows, audit, auth, batch, clusters, custom_tasks, db_approvals, db_connections,
-    db_diagnose_batch, db_diagnosis, decisions, eval, diagnostic, executions, external_access, fault_diagnosis, im_groups, in_app_messages, inspections, knowledge, log_alert_rules, log_sources, logs, mcp, monitoring, notifications, on_duty, permissions,
+    db_diagnose_batch, db_diagnosis, decisions, eval, diagnostic, executions, external_access, fault_diagnosis, findings, im_groups, in_app_messages, inspections, knowledge, log_alert_rules, log_sources, logs, mcp, monitoring, notifications, on_duty, permissions,
     applications, agent_endpoints, projects, release, repair_records, report_schedules, resource_alert_rules, resource_governance, resource_governance_ctl, resources, screens, self_heal_rules, service_accounts, stats, tasks, terminal, tickets, trace, users, watch, webhooks,
 
     workload_logs,
@@ -395,6 +395,10 @@ async def startup_tasks() -> None:
     from app.services.agent_endpoint_service import sync_from_clusters as _sync_agent_endpoints
     _background_tasks.append(asyncio.create_task(
         _interval_worker("Agent endpoint 同步", 30, _sync_agent_endpoints, 60.0)))
+    # D2 Evidence Bus 保留期清理（每日，默认 30 天）
+    from app.services.evidence_service import purge_old as _purge_findings
+    _background_tasks.append(asyncio.create_task(
+        _interval_worker("证据库保留期清理", 86400, _purge_findings, 300.0)))
     # R13 熔断体检（每小时）：auto 模板采纳率 <40% 或无效 ≥3 次 → 降级 draft + 通知管理员
     from app.services.prompt_health_service import sweep as prompt_health_sweep
     _background_tasks.append(asyncio.create_task(
@@ -780,6 +784,7 @@ app.include_router(permissions.router)
 app.include_router(projects.router)
 app.include_router(applications.router)
 app.include_router(agent_endpoints.router)
+app.include_router(findings.router)
 app.include_router(release.router)
 app.include_router(db_connections.router)
 app.include_router(db_approvals.router)

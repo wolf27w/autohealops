@@ -73,7 +73,7 @@
 | ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
 |---|---|---|---|---|---|
 | D1 | Orchestrator | pending | 20% | D2/D3 | 调度/预算/合并 |
-| D2 | Evidence Bus | pending | 20% | A2 | `findings` 表 + API |
+| D2 | Evidence Bus | in_progress | 85% | A2 | 表/API/聚合/保留期完成；Agent 写入待接 |
 | D3 | App/DB Agent | pending | 40% | D2 | 封装现有工具 |
 | D4 | 深度诊断报告 | pending | 45% | D1/D3 | 判定 + 补采清单 |
 | F2 | 工单审批打通 | pending | 25% | A2 | `biz_type=ticket` |

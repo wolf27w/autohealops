@@ -56,7 +56,7 @@
 | ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
 |---|---|---|---|---|---|---|
 | D1 | Orchestrator（调度/预算/合并） | P1 | 3 | 🟡 20% | D2/D3 | 总控服务 + 预算 |
-| D2 | Evidence Bus + Finding schema | P1 | 3 | 🟡 20% | A2 | `findings` 表 + API |
+| D2 | Evidence Bus + Finding schema | P1 | 3 | 🟡 85% | A2 | 表/API/聚合/清理完成；Agent 写入待接 |
 | D3 | App Agent / DB Agent | P1 | 3 | 🟡 40% | D2 | 封装现有工具为 Agent |
 | D4 | 深度诊断报告（根因/证据/回滚） | P1 | 3 | 🟡 45% | D1/D3 | 判定 + 证据不足补采 |
 | D5 | Host/Docker/Log Agent | P2 | 4 | 🟠 0% | E1/F1 | 运行时/日志证据 |
@@ -164,6 +164,7 @@
 | 2026-12-06 | A2-2/2-3 + C1-2 | 审批统一引擎（decide/cancel/execute、四眼、params_hash、执行分发）；应用中心前端 |
 | 2026-12-06 | A1 网关路由 | `gen_gateway_routes.py` + edge/routes.json + strict/fail-closed + CI 一致性检查 |
 | 2026-12-06 | A3-2/A3-3 + A4-2 | 主机 ACL 并入项目绑定、列表行级过滤；工单/外部建单/审批创建支持 Idempotency-Key |
+| 2026-12-06 | D2 Evidence Bus | 迁移 `p3d2e5f6a7b8` findings + 写入/查询/聚合/保留期 API |
 
 ---
 
