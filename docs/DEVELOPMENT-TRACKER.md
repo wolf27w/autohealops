@@ -43,7 +43,7 @@
 | A2-4 | 审批中心 UI | done | 90% | A2-2 | 页面已完成；加签/转办沿用旧页 |
 | A3 | 项目权限 PDP | in_progress | 80% | C1 | hosts/db/apps 已接；resources 集群侧沿用原逻辑 |
 | A3-1 | `project_hosts`/`project_app_env` | done | 100% | — | 迁移 + 模型 + 绑定 API |
-| A3-2 | 主机/应用 ACL | in_progress | 80% | A3-1 | 主机旧分组 ACL ∪ project_hosts；应用/DB 已接 |
+| A3-2 | 主机/应用 ACL | in_progress | 95% | A3-1 | ACL + 项目资源绑定 UI 完成；联调待做 |
 | A3-3 | 行级过滤 | in_progress | 75% | A3-2 | hosts/db/applications/agent-endpoints 已过滤 |
 | A4 | 一致性与幂等 | in_progress | 60% | — | 工单/审批创建已接 Idempotency-Key；执行幂等已由条件更新保证 |
 | A4-1 | 告警 active key | done | 100% | — | 复用 `alerts.dedup_key` 生成列（实现偏差已记录） |
@@ -66,7 +66,7 @@
 | E1 | Docker adapter | pending | 0% | B3/C1 | 容器列表/启停/日志/stats |
 | E2 | Host/JAR adapter | pending | 30% | B3/C1 | systemd/JAR 生命周期 |
 | C2 | 资源/应用中心 | in_progress | 75% | C1/A3 | 资源总览页 + 应用中心已完成 |
-| C3 | 跨域时间线 | in_progress | 90% | C2 | API + Timeline 组件/页面完成；详情页嵌入待做 |
+| C3 | 跨域时间线 | in_progress | 95% | C2 | API + 组件/页面 + 应用详情嵌入完成 |
 
 ### Phase 3
 

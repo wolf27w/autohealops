@@ -4,7 +4,7 @@ import { message, Modal } from 'antd'
 import type {
   AgentEndpoint, AgentEndpointCreated, AgentEndpointDetail, AgentEndpointPayload, AgentInstallInfo,
   AiFeedbackData, Alert, AlertComment, Application, ApplicationHealth, ApplicationPayload, Approval, ApprovalDetailData, ApprovalListItem, ApprovalProjectBrief, BatchDecideResult, Cluster, CustomTask, DashboardData, DutyOverride,
-  FaultDiagnosisItem, KnowledgeEntry, LogSource, NotificationConfig, NotificationLog, NotifyPolicy, OpResult, PageParams, PageResult, PlatformHealth, ProjectBrief, ProjectResources, Ticket, TicketComment, TicketDetail, TicketStats, TimelineObjectType, TimelineResponse, User, Workload,
+  FaultDiagnosisItem, KnowledgeEntry, LogSource, NotificationConfig, NotificationLog, NotifyPolicy, OpResult, PageParams, PageResult, PlatformHealth, ProjectAppBinding, ProjectBindPermission, ProjectBrief, ProjectHostBinding, ProjectResources, Ticket, TicketComment, TicketDetail, TicketStats, TimelineObjectType, TimelineResponse, User, Workload,
 } from '../types'
 
 const api = axios.create({
@@ -1507,6 +1507,22 @@ export interface TimelineQuery {
 }
 export const getTimeline = (params: TimelineQuery) =>
   http.get<TimelineResponse>('/timeline', { params })
+
+// ---------- A3-2 项目资源绑定（主机 / 应用） ----------
+export const getProjectHosts = (id: number) =>
+  http.get<ProjectHostBinding[]>(`/projects/${id}/hosts`)
+export const bindProjectHosts = (id: number, data: { host_ids: number[]; permission: ProjectBindPermission }) =>
+  http.post(`/projects/${id}/hosts`, data)
+export const unbindProjectHost = (id: number, hostId: number) =>
+  http.delete(`/projects/${id}/hosts/${hostId}`)
+export const getProjectApps = (id: number) =>
+  http.get<ProjectAppBinding[]>(`/projects/${id}/apps`)
+export const bindProjectApps = (
+  id: number,
+  data: { application_ids: number[]; environment: string; permission: ProjectBindPermission },
+) => http.post(`/projects/${id}/apps`, data)
+export const unbindProjectApp = (id: number, appId: number, environment: string) =>
+  http.delete(`/projects/${id}/apps/${appId}`, { params: { environment } })
 
 // ---------- B2 Agent 接入 ----------
 export interface AgentEndpointQuery {

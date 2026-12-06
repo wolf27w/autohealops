@@ -62,6 +62,7 @@ const AgentEval = lazy(() => import('./pages/AgentEval'))
 const ExecutionsPage = lazy(() => import('./pages/ExecutionsPage'))       // H9/D5：执行与审批记录 → 只展示执行明细
 const ExecutionDetail = lazy(() => import('./pages/ExecutionDetail'))
 // 平台
+const ProjectResources = lazy(() => import('./pages/ProjectResources'))
 const UserPermission = lazy(() => import('./pages/UserPermission'))
 const PlatformAI = lazy(() => import('./pages/PlatformAI'))
 const AuditTrace = lazy(() => import('./pages/AuditTrace'))
@@ -191,6 +192,7 @@ export default function App() {
         <Route path="diagnose/executions/:planId" element={<ExecutionDetail />} />
 
         {/* ===== 平台 ===== */}
+        <Route path="platform/projects" element={guard('/platform/projects', <ProjectResources />)} />
         <Route path="platform/users" element={guard('/platform/users', <UserPermission />)} />
         <Route path="platform/ai" element={guard('/platform/ai', <PlatformAI />)} />
         <Route path="platform/notifications" element={guard('/platform/notifications', <NotificationCenter />)} />

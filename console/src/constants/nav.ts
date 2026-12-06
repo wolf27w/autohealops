@@ -66,6 +66,7 @@ export const NAV: NavGroup[] = [
   {
     key: 'g-platform', label: '平台', icon: 'SettingOutlined',
     children: [
+      { key: '/platform/projects', label: '项目资源', icon: 'ApartmentOutlined', minRole: 'admin' },
       { key: '/platform/users', label: '用户与权限', icon: 'UserOutlined', minRole: 'admin' },
       { key: '/platform/ai', label: 'AI 配置与知识库', icon: 'RobotOutlined', minRole: 'admin' },
       { key: '/platform/notifications', label: '通知配置', icon: 'NotificationOutlined', minRole: 'admin' },

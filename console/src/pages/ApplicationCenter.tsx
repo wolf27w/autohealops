@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ColumnsType } from 'antd/es/table'
 import {
-  Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, message,
+  Button, Card, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, message,
 } from 'antd'
 import { PlusOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons'
 import type { Application, ApplicationPayload, ApplicationRuntimeType, ApplicationStatus, ApplicationTarget } from '../types'
@@ -12,6 +12,7 @@ import {
   refreshApplication, getProjects,
 } from '../services/api'
 import { ENV_OPTIONS, envColor, envLabel } from '../utils/env'
+import Timeline from '../components/Timeline'
 
 const RUNTIME_META: Record<ApplicationRuntimeType, { label: string; color: string }> = {
   k8s: { label: 'K8s', color: 'blue' },
@@ -155,6 +156,7 @@ export default function ApplicationCenter() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Application | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [timelineApp, setTimelineApp] = useState<Application | null>(null)
   const [form] = Form.useForm<AppFormValues>()
   const runtimeType: ApplicationRuntimeType = Form.useWatch('runtime_type', form) || 'k8s'
 
@@ -306,11 +308,12 @@ export default function ApplicationCenter() {
       render: (v: string) => fmtTime(v),
     },
     {
-      title: '操作', key: 'actions', width: 220,
+      title: '操作', key: 'actions', width: 280,
       render: (_: unknown, r) => (
         <Space size="small">
           <Button type="link" size="small" onClick={() => openEdit(r)}>编辑</Button>
           <Button type="link" size="small" icon={<SyncOutlined />} onClick={() => onRefreshHealth(r)}>刷新健康</Button>
+          <Button type="link" size="small" onClick={() => setTimelineApp(r)}>时间线</Button>
           <Popconfirm
             title="删除应用"
             description={`确认删除「${r.name}」？`}
@@ -549,6 +552,18 @@ export default function ApplicationCenter() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <Drawer
+        title={timelineApp ? `时间线 · ${timelineApp.name}` : '时间线'}
+        width={520}
+        open={!!timelineApp}
+        onClose={() => setTimelineApp(null)}
+        destroyOnClose
+      >
+        {timelineApp ? (
+          <Timeline objectType="application" objectId={timelineApp.id} />
+        ) : null}
+      </Drawer>
     </div>
   )
 }
