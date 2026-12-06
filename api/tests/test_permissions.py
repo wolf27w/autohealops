@@ -31,6 +31,8 @@ PUBLIC_ALLOWLIST = {
     ("GET", "/internal/routes"),                          # 内部令牌 X-Internal-Token；仅网关调用
     ("POST", "/api/v1/alerts/{alert_id}/auto-process"),   # 内部令牌 X-Internal-Token
     ("POST", "/api/v1/alerts/{alert_id}/recovery-notify"),# 内部令牌 X-Internal-Token
+    # F2：审批引擎回写工单状态，内部令牌 X-Internal-Token（无平台用户上下文）
+    ("POST", "/api/v1/tickets/{ticket_id}/approval-callback"),
     ("GET", "/api/v1/external/tickets"),                  # 外部令牌 X-External-Token
     ("POST", "/api/v1/external/tickets"),                 # 外部令牌 X-External-Token
     ("GET", "/api/v1/stats/dashboard/stream"),            # SSE，?token= JWT

@@ -2,8 +2,11 @@
 """工单 API（N1 平台内部工单）"""
 from fastapi import APIRouter, Depends, Header
 
+from app.core.config import settings
+from app.core.database import async_session
 from app.middleware.permission import require_admin, require_any_user, require_operator
-from app.services import ticket_service
+from app.models import Approval, Ticket
+from app.services import approval_engine_service, ticket_service
 
 router = APIRouter(prefix="/api/v1/tickets")
 
@@ -86,6 +89,71 @@ async def create_from_approval(approval_id: int, user=Depends(require_operator))
     t = r["ticket"]
     return {"code": 200, "message": "success",
             "data": {"id": t.id, "ticket_no": t.ticket_no, "status": t.status, "existed": bool(r.get("existed"))}}
+
+
+@router.post("/{ticket_id}/request-approval")
+async def request_ticket_approval(ticket_id: int, payload: dict, user=Depends(require_operator)):
+    """F2：工单发起审批（biz_type=ticket），并发后工单置 pending_approval。"""
+    async with async_session() as session:
+        ticket = await session.get(Ticket, ticket_id)
+    if not ticket:
+        return {"code": 404, "message": "工单不存在", "data": None}
+    if ticket.status in ("resolved", "closed", "rejected"):
+        return {"code": 400, "message": f"工单状态 {ticket.status} 不允许发起审批", "data": None}
+    result = await approval_engine_service.create_generic(
+        biz_type="ticket", biz_id=ticket_id,
+        project_id=payload.get("project_id"),
+        target=payload.get("target") or {"ticket_id": ticket_id},
+        action=payload.get("action") or "ticket_approve",
+        params={"ticket_id": ticket_id},
+        risk=payload.get("risk") or "medium",
+        user=user, comment=payload.get("comment") or "",
+    )
+    if not result.get("ok"):
+        return {"code": result.get("code", 400), "message": result.get("message", "发起审批失败"), "data": None}
+    async with async_session() as session:
+        ticket = await session.get(Ticket, ticket_id)
+        ticket.status = "pending_approval"
+        await session.commit()
+    return {"code": 200, "message": "success", "data": result}
+
+
+@router.get("/{ticket_id}/approvals")
+async def list_ticket_approvals(ticket_id: int, user=Depends(require_any_user)):
+    """工单关联的审批单（biz_type=ticket）。"""
+    from sqlalchemy import select
+    async with async_session() as session:
+        rows = list((await session.execute(
+            select(Approval).where(Approval.biz_type == "ticket", Approval.biz_id == ticket_id)
+            .order_by(Approval.id.desc())
+        )).scalars())
+    return {"code": 200, "message": "success", "data": [
+        {"id": a.id, "status": a.status, "action": a.action, "risk": a.risk,
+         "requested_by": a.requested_by, "created_at": str(a.created_at),
+         "decided_at": a.decided_at or "", "result": a.result or ""}
+        for a in rows
+    ]}
+
+
+@router.post("/{ticket_id}/approval-callback")
+async def ticket_approval_callback(ticket_id: int, payload: dict,
+                                   x_internal_token: str | None = Header(None)):
+    """内部：审批引擎回调回写工单状态（X-Internal-Token）。"""
+    token = settings.internal_token or settings.jwt_secret_key
+    if not x_internal_token or x_internal_token != token:
+        return {"code": 401, "message": "未认证", "data": None}
+    mapping = {"pending": "pending_approval", "approved": "in_progress",
+               "rejected": "rejected", "cancelled": "open"}
+    target = mapping.get(payload.get("status", ""))
+    if not target:
+        return {"code": 400, "message": "status 非法", "data": None}
+    async with async_session() as session:
+        ticket = await session.get(Ticket, ticket_id)
+        if not ticket:
+            return {"code": 404, "message": "工单不存在", "data": None}
+        ticket.status = target
+        await session.commit()
+    return {"code": 200, "message": "success", "data": {"status": target}}
 
 
 @router.get("/{ticket_id}")
