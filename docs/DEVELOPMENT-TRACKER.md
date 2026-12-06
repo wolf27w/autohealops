@@ -84,7 +84,7 @@
 |---|---|---|---|---|---|
 | E3 | Swarm adapter | pending | 0% | E1/B3 | service/task/node |
 | F1 | Log Agent | pending | 35% | D2 | 日志模式/异常聚类 |
-| H1 | TCP 隧道 | pending | 0% | B3 | 流 + 白名单 |
+| H1 | TCP 隧道 | in_progress | 35% | B3 | agent 侧白名单/拨号/中继完成；hub 流 + API 待接 |
 | H2 | 北京/上海验证 | pending | 0% | H1 | 部署/延迟验证 |
 
 ### Phase 5
