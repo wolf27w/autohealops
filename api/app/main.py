@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app.api import (
     agent, ai_proxy, alert_policies, alert_silences, alerts, approvals, approval_flows, audit, auth, batch, clusters, custom_tasks, db_approvals, db_connections,
     db_diagnose_batch, db_diagnosis, decisions, eval, diagnostic, executions, external_access, fault_diagnosis, findings, im_groups, in_app_messages, inspections, knowledge, log_alert_rules, log_sources, logs, mcp, monitoring, notifications, on_duty, permissions,
-    applications, agent_endpoints, projects, release, repair_records, report_schedules, resource_alert_rules, resource_governance, resource_governance_ctl, resources, screens, self_heal_rules, service_accounts, stats, tasks, terminal, tickets, trace, users, watch, webhooks,
+    applications, agent_endpoints, projects, release, repair_records, report_schedules, resource_alert_rules, resource_governance, resource_governance_ctl, resources, screens, self_heal_rules, service_accounts, stats, tasks, terminal, tickets, timeline, trace, users, watch, webhooks,
 
     workload_logs,
     oracle_clients,)
@@ -785,6 +785,7 @@ app.include_router(projects.router)
 app.include_router(applications.router)
 app.include_router(agent_endpoints.router)
 app.include_router(findings.router)
+app.include_router(timeline.router)
 app.include_router(release.router)
 app.include_router(db_connections.router)
 app.include_router(db_approvals.router)
