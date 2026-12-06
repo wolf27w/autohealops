@@ -66,7 +66,7 @@
 | E1 | Docker adapter | pending | 0% | B3/C1 | 容器列表/启停/日志/stats |
 | E2 | Host/JAR adapter | pending | 30% | B3/C1 | systemd/JAR 生命周期 |
 | C2 | 资源/应用中心 | pending | 15% | C1/A3 | 聚合 API + 页面 |
-| C3 | 跨域时间线 | pending | 55% | C2 | 对象级 timeline |
+| C3 | 跨域时间线 | in_progress | 75% | C2 | 对象级 API 完成；Timeline UI 待做 |
 
 ### Phase 3
 
