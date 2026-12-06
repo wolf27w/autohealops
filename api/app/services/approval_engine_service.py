@@ -19,7 +19,7 @@ from app.core.database import async_session
 from app.core.security import generate_trace_id
 from app.models import Approval, DbApprovalRequest, Ticket, User
 from app.services import approval_service, audit_service
-from app.services.user_permission_service import check_permission
+from app.services.user_permission_service import check_permission, get_project_role
 
 BIZ_TYPES = ("alert_repair", "db_change", "k8s_change", "vm_change", "ticket", "app_release", "manual_assist")
 RISK_LEVELS = ("low", "medium", "high", "critical")
@@ -91,7 +91,12 @@ async def create_generic(biz_type: str, biz_id: int | None, project_id: int | No
     # 权限：项目内 operate；target 无法映射资源时仅 admin
     resource = target_resource(target)
     if resource is None:
-        if user.role != "admin":
+        # 工单/人工类审批没有集群/主机/DB 目标：按项目角色校验
+        if biz_type == "ticket" and project_id:
+            role = await get_project_role(user, project_id)
+            if role not in ("operate", "manager"):
+                return {"ok": False, "code": 403, "message": "需要项目 operate 及以上权限"}
+        elif user.role != "admin":
             return {"ok": False, "code": 422, "message": "target 需包含 app_id/db_conn_id/host_id/cluster_id 之一"}
     else:
         rtype, rid, ns = resource
@@ -211,6 +216,7 @@ async def decide(approval_id: int, user_id: int, action: str, comment: str = "",
             current.comments = comment
             current.decided_at = time.strftime("%Y-%m-%d %H:%M:%S")
             await session.commit()
+            await _sync_ticket(current.biz_type, current.biz_id, "rejected")
             await _audit_decide(current, "reject", username, comment)
             return "rejected"
 
@@ -252,6 +258,7 @@ async def cancel(approval_id: int, user_id: int, reason: str = "") -> str:
         current.status = next_state(current.status, "cancel")
         current.result = (current.result or "") + f"\n取消原因：{reason}" if reason else current.result
         await session.commit()
+    await _sync_ticket(current.biz_type, current.biz_id, "open")
     await audit_service.create_audit_record(
         generate_trace_id(),
         decision_detail=json.dumps({"action": "approval.cancel", "approval_id": approval_id,
@@ -319,6 +326,17 @@ async def _audit_decide(approval: Approval, action: str, username: str, comment:
 async def _get_user(user_id: int):
     async with async_session() as session:
         return await session.get(User, user_id)
+
+
+async def _sync_ticket(biz_type: str, biz_id: int | None, status: str) -> None:
+    """F2：审批结果回写工单状态（approved 由 ticket 执行器推进）。"""
+    if biz_type != "ticket" or not biz_id:
+        return
+    async with async_session() as session:
+        ticket = await session.get(Ticket, int(biz_id))
+        if ticket:
+            ticket.status = status
+            await session.commit()
 
 
 # ============ 执行器注册（A2-3） ============

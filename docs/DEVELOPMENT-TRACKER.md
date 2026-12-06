@@ -40,7 +40,7 @@
 | A2-1 | approvals 泛化模型/迁移 | done | 100% | — | 迁移 `p1a2b2c3d4e5` + 回填 |
 | A2-2 | 状态机/四眼/参数哈希 | in_progress | 85% | A2-1 | 统一 decide + 自审批拦截 + params_hash 重算 |
 | A2-3 | 执行分发（db/k8s/vm/ticket/release） | in_progress | 55% | A2-2 | db/ticket/alert_repair 已接；k8s/vm/release 占位 |
-| A2-4 | 审批中心 UI | pending | 40% | A2-2 | tabs/项目筛选/批量 |
+| A2-4 | 审批中心 UI | done | 90% | A2-2 | 页面已完成；加签/转办沿用旧页 |
 | A3 | 项目权限 PDP | in_progress | 80% | C1 | hosts/db/apps 已接；resources 集群侧沿用原逻辑 |
 | A3-1 | `project_hosts`/`project_app_env` | done | 100% | — | 迁移 + 模型 + 绑定 API |
 | A3-2 | 主机/应用 ACL | in_progress | 80% | A3-1 | 主机旧分组 ACL ∪ project_hosts；应用/DB 已接 |
@@ -76,7 +76,7 @@
 | D2 | Evidence Bus | in_progress | 85% | A2 | 表/API/聚合/保留期完成；Agent 写入待接 |
 | D3 | App/DB Agent | pending | 40% | D2 | 封装现有工具 |
 | D4 | 深度诊断报告 | pending | 45% | D1/D3 | 判定 + 补采清单 |
-| F2 | 工单审批打通 | pending | 25% | A2 | `biz_type=ticket` |
+| F2 | 工单审批打通 | in_progress | 85% | A2 | 发起审批/回调/列表已接；关闭联动复用旧闭环 |
 
 ### Phase 4
 

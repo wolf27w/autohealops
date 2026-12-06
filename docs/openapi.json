@@ -26174,6 +26174,114 @@
         "summary": "Update Ticket"
       }
     },
+    "/api/v1/tickets/{ticket_id}/approval-callback": {
+      "post": {
+        "description": "内部：审批引擎回调回写工单状态（X-Internal-Token）。",
+        "operationId": "post_api_v1_tickets_ticket_id_approval_callback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-internal-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Internal-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ticket Approval Callback"
+      }
+    },
+    "/api/v1/tickets/{ticket_id}/approvals": {
+      "get": {
+        "description": "工单关联的审批单（biz_type=ticket）。",
+        "operationId": "get_api_v1_tickets_ticket_id_approvals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Ticket Approvals"
+      }
+    },
     "/api/v1/tickets/{ticket_id}/assign": {
       "post": {
         "description": "指派处理人（assignee_id 为 0/null 表示取消指派）",
@@ -26321,6 +26429,60 @@
           }
         ],
         "summary": "Add Comment"
+      }
+    },
+    "/api/v1/tickets/{ticket_id}/request-approval": {
+      "post": {
+        "description": "F2：工单发起审批（biz_type=ticket），并发后工单置 pending_approval。",
+        "operationId": "post_api_v1_tickets_ticket_id_request_approval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Ticket Approval"
       }
     },
     "/api/v1/users": {
