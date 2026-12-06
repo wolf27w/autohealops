@@ -39,7 +39,7 @@
 | ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
 |---|---|---|---|---|---|---|
 | B1 | AgentEndpoint 统一模型 | P0 | 2 | 🟡 70% | A3 | 表/迁移/API/K8s 同步完成；B2 安装向导待做 |
-| B2 | 接入向导（K8s/Docker/Swarm/Host） | P0 | 2 | 🟡 15% | B1/B3 | 4 种安装模板、状态轮询 |
+| B2 | 接入向导（K8s/Docker/Swarm/Host） | P0 | 2 | 🟡 60% | B1/B3 | 4 种安装命令已生成；向导 UI 待做 |
 | B3 | Agent runtime 抽象（`--runtime`） | P0 | 2 | 🟡 15% | B1 | `internal/runtime` + k8s/docker/host 适配器 |
 | B4 | 证书/版本管理（90 天 + 自动续期 + 吊销） | P1 | 2 | 🟡 10% | B1 | `RenewAgentCert`、CRL、证书字段 |
 
@@ -166,6 +166,7 @@
 | 2026-12-06 | A3-2/A3-3 + A4-2 | 主机 ACL 并入项目绑定、列表行级过滤；工单/外部建单/审批创建支持 Idempotency-Key |
 | 2026-12-06 | D2 Evidence Bus | 迁移 `p3d2e5f6a7b8` findings + 写入/查询/聚合/保留期 API |
 | 2026-12-06 | A2-4 + F2 | 审批中心页面；工单发起审批/状态回写/关联审批列表 |
+| 2026-12-06 | B2 安装命令 | `/agent-endpoints/{id}/install` 生成 4 runtime 安装命令（token 不落库） |
 
 ---
 

@@ -12,6 +12,7 @@ from app.core.database import async_session
 from app.middleware.permission import require_any_user
 from app.models import AgentEndpoint, UserProjectPermission
 from app.services import agent_endpoint_service as svc
+from app.services import agent_onboard_service
 from app.services.user_permission_service import visible_project_ids
 
 router = APIRouter(prefix="/api/v1/agent-endpoints")
@@ -150,3 +151,23 @@ async def rotate_endpoint_token(endpoint_id: int, user=Depends(require_any_user)
         return _err(403, "需要 admin 或项目管理员权限")
     token = await svc.rotate_token(endpoint_id)
     return _ok({"token_once": token})
+
+
+@router.get("/{endpoint_id}/install")
+async def install_endpoint(endpoint_id: int, rotate: bool = False, user=Depends(require_any_user)):
+    """B2：返回安装命令。token 仅创建/rotate 时返回一次，这里默认不含 token。"""
+    async with async_session() as session:
+        ep = await session.get(AgentEndpoint, endpoint_id)
+    if not ep:
+        return _err(404, "endpoint 不存在")
+    if not await _can_manage(user, ep.project_id):
+        return _err(403, "需要 admin 或项目管理员权限")
+    token = await svc.rotate_token(endpoint_id) if rotate else None
+    try:
+        data = agent_onboard_service.build_install(ep.runtime_type, token)
+    except ValueError as e:
+        return _err(422, str(e))
+    if not token:
+        data["notes"] = list(data["notes"]) + [
+            "token 仅在创建或重新生成时返回一次；需要新 token 请调用 rotate-token 或带 rotate=true"]
+    return _ok(data)
