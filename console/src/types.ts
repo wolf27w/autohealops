@@ -652,3 +652,58 @@ export interface DutyCalendarData {
   end: string
   days: DutyCalendarDay[]
 }
+
+// ============ 应用中心（C1：K8s / Docker / Swarm / JAR 统一登记）============
+export type ApplicationRuntimeType = 'k8s' | 'docker' | 'swarm' | 'jar'
+export type ApplicationStatus = 'unknown' | 'ok' | 'unreachable'
+
+/** 各 runtime 的 target 字段并集（按 runtime_type 取用） */
+export interface ApplicationTarget {
+  cluster_id?: number
+  namespace?: string
+  kind?: string
+  name?: string
+  endpoint_id?: number
+  container_name?: string
+  service_name?: string
+  host_id?: number
+  unit_name?: string
+  jar_path?: string
+  [key: string]: unknown
+}
+
+export interface Application {
+  id: number
+  project_id: number
+  project_name?: string
+  environment: string
+  name: string
+  runtime_type: ApplicationRuntimeType
+  /** 后端返回对象；兼容历史 JSON 字符串 */
+  target: ApplicationTarget | string | null
+  health_check?: Record<string, unknown> | string | null
+  log_path?: string | null
+  config?: Record<string, unknown> | string | null
+  status: ApplicationStatus
+  created_by?: number | string | null
+  created_at: string
+  updated_at?: string
+}
+
+export interface ApplicationPayload {
+  project_id: number
+  name: string
+  environment: string
+  runtime_type: ApplicationRuntimeType
+  target: ApplicationTarget
+  log_path?: string
+  health_check?: Record<string, unknown>
+  config?: Record<string, unknown>
+}
+
+export interface ApplicationHealth {
+  status: ApplicationStatus
+  reason?: string
+  runtime_type: ApplicationRuntimeType
+  target?: ApplicationTarget
+}
