@@ -7,7 +7,7 @@
 """
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy import DateTime, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -49,6 +49,42 @@ class ProjectDBConnection(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     project_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     db_connection_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class ProjectHost(Base):
+    """项目关联的主机（A3-1）：项目内主机授权
+
+    permission 是该项目对该主机授予的上限权限（read/operate/manage），
+    用户最终权限 = min(项目角色权重, 绑定权限权重)。
+    """
+
+    __tablename__ = "project_hosts"
+    __table_args__ = (UniqueConstraint("project_id", "host_id", name="uq_project_host"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    host_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    permission: Mapped[str] = mapped_column(String(16), default="read", server_default="read")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class ProjectAppEnv(Base):
+    """项目关联的应用+环境（A3-1）：项目内应用授权
+
+    environment 为空 = 该项目下该应用全部环境。
+    """
+
+    __tablename__ = "project_app_env"
+    __table_args__ = (
+        UniqueConstraint("project_id", "application_id", "environment", name="uq_project_app_env"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    application_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    environment: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    permission: Mapped[str] = mapped_column(String(16), default="read", server_default="read")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 

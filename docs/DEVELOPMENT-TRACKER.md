@@ -41,17 +41,17 @@
 | A2-2 | 状态机/四眼/参数哈希 | pending | 60% | A2-1 | 条件更新、decide 统一 |
 | A2-3 | 执行分发（db/k8s/vm/ticket/release） | pending | 10% | A2-2 | 分发表 + handler |
 | A2-4 | 审批中心 UI | pending | 40% | A2-2 | tabs/项目筛选/批量 |
-| A3 | 项目权限 PDP | pending | 55% | C1 | 统一 `check_permission` |
-| A3-1 | `project_hosts`/`project_app_env` | pending | 0% | — | 迁移 + 模型 |
-| A3-2 | 主机/应用 ACL | pending | 10% | A3-1 | 接入 hosts/applications |
+| A3 | 项目权限 PDP | in_progress | 70% | C1 | 统一 `check_permission`；接入点收口 |
+| A3-1 | `project_hosts`/`project_app_env` | done | 100% | — | 迁移 + 模型 + 绑定 API |
+| A3-2 | 主机/应用 ACL | in_progress | 50% | A3-1 | 新 applications 已接入；hosts/resources/db 待接入 |
 | A3-3 | 行级过滤 | pending | 40% | A3-2 | list 接口接入 |
 | A4 | 一致性与幂等 | pending | 25% | — | `idempotency_keys`/`outbox_events` |
 | A4-1 | 告警 active key | pending | 30% | — | `active_alert_keys` |
 | A4-2 | 工单/审批/执行幂等 | pending | 20% | A2 | 幂等键 + 条件更新 |
 | A4-3 | outbox 重试 | pending | 0% | — | 表 + 消费者 |
-| C1 | Application 模型 | pending | 0% | A3 | 迁移 + CRUD |
-| C1-1 | applications 表/模型 | pending | 0% | — | 迁移 |
-| C1-2 | 应用 API/UI | pending | 0% | C1-1 | CRUD + 4 runtime 表单 |
+| C1 | Application 模型 | in_progress | 55% | A3 | 后端完成，UI/运行时探测待做 |
+| C1-1 | applications 表/模型 | done | 100% | — | 迁移 + 模型 |
+| C1-2 | 应用 API/UI | in_progress | 50% | C1-1 | CRUD API 完成；4 runtime 表单待做 |
 
 ### Phase 2
 
@@ -111,13 +111,14 @@
 ## 3. 下一步（按依赖）
 
 ### 第一周建议（Phase 1 开工）
-1. A2-1 approvals 迁移/模型
-2. A3-1 project_hosts/app_env 迁移
-3. A4-3 outbox/idempotency 表
-4. C1-1 applications 表
-5. A2-2 状态机/四爷/参数哈希
+1. ~~A3-1 project_hosts/app_env 迁移~~ ✅ 2026-12-06
+2. ~~C1-1 applications 表~~ ✅ 2026-12-06
+3. A2-1 approvals 迁移/模型
+4. A4-3 outbox/idempotency 表
+5. A2-2 状态机/四眼/参数哈希
 
 > 迁移按 A3 → C1 → A2 → A4 顺序，避免字段依赖。
+> 2026-12-06 已完成 A3-1 + C1-1（同一迁移 `p1a3c1b2c3d4`），并落地 A3-2 的服务与绑定 API、C1-2 的后端 CRUD。
 
 ### 第二周建议
 6. A2-3 执行分发

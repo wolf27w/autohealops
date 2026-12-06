@@ -8,8 +8,11 @@ from sqlalchemy import select
 from app.core.database import async_session
 from app.models import (
     AlertSubscription,
+    Application,
+    ProjectAppEnv,
     ProjectClusterNS,
     ProjectDBConnection,
+    ProjectHost,
     User,
     UserClusterPermission,
     UserDBConnection,
@@ -19,29 +22,6 @@ from app.models import (
 # 权限级别权重：operate 覆盖 read，manage/manager 覆盖 operate
 # manager = 项目管理员（项目成员三级之一），权重等同 manage，覆盖 operate/read
 _PERM_WEIGHT = {"read": 1, "operate": 2, "manage": 3, "manager": 3}
-
-
-async def get_visible_cluster_ids(user) -> list[int] | None:
-    """用户可见的集群 id 列表；admin 返回 None（表示全部）。
-    可见集群 = 直接授权 ∪ 项目授权关联的集群。
-    """
-    if user.role == "admin":
-        return None
-    async with async_session() as session:
-        result = await session.execute(
-            select(UserClusterPermission.cluster_id).where(
-                UserClusterPermission.user_id == user.id
-            ).distinct()
-        )
-        direct_ids = {row[0] for row in result.all()}
-        result = await session.execute(
-            select(ProjectClusterNS.cluster_id)
-            .join(UserProjectPermission, UserProjectPermission.project_id == ProjectClusterNS.project_id)
-            .where(UserProjectPermission.user_id == user.id)
-            .distinct()
-        )
-        project_ids = {row[0] for row in result.all()}
-    return list(direct_ids | project_ids)
 
 
 async def check_cluster_permission(user, cluster_id: int, namespace: str = "", required: str = "read",
@@ -127,6 +107,197 @@ async def check_db_permission(user, db_connection_id: int, required: str = "read
         proj_perms = [row[0] for row in result.all()]
     for p in proj_perms:
         if _PERM_WEIGHT.get(p, 0) >= required_w:
+            return True
+    return False
+
+
+# ============ A3：统一 PDP（Phase 1） ============
+
+RESOURCE_TYPES = ("cluster_ns", "host", "db", "app")
+ACTIONS = ("read", "operate", "manage")
+
+
+async def visible_project_ids(user) -> list[int] | None:
+    """用户可见项目；admin 返回 None（全部）。"""
+    if user.role == "admin":
+        return None
+    async with async_session() as session:
+        result = await session.execute(
+            select(UserProjectPermission.project_id)
+            .where(UserProjectPermission.user_id == user.id)
+            .distinct()
+        )
+        return [row[0] for row in result.all()]
+
+
+async def visible_host_ids(user) -> list[int] | None:
+    """用户可见主机 = 被授权项目绑定的主机；admin 全部。未绑定主机仅 admin 可见。"""
+    if user.role == "admin":
+        return None
+    async with async_session() as session:
+        result = await session.execute(
+            select(ProjectHost.host_id)
+            .join(UserProjectPermission, UserProjectPermission.project_id == ProjectHost.project_id)
+            .where(UserProjectPermission.user_id == user.id)
+            .distinct()
+        )
+        return [row[0] for row in result.all()]
+
+
+async def visible_app_ids(user) -> list[int] | None:
+    """用户可见应用 = 被授权项目绑定的应用；admin 全部。"""
+    if user.role == "admin":
+        return None
+    async with async_session() as session:
+        result = await session.execute(
+            select(ProjectAppEnv.application_id)
+            .join(UserProjectPermission, UserProjectPermission.project_id == ProjectAppEnv.project_id)
+            .where(UserProjectPermission.user_id == user.id)
+            .distinct()
+        )
+        return [row[0] for row in result.all()]
+
+
+async def visible_db_ids(user) -> list[int] | None:
+    """用户可见数据库 = 直接授权 ∪ 项目绑定；admin 全部。"""
+    if user.role == "admin":
+        return None
+    async with async_session() as session:
+        direct = (await session.execute(
+            select(UserDBConnection.db_connection_id).where(UserDBConnection.user_id == user.id)
+        )).all()
+        project = (await session.execute(
+            select(ProjectDBConnection.db_connection_id)
+            .join(UserProjectPermission, UserProjectPermission.project_id == ProjectDBConnection.project_id)
+            .where(UserProjectPermission.user_id == user.id)
+        )).all()
+    return list({row[0] for row in direct} | {row[0] for row in project})
+
+
+# 兼容旧调用名
+async def get_visible_cluster_ids(user) -> list[int] | None:
+    return await visible_cluster_ids(user)
+
+
+async def visible_cluster_ids(user) -> list[int] | None:
+    """用户可见集群 = 直接授权 ∪ 项目关联；admin 全部。"""
+    if user.role == "admin":
+        return None
+    async with async_session() as session:
+        direct = (await session.execute(
+            select(UserClusterPermission.cluster_id).where(UserClusterPermission.user_id == user.id)
+        )).all()
+        project = (await session.execute(
+            select(ProjectClusterNS.cluster_id)
+            .join(UserProjectPermission, UserProjectPermission.project_id == ProjectClusterNS.project_id)
+            .where(UserProjectPermission.user_id == user.id)
+        )).all()
+    return list({row[0] for row in direct} | {row[0] for row in project})
+
+
+async def get_project_role(user, project_id: int) -> str | None:
+    """用户在项目内的角色（read/operate/manager）；非成员返回 None。"""
+    async with async_session() as session:
+        result = await session.execute(
+            select(UserProjectPermission.permission).where(
+                UserProjectPermission.user_id == user.id,
+                UserProjectPermission.project_id == project_id,
+            )
+        )
+        return result.scalars().first()
+
+
+async def check_permission(user, project_id: int, resource_type: str, resource_id: int,
+                           action: str = "read", namespace: str = "") -> bool:
+    """统一 PDP（A3）：admin 全量；直接 ACL ∪ 项目 ACL 取最高。
+
+    - resource_type: cluster_ns / host / db / app
+    - cluster_ns 走 check_cluster_permission（含 namespace 粒度；集群级操作只认集群级授权）
+    - 资源未绑定任何项目 → 仅 admin（由“找不到项目绑定”自然满足）
+    - 项目内权限 = min(项目角色权重, 绑定权限权重)
+    """
+    if user.role == "admin":
+        return True
+    if resource_type not in RESOURCE_TYPES:
+        return False
+    required_w = _PERM_WEIGHT.get(action, 1)
+
+    if resource_type == "cluster_ns":
+        return await check_cluster_permission(user, int(resource_id), namespace=namespace, required=action)
+
+    if resource_type == "db":
+        if await check_db_permission(user, int(resource_id), required=action):
+            return True
+        return await _project_binding_grants(user, "db", int(resource_id), required_w)
+
+    if project_id:
+        role = await get_project_role(user, project_id)
+        if role and _PERM_WEIGHT.get(role, 0) >= required_w:
+            # 项目角色达标，且资源确实绑定在该项目
+            if await _resource_bound_to_project(resource_type, int(resource_id), project_id):
+                return True
+    return await _project_binding_grants(user, resource_type, int(resource_id), required_w)
+
+
+async def _resource_bound_to_project(resource_type: str, resource_id: int, project_id: int) -> bool:
+    async with async_session() as session:
+        if resource_type == "host":
+            row = (await session.execute(
+                select(ProjectHost.id).where(
+                    ProjectHost.project_id == project_id, ProjectHost.host_id == resource_id,
+                )
+            )).first()
+        elif resource_type == "app":
+            row = (await session.execute(
+                select(ProjectAppEnv.id).where(
+                    ProjectAppEnv.project_id == project_id, ProjectAppEnv.application_id == resource_id,
+                )
+            )).first()
+        elif resource_type == "db":
+            row = (await session.execute(
+                select(ProjectDBConnection.id).where(
+                    ProjectDBConnection.project_id == project_id, ProjectDBConnection.db_connection_id == resource_id,
+                )
+            )).first()
+        elif resource_type == "cluster_ns":
+            row = (await session.execute(
+                select(ProjectClusterNS.id).where(
+                    ProjectClusterNS.project_id == project_id, ProjectClusterNS.cluster_id == resource_id,
+                )
+            )).first()
+        else:
+            return False
+    return row is not None
+
+
+async def _project_binding_grants(user, resource_type: str, resource_id: int, required_w: int) -> bool:
+    """按项目绑定 + 项目角色判断（取最高：min(角色权重, 绑定权限权重)）。"""
+    if resource_type not in ("host", "app", "db"):
+        return False
+    async with async_session() as session:
+        if resource_type == "host":
+            rows = (await session.execute(
+                select(UserProjectPermission.permission, ProjectHost.permission)
+                .join(ProjectHost, ProjectHost.project_id == UserProjectPermission.project_id)
+                .where(UserProjectPermission.user_id == user.id, ProjectHost.host_id == resource_id)
+            )).all()
+        elif resource_type == "app":
+            rows = (await session.execute(
+                select(UserProjectPermission.permission, ProjectAppEnv.permission)
+                .join(ProjectAppEnv, ProjectAppEnv.project_id == UserProjectPermission.project_id)
+                .where(UserProjectPermission.user_id == user.id, ProjectAppEnv.application_id == resource_id)
+            )).all()
+        else:
+            rows = (await session.execute(
+                select(UserProjectPermission.permission)
+                .join(ProjectDBConnection, ProjectDBConnection.project_id == UserProjectPermission.project_id)
+                .where(UserProjectPermission.user_id == user.id,
+                       ProjectDBConnection.db_connection_id == resource_id)
+            )).all()
+    for row in rows:
+        role_w = _PERM_WEIGHT.get(row[0], 0)
+        bind_w = _PERM_WEIGHT.get(row[1], role_w) if len(row) > 1 else role_w
+        if min(role_w, bind_w) >= required_w:
             return True
     return False
 
