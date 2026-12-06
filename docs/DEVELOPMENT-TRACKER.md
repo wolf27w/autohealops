@@ -100,7 +100,7 @@
 
 | ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
 |---|---|---|---|---|---|
-| A5 | 安全覆盖面 | pending | 45% | — | SSRF/脱敏/轮换/供应链 |
+| A5 | 安全覆盖面 | in_progress | 55% | — | LLM 出站脱敏已接；轮换/供应链待做 |
 | A6 | 可观测/SLO | pending | 30% | — | SLO/OTel/自告警 |
 | I1 | e2e/混沌/压测 | pending | 30% | 各功能 | 关键链路 e2e |
 | I2 | CI 门禁 | pending | 60% | — | 补 lint/security scan |

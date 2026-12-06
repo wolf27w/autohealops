@@ -4,12 +4,14 @@ import httpx
 
 from app.core.http_client import get_http_client
 from app.services.model_adapter import AIResponse, BaseAIModelAdapter
+from app.services.redaction import redact_prompts
 
 
 class DeepSeekAdapter(BaseAIModelAdapter):
     """DeepSeek 适配器（POST https://api.deepseek.com/v1/chat/completions）"""
 
     async def chat_completion(self, system_prompt: str, user_prompt: str) -> AIResponse:
+        system_prompt, user_prompt = redact_prompts(system_prompt, user_prompt)
         base = self.config.api_base or "https://api.deepseek.com"
         url = f"{base}/v1/chat/completions"
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
