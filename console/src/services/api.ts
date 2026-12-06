@@ -2,6 +2,7 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 import { message, Modal } from 'antd'
 import type {
+  AgentEndpoint, AgentEndpointCreated, AgentEndpointDetail, AgentEndpointPayload, AgentInstallInfo,
   AiFeedbackData, Alert, AlertComment, Application, ApplicationHealth, ApplicationPayload, Approval, ApprovalDetailData, ApprovalListItem, ApprovalProjectBrief, BatchDecideResult, Cluster, CustomTask, DashboardData, DutyOverride,
   FaultDiagnosisItem, KnowledgeEntry, LogSource, NotificationConfig, NotificationLog, NotifyPolicy, OpResult, PageParams, PageResult, PlatformHealth, ProjectBrief, ProjectResources, Ticket, TicketComment, TicketDetail, TicketStats, TimelineObjectType, TimelineResponse, User, Workload,
 } from '../types'
@@ -1506,3 +1507,22 @@ export interface TimelineQuery {
 }
 export const getTimeline = (params: TimelineQuery) =>
   http.get<TimelineResponse>('/timeline', { params })
+
+// ---------- B2 Agent 接入 ----------
+export interface AgentEndpointQuery {
+  runtime_type?: string
+  status?: string
+  project_id?: number
+  page?: number
+  page_size?: number
+}
+export const listAgentEndpoints = (params?: AgentEndpointQuery) =>
+  http.get<PageResult<AgentEndpoint>>('/agent-endpoints', { params })
+export const createAgentEndpoint = (data: AgentEndpointPayload) =>
+  http.post<AgentEndpointCreated>('/agent-endpoints', data)
+export const getAgentEndpoint = (id: number) => http.get<AgentEndpointDetail>(`/agent-endpoints/${id}`)
+export const revokeAgentEndpoint = (id: number) => http.delete<{ ok?: boolean }>(`/agent-endpoints/${id}`)
+export const rotateAgentEndpointToken = (id: number) =>
+  http.post<{ token_once: string }>(`/agent-endpoints/${id}/rotate-token`)
+export const getAgentEndpointInstall = (id: number, rotate = false) =>
+  http.get<AgentInstallInfo>(`/agent-endpoints/${id}/install`, { params: { rotate } })

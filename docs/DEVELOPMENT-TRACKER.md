@@ -61,7 +61,7 @@
 | A1-1 | 生成脚本/静态加载 | done | 100% | — | `scripts/gen_gateway_routes.py` + `edge/routes.json` |
 | A1-2 | strict/fail-closed | done | 100% | A1-1 | `GATEWAY_ROUTE_STRICT` 启动即校验 |
 | B1 | AgentEndpoint 模型 | in_progress | 70% | A3 | 表/API/K8s 同步已落地；B2 安装向导待做 |
-| B2 | 接入向导 | in_progress | 60% | B1/B3 | 4 种安装命令 API 完成；向导 UI 待做 |
+| B2 | 接入向导 | in_progress | 90% | B1/B3 | 命令 API + 向导页面完成；真实 agent 联调待做 |
 | B3 | Agent runtime 抽象 | pending | 15% | B1 | `internal/runtime` + 适配器 |
 | E1 | Docker adapter | pending | 0% | B3/C1 | 容器列表/启停/日志/stats |
 | E2 | Host/JAR adapter | pending | 30% | B3/C1 | systemd/JAR 生命周期 |
