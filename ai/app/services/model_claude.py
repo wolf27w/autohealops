@@ -3,12 +3,14 @@
 from anthropic import AsyncAnthropic
 
 from app.services.model_adapter import AIResponse, BaseAIModelAdapter
+from app.services.redaction import redact_prompts
 
 
 class ClaudeAdapter(BaseAIModelAdapter):
     """Claude 适配器"""
 
     async def chat_completion(self, system_prompt: str, user_prompt: str) -> AIResponse:
+        system_prompt, user_prompt = redact_prompts(system_prompt, user_prompt)
         client = AsyncAnthropic(api_key=self.api_key)
         resp = await client.messages.create(
             model=self.config.model_name,

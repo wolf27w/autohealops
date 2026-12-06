@@ -31,7 +31,7 @@
 | A2 | 统一审批引擎（biz_type + 执行分发） | P0 | 1 | 🟡 65% | A3/A4 | 创建/decide/cancel/execute 完成；k8s/vm/release 执行器待接 |
 | A3 | 项目权限 PDP + `project_hosts`/`project_app_env` | P0 | 1 | 🟡 90% | C1 | ACL + 绑定 UI 完成；集群侧沿用原 namespace 授权 |
 | A4 | 一致性与幂等（幂等键/outbox/告警 active key） | P0 | 1 | 🟡 60% | — | 工单/审批创建已接幂等键；outbox 待业务 topic 接入 |
-| A5 | 安全覆盖面（SSRF/脱敏/轮换/供应链/证书） | P0 | 持续 | 🟡 45% | — | URL 白名单、LLM 脱敏、密钥轮换、exec 审计 |
+| A5 | 安全覆盖面（SSRF/脱敏/轮换/供应链/证书） | P0 | 持续 | 🟡 55% | — | URL 白名单 + LLM 出站脱敏已接；轮换/供应链待做 |
 | A6 | 可观测/测试/交付（SLO/OTel/e2e/镜像） | P1 | 持续 | 🟡 30% | I1 | SLO 看板、OTel、自告警 |
 
 ### B. 统一 Agent 接入
@@ -171,6 +171,7 @@
 | 2026-12-06 | C2/C3 前端 | 资源总览页（项目维度 4 类资源）、对象时间线组件 + 查询页 |
 | 2026-12-06 | B2 向导 UI | 5 步接入向导（选 runtime → 信息 → token 一次性 → 安装命令 → 轮询连接） |
 | 2026-12-06 | A3-2 绑定 UI + C3 嵌入 | 项目资源绑定页（主机/应用/概览）；应用中心接入时间线 Drawer；I3 Runbook |
+| 2026-12-06 | A5 LLM 脱敏 | ai-service 三个模型适配器出站前统一脱敏（密码/token/私钥/URI 凭据/kubeconfig） |
 
 ---
 
