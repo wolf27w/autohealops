@@ -27,7 +27,7 @@
 
 | ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
 |---|---|---|---|---|---|---|
-| A1 | 网关路由清单去环（静态 manifest + strict） | P0 | 2 | 🟡 45% | — | `routes.json` 生成 + 加载 + fail-closed |
+| A1 | 网关路由清单去环（静态 manifest + strict） | P0 | 2 | 🟡 75% | — | 静态清单/strict 完成；上线验证待做 |
 | A2 | 统一审批引擎（biz_type + 执行分发） | P0 | 1 | 🟡 65% | A3/A4 | 创建/decide/cancel/execute 完成；k8s/vm/release 执行器待接 |
 | A3 | 项目权限 PDP + `project_hosts`/`project_app_env` | P0 | 1 | 🟡 70% | C1 | 数据模型/PDP/绑定 API 已落地；hosts/resources/db 接入点待接 |
 | A4 | 一致性与幂等（幂等键/outbox/告警 active key） | P0 | 1 | 🟡 50% | — | 幂等键/outbox 已建；业务接入待做；告警去重复用 `alerts.dedup_key` |
@@ -162,6 +162,7 @@
 | 2026-12-06 | Phase 1 第二批 | A2-1 迁移 `p1a2b2c3d4e5`；A4-3 迁移 `p1a4c3d4e5f6` + 幂等/outbox 服务；A4-1 复用 alerts.dedup_key |
 | 2026-12-06 | B1 统一端点 | 迁移 `p2b1c2d3e4f5` agent_endpoints + K8s 回填；4 runtime 登记/轮换/吊销 API |
 | 2026-12-06 | A2-2/2-3 + C1-2 | 审批统一引擎（decide/cancel/execute、四眼、params_hash、执行分发）；应用中心前端 |
+| 2026-12-06 | A1 网关路由 | `gen_gateway_routes.py` + edge/routes.json + strict/fail-closed + CI 一致性检查 |
 
 ---
 

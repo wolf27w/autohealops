@@ -25,6 +25,8 @@ services:
       FRONTEND_URL: http://console:80
       AGENT_TUNNEL_ADDR: hub:9095
       GATEWAY_AUTH_ENABLED: "true"
+      GATEWAY_ROUTES_FILE: /etc/autohealops/routes.json
+      GATEWAY_ROUTE_STRICT: "true"
     ports:
       - "8000:8000"
       - "9095:9095"

@@ -46,6 +46,8 @@ type config struct {
 	ManifestEnabled bool
 	ManifestURL     string
 	ManifestToken   string
+	RoutesFile      string
+	RouteStrict     bool
 	RateRPS         float64
 	RateBurst       float64
 	LoginRPS        float64
@@ -127,6 +129,8 @@ func loadConfig() config {
 		ManifestEnabled: envBool("GATEWAY_MANIFEST_ENABLED", true),
 		ManifestURL:     manifestURL,
 		ManifestToken:   internalToken(),
+		RoutesFile:      env("GATEWAY_ROUTES_FILE", "/etc/autohealops/routes.json"),
+		RouteStrict:     envBool("GATEWAY_ROUTE_STRICT", true),
 		RateRPS:         envFloat("GATEWAY_RATE_RPS", 30),
 		RateBurst:       envFloat("GATEWAY_RATE_BURST", 100),
 		LoginRPS:        envFloat("GATEWAY_LOGIN_RPS", 5),
@@ -348,8 +352,8 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request, apiProxy, fr
 		return
 	}
 	if strings.HasPrefix(path, "/api/v1/") || strings.HasPrefix(path, "/mcp") {
-		// 逐条路由白名单：manifest 已加载时，未注册的 path/method 直接 404
-		if g.cfg.ManifestEnabled && g.routes != nil && g.routes.isLoaded() && !g.routes.allowed(path, r.Method) {
+		// 逐条路由白名单：严格模式下未加载/未注册的 path/method 直接 404
+		if g.cfg.ManifestEnabled && g.routes != nil && !g.routes.allowed(path, r.Method) {
 			http.NotFound(w, r)
 			return
 		}
@@ -416,6 +420,20 @@ func main() {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		g.routes = &routeTable{}
+		// A1：先读静态清单（构建产物/挂载文件），strict 模式下缺失即拒绝启动
+		fileErr := g.routes.loadFile(cfg.RoutesFile)
+		if fileErr != nil && cfg.RoutesFile == "/etc/autohealops/routes.json" {
+			// 本地开发回退：仓库内 edge/routes.json（工作目录为 edge）
+			fileErr = g.routes.loadFile("routes.json")
+		}
+		if fileErr != nil {
+			if cfg.RouteStrict {
+				slog.Error("静态路由清单加载失败（strict=true，拒绝启动）", "file", cfg.RoutesFile, "err", fileErr)
+				os.Exit(1)
+			}
+			slog.Warn("静态路由清单加载失败（strict=false，未加载前放行）", "file", cfg.RoutesFile, "err", fileErr)
+			g.routes.setAllowUnloaded(true)
+		}
 		go g.routes.run(ctx, cfg.ManifestURL, cfg.ManifestToken)
 	}
 	apiProxy := newReverseProxy(cfg.APIServer)

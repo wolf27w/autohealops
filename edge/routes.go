@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,8 @@ type routeTable struct {
 	mu     sync.RWMutex
 	rules  []routeRule
 	loaded bool
+	// 未加载时是否放行（仅 GATEWAY_ROUTE_STRICT=false 的开发模式）
+	allowUnloaded bool
 }
 
 func splitPath(p string) []string {
@@ -71,11 +74,38 @@ func (rt *routeTable) isLoaded() bool {
 	return rt.loaded
 }
 
+// loadFile 读取静态路由清单（构建产物 / 挂载文件）。失败返回错误，由启动方决定 strict 行为。
+func (rt *routeTable) loadFile(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var body struct {
+		Version int             `json:"version"`
+		Routes  []manifestRoute `json:"routes"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil {
+		return fmt.Errorf("parse %s: %w", path, err)
+	}
+	if len(body.Routes) == 0 {
+		return fmt.Errorf("empty routes in %s", path)
+	}
+	rt.set(body.Routes)
+	slog.Info("static route manifest loaded", "file", path, "routes", len(body.Routes))
+	return nil
+}
+
+func (rt *routeTable) setAllowUnloaded(v bool) {
+	rt.mu.Lock()
+	rt.allowUnloaded = v
+	rt.mu.Unlock()
+}
+
 func (rt *routeTable) allowed(path, method string) bool {
 	rt.mu.RLock()
 	defer rt.mu.RUnlock()
 	if !rt.loaded {
-		return true // 回退：前缀放行
+		return rt.allowUnloaded // strict=true（默认）→ 拒绝；strict=false → 前缀放行（仅开发）
 	}
 	method = strings.ToUpper(method)
 	if method == "OPTIONS" {

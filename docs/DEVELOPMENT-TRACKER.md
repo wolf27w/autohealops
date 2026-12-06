@@ -57,9 +57,9 @@
 
 | ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
 |---|---|---|---|---|---|
-| A1 | 网关路由清单去环 | pending | 45% | — | 静态 `routes.json` + strict |
-| A1-1 | 生成脚本/静态加载 | pending | 0% | — | `gen_gateway_routes.py` |
-| A1-2 | strict/fail-closed | pending | 0% | A1-1 | 配置 + 启动逻辑 |
+| A1 | 网关路由清单去环 | in_progress | 75% | — | 静态清单 + strict 已落地；comp发现待接 |
+| A1-1 | 生成脚本/静态加载 | done | 100% | — | `scripts/gen_gateway_routes.py` + `edge/routes.json` |
+| A1-2 | strict/fail-closed | done | 100% | A1-1 | `GATEWAY_ROUTE_STRICT` 启动即校验 |
 | B1 | AgentEndpoint 模型 | in_progress | 70% | A3 | 表/API/K8s 同步已落地；B2 安装向导待做 |
 | B2 | 接入向导 | pending | 15% | B1/B3 | 4 种安装模板 |
 | B3 | Agent runtime 抽象 | pending | 15% | B1 | `internal/runtime` + 适配器 |
