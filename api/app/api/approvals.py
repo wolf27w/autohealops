@@ -2,7 +2,7 @@
 """审批流程 API"""
 import json
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from sqlalchemy import select
 
 from app.core.database import async_session
@@ -26,12 +26,22 @@ def _approval_target(a: Approval):
 
 
 @router.post("")
-async def create_approval(payload: dict, user=Depends(require_operator)):
+async def create_approval(payload: dict, idempotency_key: str = Header("", alias="Idempotency-Key"),
+                         user=Depends(require_operator)):
     """创建审批。
 
     - 传 `biz_type`（且无 plan_id）：走统一审批引擎（A2）
     - 其余：保持旧行为，按 plan_id 评估决策级别（告警修复审批）
+    - 支持 Idempotency-Key：同 key 重复创建直接返回首次结果
     """
+    from app.services import idempotency_service
+    key = idempotency_service.normalize_key(idempotency_key)
+    if key:
+        got = await idempotency_service.begin("approval", key)
+        if got["state"] == "replay":
+            return {"code": 200, "message": "success", "data": got["response"]}
+        if got["state"] == "in_progress":
+            return {"code": 409, "message": "相同请求正在处理中", "data": None}
     if payload.get("biz_type") and not payload.get("plan_id"):
         result = await approval_engine_service.create_generic(
             biz_type=payload.get("biz_type"),
@@ -45,8 +55,12 @@ async def create_approval(payload: dict, user=Depends(require_operator)):
             comment=payload.get("comment") or "",
         )
         if not result.get("ok"):
+            if key:
+                await idempotency_service.fail("approval", key)
             return {"code": result.get("code", 400),
                     "message": result.get("message", "创建失败"), "data": None}
+        if key:
+            await idempotency_service.complete("approval", key, result)
         return {"code": 200, "message": "success", "data": result}
     plan_id = payload.get("plan_id", 0)
     decision = await evaluate_plan(plan_id)
@@ -54,9 +68,14 @@ async def create_approval(payload: dict, user=Depends(require_operator)):
                  "approval_1": 3, "approval_1_with_escalation": 4, "approval_2": 5}
     level = level_map.get(decision["decision"], 0)
     if level < 3:
+        if key:
+            await idempotency_service.fail("approval", key)
         return {"code": 400, "message": f"该计划无需审批（决策级别：{decision['decision']}）", "data": None}
     approval_id = await approval_service.create_approval(plan_id, level, user)
-    return {"code": 200, "message": "success", "data": {"approval_id": approval_id}}
+    data = {"approval_id": approval_id}
+    if key:
+        await idempotency_service.complete("approval", key, data)
+    return {"code": 200, "message": "success", "data": data}
 
 
 @router.get("")

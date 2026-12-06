@@ -63,14 +63,29 @@ async def external_list_tickets(x_external_token: str | None = Header(None),
 
 
 @router.post("/tickets")
-async def external_create_ticket(payload: dict, x_external_token: str | None = Header(None)):
-    """外部创建工单（token 鉴权，source=external）"""
+async def external_create_ticket(payload: dict, x_external_token: str | None = Header(None),
+                                 idempotency_key: str = Header("", alias="Idempotency-Key")):
+    """外部创建工单（token 鉴权，source=external；支持 Idempotency-Key）"""
     if not await _verify_token(x_external_token):
         raise HTTPException(status_code=401, detail="invalid token")
+    from app.services import idempotency_service
+    key = idempotency_service.normalize_key(idempotency_key)
+    scope = "ticket_external"
+    if key:
+        got = await idempotency_service.begin(scope, key)
+        if got["state"] == "replay":
+            return {"code": 200, "message": "success", "data": got["response"]}
+        if got["state"] == "in_progress":
+            return {"code": 409, "message": "相同请求正在处理中", "data": None}
     r = await ticket_service._create_from_payload(payload, None, source="external",
                                                   alert_id=None, approval_id=None,
                                                   action_text="外部系统创建")
     if not r.get("ok"):
+        if key:
+            await idempotency_service.fail(scope, key)
         return {"code": 400, "message": "建单失败", "data": None}
     t = r["ticket"]
-    return {"code": 200, "message": "success", "data": {"id": t.id, "ticket_no": t.ticket_no, "status": t.status}}
+    data = {"id": t.id, "ticket_no": t.ticket_no, "status": t.status}
+    if key:
+        await idempotency_service.complete(scope, key, data)
+    return {"code": 200, "message": "success", "data": data}
