@@ -93,6 +93,9 @@
 
 **建议 revision**：`p2_b1_agent_endpoints`
 
+> **实际落地（2026-12-06）**：revision `p2b1c2d3e4f5`，down_revision `p1a4c3d4e5f6`；
+> 迁移回填 + `sync_from_clusters` 后台每 30s 同步（clusters → endpoints）。
+
 ```sql
 CREATE TABLE agent_endpoints (
   id INT AUTO_INCREMENT PRIMARY KEY,

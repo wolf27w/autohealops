@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """模型汇总导入：确保 Base.metadata 包含所有表（alembic 自动生成 migration 用）"""
 from app.models.agent_session import DiagnosisMessage, DiagnosisSession
+from app.models.agent_endpoint import AgentEndpoint
 from app.models.ai_feedback import AiFeedback
 from app.models.ai_model import AICallLog, AIModelConfig
 from app.models.im_group import IMGroup
