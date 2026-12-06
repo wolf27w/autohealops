@@ -36,8 +36,8 @@
 
 | ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
 |---|---|---|---|---|---|
-| A2 | 统一审批引擎 | pending | 35% | A3/A4 | 迁移加 `biz_type/biz_id/project_id/target_json/action/risk/requested_by/result` |
-| A2-1 | approvals 泛化模型/迁移 | pending | 20% | — | 写迁移 + 回填 |
+| A2 | 统一审批引擎 | in_progress | 40% | A3/A4 | 模型/迁移已落地；API + 执行分发待做 |
+| A2-1 | approvals 泛化模型/迁移 | done | 100% | — | 迁移 `p1a2b2c3d4e5` + 回填 |
 | A2-2 | 状态机/四眼/参数哈希 | pending | 60% | A2-1 | 条件更新、decide 统一 |
 | A2-3 | 执行分发（db/k8s/vm/ticket/release） | pending | 10% | A2-2 | 分发表 + handler |
 | A2-4 | 审批中心 UI | pending | 40% | A2-2 | tabs/项目筛选/批量 |
@@ -45,10 +45,10 @@
 | A3-1 | `project_hosts`/`project_app_env` | done | 100% | — | 迁移 + 模型 + 绑定 API |
 | A3-2 | 主机/应用 ACL | in_progress | 50% | A3-1 | 新 applications 已接入；hosts/resources/db 待接入 |
 | A3-3 | 行级过滤 | pending | 40% | A3-2 | list 接口接入 |
-| A4 | 一致性与幂等 | pending | 25% | — | `idempotency_keys`/`outbox_events` |
-| A4-1 | 告警 active key | pending | 30% | — | `active_alert_keys` |
+| A4 | 一致性与幂等 | in_progress | 50% | — | `idempotency_keys`/`outbox_events` 已建；接入业务待做 |
+| A4-1 | 告警 active key | done | 100% | — | 复用 `alerts.dedup_key` 生成列（实现偏差已记录） |
 | A4-2 | 工单/审批/执行幂等 | pending | 20% | A2 | 幂等键 + 条件更新 |
-| A4-3 | outbox 重试 | pending | 0% | — | 表 + 消费者 |
+| A4-3 | outbox 重试 | in_progress | 70% | — | 表 + 消费者已建；待业务接入 topic |
 | C1 | Application 模型 | in_progress | 55% | A3 | 后端完成，UI/运行时探测待做 |
 | C1-1 | applications 表/模型 | done | 100% | — | 迁移 + 模型 |
 | C1-2 | 应用 API/UI | in_progress | 50% | C1-1 | CRUD API 完成；4 runtime 表单待做 |
@@ -113,9 +113,10 @@
 ### 第一周建议（Phase 1 开工）
 1. ~~A3-1 project_hosts/app_env 迁移~~ ✅ 2026-12-06
 2. ~~C1-1 applications 表~~ ✅ 2026-12-06
-3. A2-1 approvals 迁移/模型
-4. A4-3 outbox/idempotency 表
+3. ~~A2-1 approvals 泛化迁移~~ ✅ 2026-12-06
+4. ~~A4-3 idempotency/outbox 表 + 消费者~~ ✅ 2026-12-06
 5. A2-2 状态机/四眼/参数哈希
+6. A2-3 执行分发
 
 > 迁移按 A3 → C1 → A2 → A4 顺序，避免字段依赖。
 > 2026-12-06 已完成 A3-1 + C1-1（同一迁移 `p1a3c1b2c3d4`），并落地 A3-2 的服务与绑定 API、C1-2 的后端 CRUD。

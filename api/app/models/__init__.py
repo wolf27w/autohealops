@@ -18,6 +18,7 @@ from app.models.alert_policy import AlertPolicy
 from app.models.approval import Approval
 from app.models.approval_flow import ApprovalFlow, DEFAULT_FLOW_NAME, DEFAULT_FLOW_NODES
 from app.models.audit import AuditRecord
+from app.models.consistency import IdempotencyKey, OutboxEvent
 from app.models.batch import BatchOperation, BatchOperationItem
 from app.models.cluster import Cluster
 from app.models.custom_task import CustomTask, CustomTaskLog

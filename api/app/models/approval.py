@@ -40,5 +40,17 @@ class Approval(Base):
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # 定时执行时间
     # 审批绑定参数哈希（EXE-23）：审批单通过时记录 plan_json 的 SHA256，执行前重算校验，防审批后换计划
     params_hash: Mapped[str] = mapped_column(String(64), default="")
+    # ===== A2 统一审批引擎（Phase 1）=====
+    # 业务类型：alert_repair/db_change/k8s_change/vm_change/ticket/app_release/manual_assist
+    biz_type: Mapped[str] = mapped_column(String(32), default="alert_repair", server_default="alert_repair", index=True)
+    biz_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # 目标快照 JSON（cluster_id/namespace/resource_type/resource_name/host_id/db_conn_id/app_id）
+    target_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    action: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    risk: Mapped[str] = mapped_column(String(16), default="medium", server_default="medium")
+    requested_by: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    result: Mapped[str | None] = mapped_column(Text, nullable=True)
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
