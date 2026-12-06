@@ -43,6 +43,10 @@ spec:
               value: "hub:9095"
             - name: GATEWAY_AUTH_ENABLED
               value: "true"
+            - name: GATEWAY_ROUTES_FILE
+              value: "/etc/autohealops/routes.json"
+            - name: GATEWAY_ROUTE_STRICT
+              value: "true"
           envFrom:
             # JWT_SECRET_KEY（边缘校验用，与 api 一致）
             - secretRef:

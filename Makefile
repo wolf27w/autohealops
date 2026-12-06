@@ -3,10 +3,14 @@ ROOT := $(shell pwd)
 PY := $(ROOT)/api/.venv/bin/python
 GO := /opt/homebrew/bin/go
 
-.PHONY: build agent-image up down logs migrate seed status crypto-test ci logs-rotate test
+.PHONY: build agent-image up down logs migrate seed status crypto-test ci logs-rotate test routes
+
+# 生成网关静态路由清单（A1：构建前必须与 api 路由同步）
+routes:
+	api/.venv/bin/python scripts/gen_gateway_routes.py
 
 # 构建所有平台服务镜像（hub 复用 api-server 镜像；executor-logs 复用 k8s-executor 镜像）
-build:
+build: routes
 	cd edge && docker build -t autohealops/gateway:latest .
 	cd api && docker build -t autohealops/api-server:latest .
 	cd executor && docker build -t autohealops/k8s-executor:latest .

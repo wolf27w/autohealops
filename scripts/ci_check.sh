@@ -35,6 +35,16 @@ fi
 echo "== 7/8 OpenAPI 契约漂移检查 =="
 "$ROOT/scripts/openapi.sh" --check || { echo "FAIL OpenAPI drift"; exit 1; }
 
+echo "== 7b/8 gateway 静态路由清单一致性（A1）=="
+ROUTES_TMP="$(mktemp -t gateway-routes.XXXXXX.json)"
+"$ROOT/api/.venv/bin/python" "$ROOT/scripts/gen_gateway_routes.py" "$ROUTES_TMP" >/dev/null || { echo "FAIL 生成 gateway routes"; rm -f "$ROUTES_TMP"; exit 1; }
+if ! diff -q "$ROOT/edge/routes.json" "$ROUTES_TMP" >/dev/null 2>&1; then
+  echo "FAIL: edge/routes.json 与 api 路由不一致（运行 make routes）" >&2
+  rm -f "$ROUTES_TMP"; exit 1
+fi
+rm -f "$ROUTES_TMP"
+echo "  ✓ 静态路由清单一致"
+
 echo "== 8/8 K8s 配置覆盖度检查（代码里的配置项必须在 ConfigMap/Secret 里有归属）=="
 "$ROOT/scripts/gen-k8s-config.sh" --print >/dev/null || { echo "FAIL k8s config coverage"; exit 1; }
 echo "  ✓ 配置覆盖度通过"

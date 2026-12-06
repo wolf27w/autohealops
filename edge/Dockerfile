@@ -10,6 +10,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /gateway .
 FROM alpine:latest
 RUN apk add --no-cache ca-certificates
 COPY --from=builder /gateway /gateway
+# A1：静态路由清单（由 scripts/gen_gateway_routes.py 生成）
+COPY routes.json /etc/autohealops/routes.json
 
 EXPOSE 8000 9095
 
