@@ -3,7 +3,7 @@ import axios, { type AxiosRequestConfig } from 'axios'
 import { message, Modal } from 'antd'
 import type {
   AiFeedbackData, Alert, AlertComment, Application, ApplicationHealth, ApplicationPayload, Approval, ApprovalDetailData, ApprovalListItem, ApprovalProjectBrief, BatchDecideResult, Cluster, CustomTask, DashboardData, DutyOverride,
-  FaultDiagnosisItem, KnowledgeEntry, LogSource, NotificationConfig, NotificationLog, NotifyPolicy, OpResult, PageParams, PageResult, PlatformHealth, Ticket, TicketComment, TicketDetail, TicketStats, User, Workload,
+  FaultDiagnosisItem, KnowledgeEntry, LogSource, NotificationConfig, NotificationLog, NotifyPolicy, OpResult, PageParams, PageResult, PlatformHealth, ProjectBrief, ProjectResources, Ticket, TicketComment, TicketDetail, TicketStats, TimelineObjectType, TimelineResponse, User, Workload,
 } from '../types'
 
 const api = axios.create({
@@ -1494,3 +1494,15 @@ export const cancelApproval = (id: number, reason = '') =>
   http.post<{ status: string }>(`/approvals/${id}/cancel`, { reason })
 export const executeApproval = (id: number) => http.post<{ status: string }>(`/approvals/${id}/execute`)
 export const listApprovalProjects = () => http.get<ApprovalProjectBrief[]>('/projects')
+
+// ---------- C2 资源总览 / C3 对象时间线 ----------
+export const listProjectsBrief = () => http.get<ProjectBrief[]>('/projects')
+export const getProjectResources = (id: number) => http.get<ProjectResources>(`/projects/${id}/resources`)
+export interface TimelineQuery {
+  object_type: TimelineObjectType
+  object_id: string | number
+  trace_id?: string
+  limit?: number
+}
+export const getTimeline = (params: TimelineQuery) =>
+  http.get<TimelineResponse>('/timeline', { params })
