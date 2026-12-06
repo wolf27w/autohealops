@@ -2,7 +2,7 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 import { message, Modal } from 'antd'
 import type {
-  AiFeedbackData, Alert, AlertComment, Approval, BatchDecideResult, Cluster, CustomTask, DashboardData, DutyOverride,
+  AiFeedbackData, Alert, AlertComment, Application, ApplicationHealth, ApplicationPayload, Approval, BatchDecideResult, Cluster, CustomTask, DashboardData, DutyOverride,
   FaultDiagnosisItem, KnowledgeEntry, LogSource, NotificationConfig, NotificationLog, NotifyPolicy, OpResult, PageParams, PageResult, PlatformHealth, Ticket, TicketComment, TicketDetail, TicketStats, User, Workload,
 } from '../types'
 
@@ -1460,3 +1460,21 @@ export const getReleaseStages = (buildId: number) => http.get<ReleaseStage[]>(`/
 export const getReleaseStageLog = (buildId: number, stageId: number) => http.get<{ text: string }>(`/release/builds/${buildId}/stages/${stageId}/log`)
 
 export default api
+
+// ============ 应用中心（C1：多运行时应用登记）============
+export interface ApplicationListParams {
+  project_id?: number
+  environment?: string
+  runtime_type?: string
+  status?: string
+  page?: number
+  page_size?: number
+}
+
+export const listApplications = (params?: ApplicationListParams) =>
+  http.get<{ items: Application[]; total: number; page: number; page_size: number }>('/applications', { params })
+export const createApplication = (data: ApplicationPayload) => http.post<Application>('/applications', data)
+export const updateApplication = (id: number, data: Partial<ApplicationPayload>) => http.put<Application>(`/applications/${id}`, data)
+export const deleteApplication = (id: number) => http.delete(`/applications/${id}`)
+export const refreshApplication = (id: number) => http.post<ApplicationHealth>(`/applications/${id}/refresh`)
+export const getApplicationHealth = (id: number) => http.get<ApplicationHealth>(`/applications/${id}/health`)

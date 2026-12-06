@@ -32,6 +32,7 @@ export const NAV: NavGroup[] = [
       { key: '/clusters', label: 'K8s 集群', icon: 'ClusterOutlined' },
       { key: '/resources/hosts', label: '节点管理', icon: 'DesktopOutlined', requiresGrant: 'host' },
       { key: '/resources/databases', label: '数据库管理', icon: 'DatabaseOutlined' },
+      { key: '/resources/applications', label: '应用中心', icon: 'AppstoreOutlined' },
     ],
   },
   {

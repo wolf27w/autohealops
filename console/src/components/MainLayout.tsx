@@ -12,6 +12,7 @@ import {
   MenuFoldOutlined, MenuUnfoldOutlined, DatabaseOutlined, MessageOutlined,
   ControlOutlined, SunOutlined, MoonOutlined, StopOutlined, DesktopOutlined, CalendarOutlined,
   CodeOutlined, RocketOutlined, AuditOutlined, NodeIndexOutlined,
+  AppstoreOutlined,
   SearchOutlined, ReloadOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
@@ -38,6 +39,7 @@ interface InAppMessage {
 const ICONS: Record<string, ReactNode> = {
   DashboardOutlined: <DashboardOutlined />,
   ClusterOutlined: <ClusterOutlined />,
+  AppstoreOutlined: <AppstoreOutlined />,
   DesktopOutlined: <DesktopOutlined />,
   DatabaseOutlined: <DatabaseOutlined />,
   CodeOutlined: <CodeOutlined />,
