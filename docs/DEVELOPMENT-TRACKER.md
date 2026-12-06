@@ -104,7 +104,7 @@
 | A6 | 可观测/SLO | pending | 30% | — | SLO/OTel/自告警 |
 | I1 | e2e/混沌/压测 | pending | 30% | 各功能 | 关键链路 e2e |
 | I2 | CI 门禁 | pending | 60% | — | 补 lint/security scan |
-| I3 | 文档/Runbook | pending | 40% | — | 故障/回滚手册 |
+| I3 | 文档/Runbook | in_progress | 65% | — | 升级/回滚/故障 Runbook 已补 |
 
 ---
 
