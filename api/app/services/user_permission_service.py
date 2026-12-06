@@ -174,6 +174,16 @@ async def visible_db_ids(user) -> list[int] | None:
     return list({row[0] for row in direct} | {row[0] for row in project})
 
 
+async def has_project_resource_grant(user, resource_type: str, resource_id: int,
+                                   action: str = "read") -> bool:
+    """A3：只按项目绑定 + 项目角色判断（供 hosts 旧分组 ACL 做并集回退）。"""
+    if user.role == "admin":
+        return True
+    return await _project_binding_grants(
+        user, resource_type, int(resource_id), _PERM_WEIGHT.get(action, 1)
+    )
+
+
 # 兼容旧调用名
 async def get_visible_cluster_ids(user) -> list[int] | None:
     return await visible_cluster_ids(user)

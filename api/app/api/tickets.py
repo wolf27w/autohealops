@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """工单 API（N1 平台内部工单）"""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 
 from app.middleware.permission import require_admin, require_any_user, require_operator
 from app.services import ticket_service
@@ -38,13 +38,32 @@ async def get_ticket_stats(year: int | None = None, user=Depends(require_any_use
 
 
 @router.post("")
-async def create_ticket(payload: dict, user=Depends(require_operator)):
-    """手动建单"""
-    r = await ticket_service.create_ticket(payload, user)
-    if not r.get("ok"):
-        return {"code": 400, "message": r.get("reason", "建单失败"), "data": None}
-    t = r["ticket"]
-    return {"code": 200, "message": "success", "data": {"id": t.id, "ticket_no": t.ticket_no, "status": t.status}}
+async def create_ticket(payload: dict, idempotency_key: str = Header("", alias="Idempotency-Key"),
+                       user=Depends(require_operator)):
+    """手动建单（支持 Idempotency-Key：重复请求返回首次结果）"""
+    from app.services import idempotency_service
+    key = idempotency_service.normalize_key(idempotency_key)
+    if key:
+        got = await idempotency_service.begin("ticket", key)
+        if got["state"] == "replay":
+            return {"code": 200, "message": "success", "data": got["response"]}
+        if got["state"] == "in_progress":
+            return {"code": 409, "message": "相同请求正在处理中", "data": None}
+    try:
+        r = await ticket_service.create_ticket(payload, user)
+        if not r.get("ok"):
+            if key:
+                await idempotency_service.fail("ticket", key)
+            return {"code": 400, "message": r.get("reason", "建单失败"), "data": None}
+        t = r["ticket"]
+        data = {"id": t.id, "ticket_no": t.ticket_no, "status": t.status}
+        if key:
+            await idempotency_service.complete("ticket", key, data)
+        return {"code": 200, "message": "success", "data": data}
+    except Exception:
+        if key:
+            await idempotency_service.fail("ticket", key)
+        raise
 
 
 @router.post("/from-alert/{alert_id}")

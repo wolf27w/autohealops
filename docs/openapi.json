@@ -3460,8 +3460,20 @@
         "summary": "List Approvals"
       },
       "post": {
-        "description": "创建审批。\n\n- 传 `biz_type`（且无 plan_id）：走统一审批引擎（A2）\n- 其余：保持旧行为，按 plan_id 评估决策级别（告警修复审批）",
+        "description": "创建审批。\n\n- 传 `biz_type`（且无 plan_id）：走统一审批引擎（A2）\n- 其余：保持旧行为，按 plan_id 评估决策级别（告警修复审批）\n- 支持 Idempotency-Key：同 key 重复创建直接返回首次结果",
         "operationId": "post_api_v1_approvals",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -9864,7 +9876,7 @@
         "summary": "External List Tickets"
       },
       "post": {
-        "description": "外部创建工单（token 鉴权，source=external）",
+        "description": "外部创建工单（token 鉴权，source=external；支持 Idempotency-Key）",
         "operationId": "post_api_v1_external_tickets",
         "parameters": [
           {
@@ -9881,6 +9893,16 @@
                 }
               ],
               "title": "X-External-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Idempotency-Key",
+              "type": "string"
             }
           }
         ],
@@ -25619,8 +25641,20 @@
         "summary": "List Tickets"
       },
       "post": {
-        "description": "手动建单",
+        "description": "手动建单（支持 Idempotency-Key：重复请求返回首次结果）",
         "operationId": "post_api_v1_tickets",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

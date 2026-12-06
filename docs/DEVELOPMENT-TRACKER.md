@@ -41,13 +41,13 @@
 | A2-2 | 状态机/四眼/参数哈希 | in_progress | 85% | A2-1 | 统一 decide + 自审批拦截 + params_hash 重算 |
 | A2-3 | 执行分发（db/k8s/vm/ticket/release） | in_progress | 55% | A2-2 | db/ticket/alert_repair 已接；k8s/vm/release 占位 |
 | A2-4 | 审批中心 UI | pending | 40% | A2-2 | tabs/项目筛选/批量 |
-| A3 | 项目权限 PDP | in_progress | 70% | C1 | 统一 `check_permission`；接入点收口 |
+| A3 | 项目权限 PDP | in_progress | 80% | C1 | hosts/db/apps 已接；resources 集群侧沿用原逻辑 |
 | A3-1 | `project_hosts`/`project_app_env` | done | 100% | — | 迁移 + 模型 + 绑定 API |
-| A3-2 | 主机/应用 ACL | in_progress | 50% | A3-1 | 新 applications 已接入；hosts/resources/db 待接入 |
-| A3-3 | 行级过滤 | pending | 40% | A3-2 | list 接口接入 |
-| A4 | 一致性与幂等 | in_progress | 50% | — | `idempotency_keys`/`outbox_events` 已建；接入业务待做 |
+| A3-2 | 主机/应用 ACL | in_progress | 80% | A3-1 | 主机旧分组 ACL ∪ project_hosts；应用/DB 已接 |
+| A3-3 | 行级过滤 | in_progress | 75% | A3-2 | hosts/db/applications/agent-endpoints 已过滤 |
+| A4 | 一致性与幂等 | in_progress | 60% | — | 工单/审批创建已接 Idempotency-Key；执行幂等已由条件更新保证 |
 | A4-1 | 告警 active key | done | 100% | — | 复用 `alerts.dedup_key` 生成列（实现偏差已记录） |
-| A4-2 | 工单/审批/执行幂等 | pending | 20% | A2 | 幂等键 + 条件更新 |
+| A4-2 | 工单/审批/执行幂等 | in_progress | 65% | A2 | 工单/外部建单/审批创建已接幂等键 |
 | A4-3 | outbox 重试 | in_progress | 70% | — | 表 + 消费者已建；待业务接入 topic |
 | C1 | Application 模型 | in_progress | 80% | A3 | 后端 + 前端应用中心完成；运行时探测待接 |
 | C1-1 | applications 表/模型 | done | 100% | — | 迁移 + 模型 |

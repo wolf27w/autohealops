@@ -50,12 +50,17 @@ async def can_access_group(user: User, group_id: int, need: str = "view") -> boo
 
 
 async def host_access(user: User, host: Host, need: str = "view") -> bool:
-    """主机级权限：admin 全量；否则按主机所属组角色。未分组主机非 admin 不可见。"""
+    """主机级权限：admin 全量；旧分组角色 ∪ 项目主机绑定（A3-2）任一命中即放行。
+
+    保留旧分组 ACL 行为，新增 project_hosts 作为第二来源；未分组主机可由项目绑定授权。
+    """
     if is_platform_admin(user):
         return True
-    if host.group_id is None:
-        return False
-    return await can_access_group(user, host.group_id, need)
+    if host.group_id is not None and await can_access_group(user, host.group_id, need):
+        return True
+    from app.services.user_permission_service import has_project_resource_grant
+    action = {"view": "read", "operate": "operate", "manage": "manage"}.get(need, "read")
+    return await has_project_resource_grant(user, "host", host.id, action)
 
 
 def host_can(user: User, host: Host, is_admin: bool, group_role: str | None) -> dict:

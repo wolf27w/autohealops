@@ -103,9 +103,16 @@ async def list_hosts(group_id: int | None = None, kind: str | None = None, sourc
         is_admin = hgs.is_platform_admin(user)
         if not is_admin:
             gids = await hgs.visible_group_ids(user)
-            if not gids:
+            from app.services.user_permission_service import visible_host_ids
+            bound = await visible_host_ids(user)
+            if not gids and not bound:
                 return {"code": 200, "message": "success", "data": []}
-            q = q.where(Host.group_id.in_(gids))
+            conds = []
+            if gids:
+                conds.append(Host.group_id.in_(gids))
+            if bound:
+                conds.append(Host.id.in_(bound))
+            q = q.where(or_(*conds))
         if group_id is not None:
             if group_id == 0:
                 q = q.where(Host.group_id.is_(None))
