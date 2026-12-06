@@ -237,6 +237,12 @@ WHERE a.project_id IS NULL;
 
 ### 2.5 执行分发
 
+> **实现落地（2026-12-06）**：`services/approval_engine_service.py` 统一创建/decide/cancel/execute；
+> 执行器注册表已接 `alert_repair`/`db_change`/`ticket`/`manual_assist`，
+> `k8s_change`/`vm_change`/`app_release` 先返回“待接入”并置 failed。
+> 旧 `alert_repair + plan_id` 仍走 `approval_service.approve/reject`，行为不变。
+> 新增 `POST /api/v1/approvals/{id}/cancel`、`POST /api/v1/approvals/{id}/execute`。
+
 | biz_type | 执行器 | 参数 |
 |---|---|---|
 | alert_repair | `execute_approved_plan(plan_id)` | 现有 |

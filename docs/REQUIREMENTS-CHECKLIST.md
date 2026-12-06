@@ -28,7 +28,7 @@
 | ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
 |---|---|---|---|---|---|---|
 | A1 | 网关路由清单去环（静态 manifest + strict） | P0 | 2 | 🟡 45% | — | `routes.json` 生成 + 加载 + fail-closed |
-| A2 | 统一审批引擎（biz_type + 执行分发） | P0 | 1 | 🟡 40% | A3/A4 | 模型/迁移已落地；创建/decide API 与执行分发待做 |
+| A2 | 统一审批引擎（biz_type + 执行分发） | P0 | 1 | 🟡 65% | A3/A4 | 创建/decide/cancel/execute 完成；k8s/vm/release 执行器待接 |
 | A3 | 项目权限 PDP + `project_hosts`/`project_app_env` | P0 | 1 | 🟡 70% | C1 | 数据模型/PDP/绑定 API 已落地；hosts/resources/db 接入点待接 |
 | A4 | 一致性与幂等（幂等键/outbox/告警 active key） | P0 | 1 | 🟡 50% | — | 幂等键/outbox 已建；业务接入待做；告警去重复用 `alerts.dedup_key` |
 | A5 | 安全覆盖面（SSRF/脱敏/轮换/供应链/证书） | P0 | 持续 | 🟡 45% | — | URL 白名单、LLM 脱敏、密钥轮换、exec 审计 |
@@ -47,7 +47,7 @@
 
 | ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
 |---|---|---|---|---|---|---|
-| C1 | Application 模型（4 runtime） | P0 | 1 | 🟡 55% | A3 | 表/模型/CRUD API 完成；UI 与运行时探测待做 |
+| C1 | Application 模型（4 runtime） | P0 | 1 | 🟡 80% | A3 | 后端 + 应用中心 UI 完成；健康探测占位 |
 | C2 | 资源中心/应用中心 | P0 | 2 | 🟡 15% | C1/A3 | 聚合 API + 统一页面 |
 | C3 | 跨域时间线（告警→诊断→审批→执行→工单） | P0 | 2 | 🟡 55% | C2 | 对象级 timeline |
 
@@ -161,6 +161,7 @@
 | 2026-12-06 | Phase 1 地基落地 | A3-1/C1-1 迁移 `p1a3c1b2c3d4`；PDP 服务 + 项目绑定 API + 应用 CRUD |
 | 2026-12-06 | Phase 1 第二批 | A2-1 迁移 `p1a2b2c3d4e5`；A4-3 迁移 `p1a4c3d4e5f6` + 幂等/outbox 服务；A4-1 复用 alerts.dedup_key |
 | 2026-12-06 | B1 统一端点 | 迁移 `p2b1c2d3e4f5` agent_endpoints + K8s 回填；4 runtime 登记/轮换/吊销 API |
+| 2026-12-06 | A2-2/2-3 + C1-2 | 审批统一引擎（decide/cancel/execute、四眼、params_hash、执行分发）；应用中心前端 |
 
 ---
 
