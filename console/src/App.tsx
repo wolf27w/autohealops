@@ -37,6 +37,7 @@ const WebTerminal = lazy(() => import('./pages/WebTerminal'))
 const HostSessionReplay = lazy(() => import('./pages/HostSessionReplay'))
 const DbResourceList = lazy(() => import('./pages/DbResourceList'))
 const ApplicationCenter = lazy(() => import('./pages/ApplicationCenter'))
+const AgentOnboarding = lazy(() => import('./pages/AgentOnboarding'))
 const ResourceCenter = lazy(() => import('./pages/ResourceCenter'))
 const DbDetail = lazy(() => import('./pages/DbDetail'))
 const SqlTerminal = lazy(() => import('./pages/SqlTerminal'))
@@ -164,6 +165,7 @@ export default function App() {
         <Route path="resources/hosts" element={guard('/resources/hosts', <HostManagement />)} />
         <Route path="resources/databases" element={<DbResourceList />} />
         <Route path="resources/applications" element={<ApplicationCenter />} />
+        <Route path="resources/agents" element={<AgentOnboarding />} />
         <Route path="resources/databases/:id" element={<DbDetail />} />
         <Route path="host-sessions/:id/replay" element={<HostSessionReplay />} />
 

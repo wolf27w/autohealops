@@ -39,7 +39,7 @@
 | ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
 |---|---|---|---|---|---|---|
 | B1 | AgentEndpoint 统一模型 | P0 | 2 | 🟡 70% | A3 | 表/迁移/API/K8s 同步完成；B2 安装向导待做 |
-| B2 | 接入向导（K8s/Docker/Swarm/Host） | P0 | 2 | 🟡 60% | B1/B3 | 4 种安装命令已生成；向导 UI 待做 |
+| B2 | 接入向导（K8s/Docker/Swarm/Host） | P0 | 2 | 🟡 90% | B1/B3 | 命令 + 5 步向导完成；真实接入联调待做 |
 | B3 | Agent runtime 抽象（`--runtime`） | P0 | 2 | 🟡 15% | B1 | `internal/runtime` + k8s/docker/host 适配器 |
 | B4 | 证书/版本管理（90 天 + 自动续期 + 吊销） | P1 | 2 | 🟡 10% | B1 | `RenewAgentCert`、CRL、证书字段 |
 
@@ -169,6 +169,7 @@
 | 2026-12-06 | B2 安装命令 | `/agent-endpoints/{id}/install` 生成 4 runtime 安装命令（token 不落库） |
 | 2026-12-06 | C3 时间线 | `GET /timeline` 支持 7 类对象，复用 trace 轨迹 + 主机审计/会话 |
 | 2026-12-06 | C2/C3 前端 | 资源总览页（项目维度 4 类资源）、对象时间线组件 + 查询页 |
+| 2026-12-06 | B2 向导 UI | 5 步接入向导（选 runtime → 信息 → token 一次性 → 安装命令 → 轮询连接） |
 
 ---
 

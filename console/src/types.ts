@@ -835,3 +835,68 @@ export interface TimelineResponse {
   object_id: string | number
   events: TimelineEvent[]
 }
+
+// ============ Agent 接入（B2） ============
+export type AgentRuntimeType = 'k8s' | 'docker' | 'swarm' | 'host'
+export type AgentEndpointStatus = 'pending' | 'connected' | 'disconnected' | 'revoked' | 'expired'
+
+/** 接入目标（按 runtime_type 取用其中一组字段） */
+export interface AgentTarget {
+  // k8s
+  cluster_id?: number
+  namespace?: string
+  // docker
+  endpoint_id?: number
+  container_name?: string
+  // swarm
+  service_name?: string
+  // host
+  host_id?: number
+  unit_name?: string
+  jar_path?: string
+}
+
+export interface AgentEndpoint {
+  id: number
+  name: string
+  runtime_type: AgentRuntimeType
+  project_id?: number | null
+  project_name?: string | null
+  environment?: string | null
+  status: AgentEndpointStatus
+  version?: string | null
+  last_seen_at?: string | null
+  cluster_id?: number | null
+  target?: AgentTarget | string | null
+  labels?: Record<string, string> | null
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AgentEndpointPayload {
+  name: string
+  runtime_type: AgentRuntimeType
+  project_id?: number
+  environment?: string
+  target?: AgentTarget
+  labels?: Record<string, string>
+}
+
+/** POST /agent-endpoints 返回：token 只此一次 */
+export interface AgentEndpointCreated {
+  endpoint: AgentEndpoint
+  token_once: string
+}
+
+/** GET /agent-endpoints/{id} 可能直接返回 endpoint，也可能包一层 */
+export type AgentEndpointDetail = AgentEndpoint | { endpoint: AgentEndpoint }
+
+/** GET /agent-endpoints/{id}/install */
+export interface AgentInstallInfo {
+  runtime_type: AgentRuntimeType
+  platform?: string
+  /** 响应中的 token 是掩码，真实值需前端用 token_once 替换 command 里的 *** */
+  token?: string
+  command: string
+  notes: string[]
+}
