@@ -36,7 +36,10 @@ from app.models.notification import NotificationConfig, NotificationLog
 from app.models.on_duty import Holiday, OnDutySchedule
 from app.models.duty_override import DutyOverride
 from app.models.permission import AlertSubscription, UserClusterPermission, UserDBConnection
-from app.models.project import Project, ProjectClusterNS, ProjectDBConnection, UserProjectPermission
+from app.models.project import (
+    Project, ProjectAppEnv, ProjectClusterNS, ProjectDBConnection, ProjectHost, UserProjectPermission,
+)
+from app.models.application import Application
 from app.models.pod_metric import PodMetric
 from app.models.prompt import PromptTemplate, PromptVersion, PromptSuggestion
 from app.models.repair_plan import RepairPlan

@@ -29,7 +29,7 @@
 |---|---|---|---|---|---|---|
 | A1 | 网关路由清单去环（静态 manifest + strict） | P0 | 2 | 🟡 45% | — | `routes.json` 生成 + 加载 + fail-closed |
 | A2 | 统一审批引擎（biz_type + 执行分发） | P0 | 1 | 🟡 35% | A3/A4 | approvals 泛化迁移、状态机、执行分发 |
-| A3 | 项目权限 PDP + `project_hosts`/`project_app_env` | P0 | 1 | 🟡 55% | C1 | 主机/应用 ACL、行级过滤 |
+| A3 | 项目权限 PDP + `project_hosts`/`project_app_env` | P0 | 1 | 🟡 70% | C1 | 数据模型/PDP/绑定 API 已落地；hosts/resources/db 接入点待接 |
 | A4 | 一致性与幂等（幂等键/outbox/告警 active key） | P0 | 1 | 🟡 25% | — | `idempotency_keys`、`outbox_events`、`active_alert_keys` |
 | A5 | 安全覆盖面（SSRF/脱敏/轮换/供应链/证书） | P0 | 持续 | 🟡 45% | — | URL 白名单、LLM 脱敏、密钥轮换、exec 审计 |
 | A6 | 可观测/测试/交付（SLO/OTel/e2e/镜像） | P1 | 持续 | 🟡 30% | I1 | SLO 看板、OTel、自告警 |
@@ -47,7 +47,7 @@
 
 | ID | 需求 | 优先级 | Phase | 状态 | 依赖 | 下一步/缺口 |
 |---|---|---|---|---|---|---|
-| C1 | Application 模型（4 runtime） | P0 | 1 | 🟠 0% | A3 | `applications` 表 + CRUD |
+| C1 | Application 模型（4 runtime） | P0 | 1 | 🟡 55% | A3 | 表/模型/CRUD API 完成；UI 与运行时探测待做 |
 | C2 | 资源中心/应用中心 | P0 | 2 | 🟡 15% | C1/A3 | 聚合 API + 统一页面 |
 | C3 | 跨域时间线（告警→诊断→审批→执行→工单） | P0 | 2 | 🟡 55% | C2 | 对象级 timeline |
 
@@ -135,9 +135,11 @@
 
 ## 4. 建议下一步（按依赖）
 
-1. **A3-1** `project_hosts` / `project_app_env` 迁移
-2. **C1-1** `applications` 表/模型
-3. **A2-1** `approvals` 泛化迁移
+1. ~~**A3-1** `project_hosts` / `project_app_env` 迁移~~ ✅
+2. ~~**C1-1** `applications` 表/模型~~ ✅
+3. **A3-2** 主机/数据库/资源中心接入 PDP（行级过滤）
+4. **C1-2** 应用中心 UI（4 runtime 表单）
+5. **A2-1** `approvals` 泛化迁移
 4. **A4-3** `idempotency_keys` / `outbox_events`
 5. **A2-2** 状态机/四眼/参数哈希
 6. **A2-3** 执行分发
@@ -155,6 +157,7 @@
 | 2026-12-04 | 初版需求清单 | 按 A–I 汇总，标注状态/依赖/下一步 |
 | 2026-12-04 | 基础设施变更 | 服务/目录/Agent 命名统一；不计入需求进度 |
 | 2026-12-04 | 候选区 | PKI/安全加固/证书续期暂不并入基线 |
+| 2026-12-06 | Phase 1 地基落地 | A3-1/C1-1 迁移 `p1a3c1b2c3d4`；PDP 服务 + 项目绑定 API + 应用 CRUD |
 
 ---
 

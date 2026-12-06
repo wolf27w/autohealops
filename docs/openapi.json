@@ -1960,6 +1960,61 @@
         "summary": "Ack Alert"
       }
     },
+    "/api/v1/alerts/{alert_id}/actions/{action_key}/dispatch": {
+      "post": {
+        "description": "按指定动作发起处置（2026-11-26）：auto 直接执行；approve 建审批单，批后自动执行。",
+        "operationId": "post_api_v1_alerts_alert_id_actions_action_key_dispatch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "title": "Alert Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action_key",
+            "required": true,
+            "schema": {
+              "title": "Action Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dispatch Specific Action",
+        "tags": [
+          "alert-actions"
+        ]
+      }
+    },
     "/api/v1/alerts/{alert_id}/assign": {
       "post": {
         "description": "认领告警：assignee 为空则认领给自己；传空字符串则取消认领",
@@ -2056,6 +2111,52 @@
           }
         },
         "summary": "Auto Process Alert"
+      }
+    },
+    "/api/v1/alerts/{alert_id}/candidate-actions": {
+      "get": {
+        "description": "候选处置动作 + 当前策略判定（只读）",
+        "operationId": "get_api_v1_alerts_alert_id_candidate_actions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "title": "Alert Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Candidate Actions",
+        "tags": [
+          "alert-actions"
+        ]
       }
     },
     "/api/v1/alerts/{alert_id}/comments": {
@@ -2281,6 +2382,63 @@
         "summary": "Get Diagnosis"
       }
     },
+    "/api/v1/alerts/{alert_id}/dispatch": {
+      "post": {
+        "description": "触发处置：{\"action\": \"ai\" | \"manual\"}",
+        "operationId": "post_api_v1_alerts_alert_id_dispatch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "title": "Alert Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dispatch Action",
+        "tags": [
+          "alert-actions"
+        ]
+      }
+    },
     "/api/v1/alerts/{alert_id}/manual-resolve": {
       "post": {
         "description": "人工解决告警：输入解决方法 + 根因类型，沉淀知识库",
@@ -2413,6 +2571,362 @@
           }
         ],
         "summary": "Resolve Alert"
+      }
+    },
+    "/api/v1/applications": {
+      "get": {
+        "operationId": "get_api_v1_applications",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Environment",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "runtime_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Runtime Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Applications"
+      },
+      "post": {
+        "operationId": "post_api_v1_applications",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Application"
+      }
+    },
+    "/api/v1/applications/{app_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_applications_app_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "title": "App Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Application"
+      },
+      "get": {
+        "operationId": "get_api_v1_applications_app_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "title": "App Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Application"
+      },
+      "put": {
+        "operationId": "put_api_v1_applications_app_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "title": "App Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Application"
+      }
+    },
+    "/api/v1/applications/{app_id}/health": {
+      "get": {
+        "operationId": "get_api_v1_applications_app_id_health",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "title": "App Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Application Health"
+      }
+    },
+    "/api/v1/applications/{app_id}/refresh": {
+      "post": {
+        "operationId": "post_api_v1_applications_app_id_refresh",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "title": "App Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Refresh Application"
       }
     },
     "/api/v1/approval-flows": {
@@ -3974,6 +4488,49 @@
           }
         },
         "summary": "Agent Install Yaml"
+      }
+    },
+    "/api/v1/clusters/{cluster_id}/agent/regenerate": {
+      "post": {
+        "description": "重新生成接入令牌（仅未接入成功的集群；已连接/断开过的 agent 用旧 token 重连，不能直接作废）",
+        "operationId": "post_api_v1_clusters_cluster_id_agent_regenerate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Agent Regenerate"
       }
     },
     "/api/v1/clusters/{cluster_id}/agent/revoke": {
@@ -14876,6 +15433,162 @@
         "summary": "Update Project"
       }
     },
+    "/api/v1/projects/{project_id}/apps": {
+      "get": {
+        "operationId": "get_api_v1_projects_project_id_apps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Project Apps"
+      },
+      "post": {
+        "description": "绑定应用+环境到项目（批量、幂等）：admin 或项目 manager。",
+        "operationId": "post_api_v1_projects_project_id_apps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Project Apps"
+      }
+    },
+    "/api/v1/projects/{project_id}/apps/{app_id}": {
+      "delete": {
+        "description": "解绑应用；environment 为空 = 该项目下该应用全部环境。",
+        "operationId": "delete_api_v1_projects_project_id_apps_app_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "title": "App Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Environment",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Project App"
+      }
+    },
     "/api/v1/projects/{project_id}/cluster-ns": {
       "get": {
         "operationId": "get_api_v1_projects_project_id_cluster_ns",
@@ -15162,6 +15875,194 @@
           }
         ],
         "summary": "Delete Project Db"
+      }
+    },
+    "/api/v1/projects/{project_id}/hosts": {
+      "get": {
+        "operationId": "get_api_v1_projects_project_id_hosts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Project Hosts"
+      },
+      "post": {
+        "description": "绑定主机到项目（批量、幂等）：admin 或项目 manager。",
+        "operationId": "post_api_v1_projects_project_id_hosts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Project Hosts"
+      }
+    },
+    "/api/v1/projects/{project_id}/hosts/{host_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_project_id_hosts_host_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "host_id",
+            "required": true,
+            "schema": {
+              "title": "Host Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Project Host"
+      }
+    },
+    "/api/v1/projects/{project_id}/resources": {
+      "get": {
+        "description": "项目资源聚合：集群 namespace / 数据库 / 主机 / 应用。",
+        "operationId": "get_api_v1_projects_project_id_resources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Project Resources"
       }
     },
     "/api/v1/projects/{project_id}/users": {
@@ -17955,6 +18856,58 @@
           }
         ],
         "summary": "Namespaces"
+      },
+      "post": {
+        "description": "创建命名空间（集群管理入口）。需该集群 manage 权限（admin 或项目管理员）。",
+        "operationId": "post_api_v1_resources_clusters_cluster_id_namespaces",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Namespace"
       }
     },
     "/api/v1/resources/clusters/{cluster_id}/namespaces/{namespace}/deployments": {
@@ -20325,6 +21278,60 @@
           }
         ],
         "summary": "Node Drain Preview"
+      }
+    },
+    "/api/v1/resources/clusters/{cluster_id}/objects/batch-delete": {
+      "post": {
+        "description": "批量删除配置类对象（Service/Ingress/ConfigMap/Secret/PVC/ServiceAccount）\n\nbody: {\"kind\": \"service\", \"items\": [{\"namespace\": \"ns\", \"name\": \"name\"}], \"confirm\": true}\n- 逐命名空间鉴权（operate）；单次最多 200 个；逐条返回结果\n- 删除失败不影响其他对象，前端按 results 展示成功/失败明细",
+        "operationId": "post_api_v1_resources_clusters_cluster_id_objects_batch_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Batch Delete Objects"
       }
     },
     "/api/v1/resources/clusters/{cluster_id}/objects/{kind}/apply": {
@@ -23094,6 +24101,69 @@
         "summary": "Update Settings"
       }
     },
+    "/api/v1/settings/automation-policy": {
+      "get": {
+        "description": "自动化授权策略（admin，2026-11-26）\n\n返回策略 + 动作库（每个动作按环境显示已配置值，未配置为空=按 risk 默认）。\n前端「自动化策略」页直接渲染成矩阵。",
+        "operationId": "get_api_v1_settings_automation_policy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Automation Policy"
+      },
+      "put": {
+        "description": "保存自动化授权策略（admin）\n\npayload：{mode, thresholds:{prod,test}, actions:{key:{prod,test}}}\n值校验：mode ∈ by_env/full/assist；阈值 ∈ [0,1]；动作授权 ∈ auto/approve/manual/forbidden/空。",
+        "operationId": "put_api_v1_settings_automation_policy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Automation Policy"
+      }
+    },
     "/api/v1/settings/embedding/test": {
       "post": {
         "description": "Embedding 连通性测试（admin）\n\npayload 可传 {base_url, model, api_key, provider} 做「先测再存」；不传则测当前已保存配置。\n返回 {ok, dimension, model, base_url, error}，前端可直接展示结果。",
@@ -25015,6 +26085,23 @@
           }
         },
         "summary": "Health Check"
+      }
+    },
+    "/internal/routes": {
+      "get": {
+        "description": "返回所有对外 API 路由（path + methods），供 gateway 做精确路由注册。\n\n仅接受 X-Internal-Token（与 ai-service 一致）；gateway 会对 /internal/** 返回 404。",
+        "operationId": "get_internal_routes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Internal Routes"
       }
     },
     "/mcp": {

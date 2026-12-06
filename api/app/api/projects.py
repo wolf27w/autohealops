@@ -10,11 +10,15 @@ from sqlalchemy import select
 from app.core.database import async_session
 from app.middleware.permission import require_admin, require_any_user
 from app.models import (
+    Application,
     Cluster,
     DBConnection,
+    Host,
     Project,
+    ProjectAppEnv,
     ProjectClusterNS,
     ProjectDBConnection,
+    ProjectHost,
     User,
     UserProjectPermission,
 )
@@ -44,6 +48,30 @@ async def _project_stats(project_id: int) -> tuple[int, int, int]:
             select(UserProjectPermission.id).where(UserProjectPermission.project_id == project_id)
         )).all()
     return len(cn), len(db), len(us)
+
+
+async def _can_manage_project(user, project_id: int) -> bool:
+    """项目资源绑定：admin 或项目 manager（A3-3）。"""
+    if user.role == "admin":
+        return True
+    async with async_session() as session:
+        perm = (await session.execute(
+            select(UserProjectPermission.permission).where(
+                UserProjectPermission.project_id == project_id,
+                UserProjectPermission.user_id == user.id,
+            )
+        )).scalars().first()
+    return perm == "manager"
+
+
+async def _audit_project(trace_id: str, snapshot: dict, detail: str) -> None:
+    import json
+    from app.services.audit_service import create_audit_record
+    await create_audit_record(
+        trace_id,
+        trigger_snapshot=json.dumps(snapshot, ensure_ascii=False),
+        execution_detail=detail,
+    )
 
 
 # ============ 项目 CRUD ============
@@ -115,6 +143,9 @@ async def delete_project(project_id: int, user=Depends(require_admin)):
             return {"code": 404, "message": "项目不存在", "data": None}
         await session.execute(__import__("sqlalchemy").delete(ProjectClusterNS).where(ProjectClusterNS.project_id == project_id))
         await session.execute(__import__("sqlalchemy").delete(ProjectDBConnection).where(ProjectDBConnection.project_id == project_id))
+        await session.execute(__import__("sqlalchemy").delete(ProjectHost).where(ProjectHost.project_id == project_id))
+        await session.execute(__import__("sqlalchemy").delete(ProjectAppEnv).where(ProjectAppEnv.project_id == project_id))
+        await session.execute(__import__("sqlalchemy").delete(Application).where(Application.project_id == project_id))
         await session.execute(__import__("sqlalchemy").delete(UserProjectPermission).where(UserProjectPermission.project_id == project_id))
         await session.delete(p)
         await session.commit()
@@ -346,3 +377,259 @@ async def list_user_projects(user_id: int, user=Depends(require_admin)):
          "project_name": project_map.get(p.project_id).name if project_map.get(p.project_id) else "",
          "permission": p.permission} for p in perms
     ]}
+
+
+# ============ A3：项目资源绑定（主机 / 应用） ============
+
+async def _can_read_project(user, project_id: int) -> bool:
+    if user.role == "admin":
+        return True
+    async with async_session() as session:
+        row = (await session.execute(
+            select(UserProjectPermission.id).where(
+                UserProjectPermission.project_id == project_id,
+                UserProjectPermission.user_id == user.id,
+            )
+        )).first()
+    return row is not None
+
+
+@router.get("/projects/{project_id}/hosts")
+async def list_project_hosts(project_id: int, user=Depends(require_any_user)):
+    if not await _can_read_project(user, project_id):
+        return {"code": 403, "message": "无权访问该项目", "data": None}
+    async with async_session() as session:
+        items = list((await session.execute(
+            select(ProjectHost).where(ProjectHost.project_id == project_id).order_by(ProjectHost.id)
+        )).scalars())
+        host_map = {h.id: h for h in (await session.execute(select(Host))).scalars()}
+    return {"code": 200, "message": "success", "data": [
+        {"id": i.id, "host_id": i.host_id,
+         "host_name": host_map[i.host_id].name if i.host_id in host_map else "",
+         "address": host_map[i.host_id].address if i.host_id in host_map else "",
+         "permission": i.permission}
+        for i in items
+    ]}
+
+
+@router.post("/projects/{project_id}/hosts")
+async def add_project_hosts(project_id: int, payload: dict, user=Depends(require_any_user)):
+    """绑定主机到项目（批量、幂等）：admin 或项目 manager。"""
+    if not await _can_manage_project(user, project_id):
+        return {"code": 403, "message": "仅项目管理员可绑定资源", "data": None}
+    host_ids = payload.get("host_ids")
+    permission = payload.get("permission", "read")
+    if not isinstance(host_ids, list) or not host_ids:
+        return {"code": 400, "message": "host_ids 必填（数组）", "data": None}
+    if permission not in ("read", "operate", "manage"):
+        return {"code": 400, "message": "permission 需为 read/operate/manage", "data": None}
+    ids = []
+    for hid in host_ids:
+        try:
+            hid = int(hid)
+        except (TypeError, ValueError):
+            continue
+        if hid not in ids:
+            ids.append(hid)
+    if not ids:
+        return {"code": 400, "message": "host_ids 无效", "data": None}
+
+    added = updated = skipped = 0
+    async with async_session() as session:
+        existing_hosts = {h.id for h in (await session.execute(
+            select(Host).where(Host.id.in_(ids))
+        )).scalars()}
+        for hid in ids:
+            if hid not in existing_hosts:
+                skipped += 1
+                continue
+            row = (await session.execute(
+                select(ProjectHost).where(
+                    ProjectHost.project_id == project_id, ProjectHost.host_id == hid,
+                )
+            )).scalar_one_or_none()
+            if row:
+                if row.permission != permission:
+                    row.permission = permission
+                    updated += 1
+            else:
+                session.add(ProjectHost(project_id=project_id, host_id=hid, permission=permission))
+                added += 1
+        await session.commit()
+
+    from app.core.security import generate_trace_id
+    await _audit_project(
+        generate_trace_id(),
+        {"action": "project.bind_host", "project_id": project_id, "host_ids": ids, "permission": permission},
+        f"绑定主机到项目：新增 {added}，更新 {updated}，跳过 {skipped}",
+    )
+    return {"code": 200, "message": "success",
+            "data": {"added": added, "updated": updated, "skipped": skipped}}
+
+
+@router.delete("/projects/{project_id}/hosts/{host_id}")
+async def delete_project_host(project_id: int, host_id: int, user=Depends(require_any_user)):
+    if not await _can_manage_project(user, project_id):
+        return {"code": 403, "message": "仅项目管理员可解绑资源", "data": None}
+    async with async_session() as session:
+        row = (await session.execute(
+            select(ProjectHost).where(
+                ProjectHost.project_id == project_id, ProjectHost.host_id == host_id,
+            )
+        )).scalar_one_or_none()
+        if not row:
+            return {"code": 404, "message": "绑定不存在", "data": None}
+        await session.delete(row)
+        await session.commit()
+    from app.core.security import generate_trace_id
+    await _audit_project(
+        generate_trace_id(),
+        {"action": "project.unbind_host", "project_id": project_id, "host_id": host_id},
+        "解绑项目主机",
+    )
+    return {"code": 200, "message": "success", "data": None}
+
+
+@router.get("/projects/{project_id}/apps")
+async def list_project_apps(project_id: int, user=Depends(require_any_user)):
+    if not await _can_read_project(user, project_id):
+        return {"code": 403, "message": "无权访问该项目", "data": None}
+    async with async_session() as session:
+        items = list((await session.execute(
+            select(ProjectAppEnv).where(ProjectAppEnv.project_id == project_id).order_by(ProjectAppEnv.id)
+        )).scalars())
+        app_map = {a.id: a for a in (await session.execute(select(Application))).scalars()}
+    return {"code": 200, "message": "success", "data": [
+        {"id": i.id, "application_id": i.application_id,
+         "app_name": app_map[i.application_id].name if i.application_id in app_map else "",
+         "runtime_type": app_map[i.application_id].runtime_type if i.application_id in app_map else "",
+         "environment": i.environment, "permission": i.permission}
+        for i in items
+    ]}
+
+
+@router.post("/projects/{project_id}/apps")
+async def add_project_apps(project_id: int, payload: dict, user=Depends(require_any_user)):
+    """绑定应用+环境到项目（批量、幂等）：admin 或项目 manager。"""
+    if not await _can_manage_project(user, project_id):
+        return {"code": 403, "message": "仅项目管理员可绑定资源", "data": None}
+    app_ids = payload.get("application_ids")
+    environment = (payload.get("environment") or "").strip()
+    permission = payload.get("permission", "read")
+    if not isinstance(app_ids, list) or not app_ids:
+        return {"code": 400, "message": "application_ids 必填（数组）", "data": None}
+    if permission not in ("read", "operate", "manage"):
+        return {"code": 400, "message": "permission 需为 read/operate/manage", "data": None}
+    ids = []
+    for aid in app_ids:
+        try:
+            aid = int(aid)
+        except (TypeError, ValueError):
+            continue
+        if aid not in ids:
+            ids.append(aid)
+    if not ids:
+        return {"code": 400, "message": "application_ids 无效", "data": None}
+
+    added = updated = skipped = 0
+    async with async_session() as session:
+        existing_apps = {a.id for a in (await session.execute(
+            select(Application).where(Application.id.in_(ids))
+        )).scalars()}
+        for aid in ids:
+            if aid not in existing_apps:
+                skipped += 1
+                continue
+            row = (await session.execute(
+                select(ProjectAppEnv).where(
+                    ProjectAppEnv.project_id == project_id,
+                    ProjectAppEnv.application_id == aid,
+                    ProjectAppEnv.environment == environment,
+                )
+            )).scalar_one_or_none()
+            if row:
+                if row.permission != permission:
+                    row.permission = permission
+                    updated += 1
+            else:
+                session.add(ProjectAppEnv(project_id=project_id, application_id=aid,
+                                          environment=environment, permission=permission))
+                added += 1
+        await session.commit()
+
+    from app.core.security import generate_trace_id
+    await _audit_project(
+        generate_trace_id(),
+        {"action": "project.bind_app", "project_id": project_id, "application_ids": ids,
+         "environment": environment, "permission": permission},
+        f"绑定应用到项目：新增 {added}，更新 {updated}，跳过 {skipped}",
+    )
+    return {"code": 200, "message": "success",
+            "data": {"added": added, "updated": updated, "skipped": skipped}}
+
+
+@router.delete("/projects/{project_id}/apps/{app_id}")
+async def delete_project_app(project_id: int, app_id: int, environment: str = "",
+                             user=Depends(require_any_user)):
+    """解绑应用；environment 为空 = 该项目下该应用全部环境。"""
+    if not await _can_manage_project(user, project_id):
+        return {"code": 403, "message": "仅项目管理员可解绑资源", "data": None}
+    async with async_session() as session:
+        query = select(ProjectAppEnv).where(
+            ProjectAppEnv.project_id == project_id, ProjectAppEnv.application_id == app_id,
+        )
+        if environment:
+            query = query.where(ProjectAppEnv.environment == environment)
+        rows = list((await session.execute(query)).scalars())
+        if not rows:
+            return {"code": 404, "message": "绑定不存在", "data": None}
+        for row in rows:
+            await session.delete(row)
+        await session.commit()
+    from app.core.security import generate_trace_id
+    await _audit_project(
+        generate_trace_id(),
+        {"action": "project.unbind_app", "project_id": project_id, "application_id": app_id,
+         "environment": environment},
+        f"解绑项目应用（{len(rows)} 条）",
+    )
+    return {"code": 200, "message": "success", "data": {"deleted": len(rows)}}
+
+
+@router.get("/projects/{project_id}/resources")
+async def project_resources(project_id: int, user=Depends(require_any_user)):
+    """项目资源聚合：集群 namespace / 数据库 / 主机 / 应用。"""
+    if not await _can_read_project(user, project_id):
+        return {"code": 403, "message": "无权访问该项目", "data": None}
+    async with async_session() as session:
+        cns = list((await session.execute(
+            select(ProjectClusterNS).where(ProjectClusterNS.project_id == project_id)
+        )).scalars())
+        dbs = list((await session.execute(
+            select(ProjectDBConnection).where(ProjectDBConnection.project_id == project_id)
+        )).scalars())
+        hosts = list((await session.execute(
+            select(ProjectHost).where(ProjectHost.project_id == project_id)
+        )).scalars())
+        apps = list((await session.execute(
+            select(ProjectAppEnv).where(ProjectAppEnv.project_id == project_id)
+        )).scalars())
+        cluster_map = {c.id: c.name for c in (await session.execute(select(Cluster))).scalars()}
+        db_map = {d.id: d.name for d in (await session.execute(select(DBConnection))).scalars()}
+        host_map = {h.id: h.name for h in (await session.execute(select(Host))).scalars()}
+        app_map = {a.id: a for a in (await session.execute(select(Application))).scalars()}
+    return {"code": 200, "message": "success", "data": {
+        "cluster_ns": [
+            {"id": i.id, "cluster_id": i.cluster_id,
+             "cluster_name": cluster_map.get(i.cluster_id, ""), "namespace": i.namespace}
+            for i in cns
+        ],
+        "db": [{"id": i.id, "db_connection_id": i.db_connection_id,
+                "db_name": db_map.get(i.db_connection_id, "")} for i in dbs],
+        "hosts": [{"id": i.id, "host_id": i.host_id, "host_name": host_map.get(i.host_id, ""),
+                   "permission": i.permission} for i in hosts],
+        "apps": [{"id": i.id, "application_id": i.application_id,
+                  "app_name": app_map[i.application_id].name if i.application_id in app_map else "",
+                  "environment": i.environment, "permission": i.permission} for i in apps],
+        "counts": {"cluster_ns": len(cns), "db": len(dbs), "hosts": len(hosts), "apps": len(apps)},
+    }}
