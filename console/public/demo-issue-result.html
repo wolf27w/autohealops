@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AutoHealOps · 问题处理（结果视图 Demo）</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --border: #e8ebf0; --text: #1f2329; --text2: #5c6370; --text3: #8a919f;
+    --primary: #1677ff; --primary-soft: #e8f1ff; --success: #52c41a; --success-soft: #eef9e8;
+    --warning: #faad14; --warning-soft: #fff8e6; --danger: #ff4d4f; --danger-soft: #fff1f0;
+    --purple: #722ed1; --purple-soft: #f4efff; --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; cursor: pointer; }
+  .topbar { height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 20px; background: #fff; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+  .logo-mark { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, #1677ff, #722ed1); display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 700; }
+  .sub { color: var(--text3); font-size: 12px; }
+  .spacer { flex: 1; }
+  .demo-badge { background: var(--warning-soft); color: #ad6800; border: 1px solid #ffe58f; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+  .layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px; padding: 14px; height: calc(100vh - 56px); }
+  .col { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; }
+  .panel-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .panel-head h3 { margin: 0; font-size: 13px; font-weight: 600; }
+  .count { color: var(--text3); font-size: 12px; }
+  .panel-body { overflow: auto; padding: 10px; min-height: 0; }
+
+  /* 左列表 */
+  .chips { display: flex; gap: 6px; padding: 10px 10px 0; }
+  .chip { border: 1px solid var(--border); background: #fff; color: var(--text2); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+  .chip.active { background: var(--primary-soft); border-color: #b6d4fe; color: var(--primary); }
+  .issue { border: 1px solid transparent; border-radius: 9px; padding: 10px; cursor: pointer; }
+  .issue + .issue { margin-top: 4px; }
+  .issue:hover { background: #f8fafc; }
+  .issue.active { background: var(--primary-soft); border-color: #b6d4fe; }
+  .issue-top { display: flex; align-items: center; gap: 8px; }
+  .issue-title { font-weight: 600; font-size: 13px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .issue-meta { color: var(--text3); font-size: 11.5px; margin-top: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .pill.processing { background: var(--primary-soft); color: var(--primary); }
+  .pill.resolved { background: var(--success-soft); color: #389e0d; }
+  .pill.failed { background: var(--danger-soft); color: #cf1322; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .spin { width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .type-badge { display: inline-flex; align-items: center; font-size: 10.5px; border-radius: 4px; padding: 0 6px; border: 1px solid transparent; }
+  .type-badge.k8s { background: #e6f4ff; color: #0958d9; border-color: #bae0ff; }
+  .type-badge.docker { background: #e6fffb; color: #08979c; border-color: #b5f5ec; }
+  .type-badge.jar { background: #fff7e6; color: #d46b08; border-color: #ffd591; }
+  .type-badge.db { background: #f9f0ff; color: #722ed1; border-color: #d3adf7; }
+  .type-badge.node { background: #f6ffed; color: #389e0d; border-color: #b7eb8f; }
+
+  /* 详情 */
+  .detail { overflow: auto; padding: 16px 18px 28px; }
+  .d-head { display: flex; align-items: flex-start; gap: 12px; }
+  .d-head h2 { margin: 0; font-size: 18px; font-weight: 650; }
+  .d-head .desc { color: var(--text2); font-size: 12.5px; margin-top: 4px; }
+  .d-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text3); font-size: 12px; margin-top: 8px; }
+  .d-meta b { color: var(--text2); font-weight: 500; }
+  .section { margin-top: 16px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .section-head { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+  .section-body { padding: 14px; }
+  .section-body p { margin: 0; }
+  .section-body p + p { margin-top: 8px; }
+
+  .status-card { border: 1px solid #b6d4fe; background: #f7faff; border-radius: 10px; padding: 14px; }
+  .status-top { display: flex; align-items: center; gap: 10px; }
+  .status-top .t { font-size: 15px; font-weight: 650; }
+  .status-top .eta { margin-left: auto; color: var(--text2); font-size: 12px; }
+  .progress { margin-top: 12px; }
+  .progress-bar { height: 7px; background: #e6eefb; border-radius: 999px; overflow: hidden; }
+  .progress-bar i { display: block; height: 100%; background: linear-gradient(90deg,#1677ff,#4c9aff); border-radius: 999px; transition: width .5s ease; }
+  .progress-lbl { display: flex; justify-content: space-between; color: var(--text3); font-size: 11.5px; margin-top: 5px; }
+  .now { margin-top: 12px; display: flex; align-items: center; gap: 8px; color: var(--text2); font-size: 12.5px; }
+  .now .spin { color: var(--primary); }
+
+  .steps { display: flex; flex-direction: column; gap: 10px; }
+  .step { display: flex; gap: 10px; }
+  .step-ico { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: #fff; background: #d9dde5; flex-shrink: 0; }
+  .step.done .step-ico { background: var(--success); }
+  .step.running .step-ico { background: var(--primary); }
+  .step .txt { font-size: 12.5px; color: var(--text2); }
+  .step.done .txt, .step.running .txt { color: var(--text); }
+  .step .txt small { display: block; color: var(--text3); font-size: 11.5px; margin-top: 1px; }
+
+  .result-banner { border: 1px solid #b7eb8f; background: linear-gradient(180deg,#f6ffed,#f0fbe6); border-radius: 10px; padding: 14px; display: flex; gap: 12px; align-items: flex-start; }
+  .result-banner .ico { width: 30px; height: 30px; border-radius: 50%; background: var(--success); color: #fff; display: grid; place-items: center; font-size: 16px; flex-shrink: 0; }
+  .result-banner .t { font-size: 15px; font-weight: 650; color: #237804; }
+  .result-banner .s { color: #3f6600; font-size: 12.5px; margin-top: 3px; }
+  .metrics { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 10px; }
+  .metric { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; min-width: 120px; }
+  .metric .l { color: var(--text3); font-size: 11px; }
+  .metric .v { font-size: 15px; font-weight: 650; margin-top: 1px; }
+  .metric .v .down { color: var(--success); font-size: 12px; font-weight: 600; margin-left: 4px; }
+
+  .timeline { position: relative; padding-left: 18px; }
+  .timeline::before { content: ""; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 2px; background: #eef1f5; }
+  .tl-item { position: relative; padding: 0 0 12px 12px; }
+  .tl-item:last-child { padding-bottom: 0; }
+  .tl-item::before { content: ""; position: absolute; left: -17px; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: #fff; border: 2px solid var(--primary); }
+  .tl-item.done::before { border-color: var(--success); background: var(--success); }
+  .tl-t { font-size: 11.5px; color: var(--text3); }
+  .tl-x { font-size: 12.5px; margin-top: 1px; }
+
+  .cause { display: flex; flex-direction: column; gap: 10px; }
+  .cause .main { font-size: 13px; }
+  .cause .ev { background: #f7f9fc; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .cause .ev div { font-size: 12px; color: var(--text2); }
+  .cause .ev div + div { margin-top: 4px; }
+  .cause .ev b { color: var(--text); font-weight: 600; }
+
+  .kv { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 12.5px; color: var(--text2); }
+  .kv b { color: var(--text); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--border); background: #fff; border-radius: 7px; padding: 7px 14px; font-size: 12.5px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.ghost { background: var(--primary-soft); border-color: #b6d4fe; color: var(--primary); }
+  .hint { color: var(--text3); font-size: 11.5px; margin-top: 8px; }
+  .empty { color: var(--text3); text-align: center; padding: 40px 0; }
+  .toast { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%) translateY(10px); background: rgba(0,0,0,.78); color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 12.5px; opacity: 0; pointer-events: none; transition: all .2s; z-index: 50; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo"><span class="logo-mark">AH</span> AutoHealOps</div>
+  <span class="sub">问题处理 · 只看结果</span>
+  <span class="demo-badge">演示数据</span>
+  <span class="spacer"></span>
+  <button class="btn ghost" id="replay" style="padding:4px 12px">重新演示</button>
+  <span class="sub" id="clock"></span>
+</div>
+
+<div class="layout">
+  <div class="col">
+    <div class="panel" style="flex:1">
+      <div class="panel-head"><h3>我的问题</h3><span class="count" id="stat"></span></div>
+      <div class="chips" id="chips">
+        <button class="chip active" data-f="all">全部</button>
+        <button class="chip" data-f="processing">处理中</button>
+        <button class="chip" data-f="resolved">已解决</button>
+      </div>
+      <div class="panel-body" id="list"></div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="panel" style="flex:1">
+      <div class="detail" id="detail"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= 演示数据 ================= */
+const TYPE = {
+  k8s: { label: 'K8s Pod', cls: 'k8s' },
+  docker: { label: 'Docker 容器', cls: 'docker' },
+  jar: { label: 'Jar / 进程', cls: 'jar' },
+  db: { label: '数据库', cls: 'db' },
+  node: { label: '主机 / 节点', cls: 'node' },
+};
+const typeBadge = (k) => `<span class="type-badge ${TYPE[k].cls}">${TYPE[k].label}</span>`;
+
+const ISSUES = [
+  {
+    id: 'ISS-1207-01', title: '内存使用率持续偏高', type: 'k8s', source: '告警', status: 'processing',
+    object: 'prod-cargo / cargo-ui-7b57dbc488-p7v6l', started: '16:44:02', duration: '',
+    plan: {
+      steps: [
+        { s: 'done', t: '确认现象', d: '内存 97%、持续 12 分钟' },
+        { s: 'running', t: '定位根因', d: '正在联合分析内存趋势、GC 日志与堆对象' },
+        { s: 'pending', t: '生成修复方案', d: '根据根因给出处置方式' },
+        { s: 'pending', t: '执行与验证', d: '写操作走审批，完成后复核指标' },
+      ],
+      current: '正在比对堆对象分布与 GC 日志，排除数据库因素',
+      progress: 62, eta: '预计剩余 1–2 分钟',
+    },
+  },
+  {
+    id: 'ISS-1207-02', title: 'Pod 反复 CrashLoopBackOff', type: 'k8s', source: '告警', status: 'resolved',
+    object: 'prod-eft / efreight-oms-6d7b449958-b9dt9', started: '15:52:10', duration: '3 分 12 秒',
+    result: {
+      summary: '已恢复：容器内存上限调大并显式设置堆参数，重启次数归零',
+      metrics: [['可用副本', '1/3 → 3/3'], ['重启次数', '7 → 0'], ['接口错误率', '12% → 0.2%']],
+      doneAt: '15:55:22',
+    },
+    process: [
+      ['15:52:12', '接收告警：Pod 重启 7 次，退出码 137'],
+      ['15:52:40', '定位：容器 limit 512Mi，JVM 未设置 -Xmx，启动即 OOM'],
+      ['15:53:05', '生成方案：limit 调至 1Gi + -Xmx768m，提交审批'],
+      ['15:53:46', '审批通过，滚动更新 3 个副本'],
+      ['15:55:22', '验证通过：副本全部就绪，重启次数 0，错误率回落'],
+    ],
+    cause: {
+      main: '容器内存上限（512Mi）小于 JVM 实际需求，且未显式设置堆上限，JVM 按容器内存比例分配后启动即触发 OOMKilled，形成反复重启。',
+      evidence: [
+        ['退出码', '137（OOMKilled），重启 7 次'],
+        ['启动日志', 'OutOfMemoryError: Java heap space'],
+        ['容器配置', 'limit 512Mi，无 -Xmx 参数'],
+        ['指标', '内存 30 秒内冲顶，CPU 正常（排除死循环）'],
+      ],
+    },
+    action: '审批通过后自动滚动更新；未改动业务代码。',
+  },
+  {
+    id: 'ISS-1207-03', title: '慢 SQL 突增（P99 > 3s）', type: 'db', source: '告警', status: 'resolved',
+    object: 'DB cargo1 / order_db', started: '14:31:05', duration: '52 秒',
+    result: {
+      summary: '已定位并转 DBA 处理：补充联合索引后 P99 回落',
+      metrics: [['P99 延迟', '3.2s → 180ms'], ['DB CPU', '82% → 46%'], ['慢查询', '1.2 万/时 → 30/时']],
+      doneAt: '14:31:57',
+    },
+    process: [
+      ['14:31:07', '接收告警：order_db 慢查询突增'],
+      ['14:31:20', '定位 Top SQL：orders 按 user_id + status 查询未命中索引'],
+      ['14:31:35', 'EXPLAIN 确认全表扫描，生成索引建议'],
+      ['14:31:50', '转 DBA 工单，附执行计划与建议'],
+      ['14:31:57', 'DBA 执行后验证：P99 回落至 180ms'],
+    ],
+    cause: {
+      main: 'orders 表缺少 (user_id, status, created_at) 联合索引，流量高峰时全表扫描放大，拖高 DB CPU。',
+      evidence: [
+        ['Top SQL', 'SELECT * FROM orders WHERE user_id=? AND status=?'],
+        ['执行计划', 'type=ALL，rows≈42 万'],
+        ['频率', '1.2 万次/小时，平均 2.8s'],
+      ],
+    },
+    action: '转 DBA 工单执行索引变更；平台未直接改库。',
+  },
+  {
+    id: 'ISS-1207-04', title: '容器磁盘写入异常（容器内日志暴涨）', type: 'docker', source: '手动', status: 'processing',
+    object: 'docker / node-12 / container api-gateway', started: '17:02:18', duration: '',
+    plan: {
+      steps: [
+        { s: 'done', t: '确认现象', d: '容器可写层 2 小时增长 6.4 GB' },
+        { s: 'running', t: '定位根因', d: '正在核对日志轮转配置与异常输出' },
+        { s: 'pending', t: '生成修复方案', d: '调整日志轮转 / 清理策略' },
+        { s: 'pending', t: '执行与验证', d: '低风险清理可直接执行' },
+      ],
+      current: '正在检查容器日志驱动配置与最近 2 小时输出速率',
+      progress: 38, eta: '预计剩余 3–4 分钟',
+    },
+  },
+];
+
+const DEMO = { filter: 'all', activeId: 'ISS-1207-01', phase: 0 };
+const $ = (id) => document.getElementById(id);
+const p2 = (n) => String(n).padStart(2, '0');
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1700); }
+
+/* ================= 列表 ================= */
+function pill(s) {
+  if (s === 'processing') return '<span class="pill processing"><span class="spin"></span>处理中</span>';
+  if (s === 'resolved') return '<span class="pill resolved"><span class="dot"></span>已解决</span>';
+  return '<span class="pill failed"><span class="dot"></span>失败</span>';
+}
+function renderList() {
+  const list = ISSUES.filter((x) => DEMO.filter === 'all' || x.status === DEMO.filter);
+  const processing = ISSUES.filter((x) => x.status === 'processing').length;
+  $('stat').textContent = `处理中 ${processing} · 已解决 ${ISSUES.length - processing}`;
+  $('list').innerHTML = list.map((x) => `
+    <div class="issue ${x.id === DEMO.activeId ? 'active' : ''}" data-id="${x.id}">
+      <div class="issue-top"><span class="issue-title">${x.title}</span>${pill(x.status)}</div>
+      <div class="issue-meta">${typeBadge(x.type)}<span>${x.source}</span><span>· ${x.started}</span>${x.status === 'resolved' ? `<span>· 耗时 ${x.duration}</span>` : ''}</div>
+    </div>`).join('') || '<div class="empty">暂无问题</div>';
+  $('list').querySelectorAll('.issue').forEach((el) => { el.onclick = () => { DEMO.activeId = el.dataset.id; renderAll(); }; });
+}
+
+/* ================= 详情 ================= */
+function renderDetail() {
+  const x = ISSUES.find((i) => i.id === DEMO.activeId) || ISSUES[0];
+  const head = `
+    <div class="d-head">
+      <div style="flex:1;min-width:0">
+        <h2>${x.title}</h2>
+        <div class="desc">${x.object}</div>
+        <div class="d-meta">
+          <span>编号 <b>${x.id}</b></span>
+          <span>类型 ${typeBadge(x.type)}</span>
+          <span>来源 <b>${x.source}</b></span>
+          <span>开始 <b>${x.started}</b></span>
+          ${x.status === 'resolved' ? `<span>耗时 <b>${x.duration}</b></span>` : ''}
+        </div>
+      </div>
+      <div>${pill(x.status)}</div>
+    </div>`;
+  $('detail').innerHTML = head + (x.status === 'resolved' ? resolvedBody(x) : processingBody(x));
+  $('detail').querySelectorAll('[data-act]').forEach((b) => {
+    b.onclick = () => toast(b.dataset.act === '审批' ? '已创建审批单（演示）' : '报告生成中…（演示）');
+  });
+}
+
+function processingBody(x) {
+  const p = x.plan;
+  const steps = p.steps.map((s) => `
+    <div class="step ${s.s}">
+      <div class="step-ico">${s.s === 'done' ? '✓' : s.s === 'running' ? '<span class="spin"></span>' : ''}</div>
+      <div class="txt">${s.t}<small>${s.d}</small></div>
+    </div>`).join('');
+  return `
+    <div class="section">
+      <div class="status-card">
+        <div class="status-top">
+          <span class="t">处理中</span>
+          <span class="eta">${p.eta}</span>
+        </div>
+        <div class="progress">
+          <div class="progress-bar"><i style="width:${p.progress}%"></i></div>
+          <div class="progress-lbl"><span>整体进度</span><span>${p.progress}%</span></div>
+        </div>
+        <div class="now"><span class="spin"></span>${p.current}</div>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-head">处理方案（怎么做）</div>
+      <div class="section-body"><div class="steps">${steps}</div></div>
+    </div>
+    <div class="section">
+      <div class="section-head">说明</div>
+      <div class="section-body">
+        <p>平台会自动完成定位与方案生成；涉及变更的操作会转入审批，批准后执行并验证结果。</p>
+        <p class="hint">无需人工盯着过程，处理完成后本页会直接展示结果与原因分析。</p>
+      </div>
+    </div>`;
+}
+
+function resolvedBody(x) {
+  const r = x.result;
+  const metrics = r.metrics.map(([l, v]) => `<div class="metric"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+  const tl = x.process.map(([t, s], i) => `<div class="tl-item done"><div class="tl-t">${t}</div><div class="tl-x">${s}</div></div>`).join('');
+  const ev = x.cause.evidence.map(([k, v]) => `<div><b>${k}</b>：${v}</div>`).join('');
+  return `
+    <div class="section">
+      <div class="result-banner">
+        <div class="ico">✓</div>
+        <div>
+          <div class="t">已解决</div>
+          <div class="s">${r.summary}</div>
+          <div class="metrics">${metrics}</div>
+        </div>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-head">处理过程</div>
+      <div class="section-body"><div class="timeline">${tl}</div></div>
+    </div>
+    <div class="section">
+      <div class="section-head">原因分析</div>
+      <div class="section-body cause">
+        <div class="main">${x.cause.main}</div>
+        <div class="ev">${ev}</div>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-head">处置记录</div>
+      <div class="section-body">
+        <div class="kv"><span>${x.action}</span></div>
+        <div class="actions" style="margin-top:12px">
+          <button class="btn primary" data-act="报告">导出处理报告</button>
+          <button class="btn" data-act="证据">查看证据详情</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderAll() { renderList(); renderDetail(); }
+
+/* ================= 演示：处理中 → 已解决 ================= */
+function resolveFirst() {
+  const x = ISSUES[0];
+  if (x.status === 'resolved') return;
+  x.status = 'resolved';
+  x.duration = '4 分 06 秒';
+  x.result = {
+    summary: '已解决：重启容器缓解，并为本地缓存设置上限，内存回落至 42%',
+    metrics: [['内存使用率', '97% → 42%'], ['P99 响应', '1.38s → 620ms'], ['缓存对象', '无上限 → 上限 5 万'],],
+    doneAt: '16:48:08',
+  };
+  x.process = [
+    ['16:44:05', '接收告警：内存 97%，持续 12 分钟'],
+    ['16:44:40', '定位：堆内 byte[]/HashMap 占 83%，缓存 key order:cache:* 无淘汰'],
+    ['16:45:10', '生成方案：重启容器 + 缓存上限 5 万 + TTL 30 分钟'],
+    ['16:45:52', '审批通过，执行重启与配置变更'],
+    ['16:48:08', '验证：内存回落至 42%，P99 回落至 620ms'],
+  ];
+  x.cause = {
+    main: '本地缓存 Map 没有容量上限和过期策略，订单数据持续写入后对象无法释放，堆内存被 byte[] 与 HashMap 占满，触发持续增长与 GC 压力。',
+    evidence: [
+      ['堆直方图', 'byte[] 62%、HashMap$Node 21%'],
+      ['缓存 key', 'order:cache:* 无淘汰记录'],
+      ['GC 行为', 'Full GC 后仅回收 3%，对象仍存活'],
+      ['排除项', '无重启、数据库慢查询正常'],
+    ],
+  };
+  x.action = '审批通过后执行：滚动重启 + 缓存配置变更；后续 24 小时持续观察。';
+  DEMO.activeId = x.id;
+  renderAll();
+}
+
+function resetDemo() {
+  const x = ISSUES[0];
+  x.status = 'processing';
+  delete x.result; delete x.process; delete x.cause; delete x.action; delete x.duration;
+  x.plan.progress = 62;
+  x.plan.current = '正在比对堆对象分布与 GC 日志，排除数据库因素';
+  DEMO.activeId = x.id; DEMO.phase = 0;
+  renderAll();
+}
+
+/* 演示推进：3 段当前动作 → 12 秒后出结果 */
+const ACTIONS = [
+  '正在比对堆对象分布与 GC 日志，排除数据库因素',
+  '已定位：缓存对象无上限，正在生成修复方案',
+  '方案已生成，正在走审批（重启 + 缓存上限）',
+];
+setInterval(() => {
+  const x = ISSUES[0];
+  if (x.status !== 'processing') return;
+  DEMO.phase++;
+  x.plan.progress = Math.min(90, 62 + DEMO.phase * 9);
+  x.plan.current = ACTIONS[Math.min(DEMO.phase, ACTIONS.length - 1)];
+  if (DEMO.phase >= 6) { resolveFirst(); return; }
+  renderAll();
+}, 2200);
+
+$('replay').onclick = () => { resetDemo(); toast('演示已重置'); };
+$('chips').querySelectorAll('.chip').forEach((c) => {
+  c.onclick = () => {
+    $('chips').querySelectorAll('.chip').forEach((x) => x.classList.remove('active'));
+    c.classList.add('active'); DEMO.filter = c.dataset.f; renderList();
+  };
+});
+
+function tickClock() { const d = new Date(); $('clock').textContent = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; }
+tickClock(); setInterval(tickClock, 1000);
+
+renderAll();
+</script>
+</body>
+</html>
