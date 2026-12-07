@@ -125,11 +125,11 @@ export default function MonitorPanel({ clusterId, kind, namespace, name }: {
       ) : (
         <div>
           <div style={{ marginBottom: 16 }}>
-            <b>CPU（{cpuB.unit}，按容器）</b>
+            <b>CPU（{cpuB.unit}，按容器实例 Pod / 容器）</b>
             <MonitorChart series={cpuB.series} unit={cpuB.unit} totalOn={totalOn} width={wrapWidth} />
           </div>
           <div style={{ marginBottom: 16 }}>
-            <b>内存（{memB.unit}，按容器）</b>
+            <b>内存（{memB.unit}，按容器实例 Pod / 容器）</b>
             <MonitorChart series={memB.series} unit={memB.unit} totalOn={totalOn} width={wrapWidth} />
           </div>
           <div style={{ marginBottom: 16 }}>
@@ -142,7 +142,7 @@ export default function MonitorPanel({ clusterId, kind, namespace, name }: {
           </div>
           <div style={{ fontSize: 12, color: '#8c8c8c' }}>
             数据源：集群 Prometheus（保留 7 天）；采样间隔随范围自动调整；平台不存储这些指标。
-            网络为 Pod 级（容器共享 netns），按 Pod 拆分；CPU / 内存按容器拆分。
+            CPU / 内存按「Pod / 容器」逐实例拆分（每个副本的每个容器一条线）；网络为 Pod 级（容器共享 netns）。
           </div>
         </div>
       )}

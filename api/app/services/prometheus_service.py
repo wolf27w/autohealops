@@ -307,10 +307,11 @@ def workload_promql(kind: str, namespace: str, name: str, metric: str) -> str | 
     owner = f'kube_pod_owner{{{sel}}}'
     join = f'* on(namespace,pod) group_left(owner_name) {owner}'
     if metric == "cpu":
-        return (f'sum by (container) (rate(container_cpu_usage_seconds_total'
+        # 2026-12-07：按 Pod×容器拆分（原 sum by(container) 会把同容器名的所有副本求和，看不出来是哪个实例）
+        return (f'sum by (namespace, pod, container) (rate(container_cpu_usage_seconds_total'
                 f'{{namespace="{namespace}",container!="",container!="POD"}}[5m]) {join})')
     if metric == "memory":
-        return (f'sum by (container) (container_memory_working_set_bytes'
+        return (f'sum by (namespace, pod, container) (container_memory_working_set_bytes'
                 f'{{namespace="{namespace}",container!="",container!="POD"}} {join})')
     # 网络指标没有 container 标签（cAdvisor 只在 pause 沙箱上报）→ 只能到 Pod 级
     if metric == "net_rx":
@@ -356,8 +357,15 @@ async def workload_metrics(cluster_id: int, kind: str, namespace: str, name: str
         if not r.get("success"):
             return {**out, "ok": False, "error": r.get("error", "查询失败")}
         label = "container" if metric in ("cpu", "memory") else "pod"
-        out[key] = [{"name": (x.get("metric") or {}).get(label, ""), "values": x.get("values", [])}
-                    for x in r.get("series", [])]
+        if metric in ("cpu", "memory"):
+            # 名称统一为「Pod / 容器」，前端图例直接可区分实例
+            out[key] = [
+                {"name": f'{(x.get("metric") or {}).get("pod", "")} / {(x.get("metric") or {}).get("container", "")}'.strip(" /"),
+                 "values": x.get("values", [])}
+                for x in r.get("series", [])]
+        else:
+            out[key] = [{"name": (x.get("metric") or {}).get(label, ""), "values": x.get("values", [])}
+                        for x in r.get("series", [])]
     return out
 
 
