@@ -153,6 +153,10 @@
   .role-tag {
     font-size: 11px; color: var(--text2); background: #f2f4f7; border-radius: 5px; padding: 1px 6px;
   }
+  .call-tag {
+    font-size: 10.5px; color: #ad6800; background: #fff8e6;
+    border: 1px solid #ffe58f; border-radius: 4px; padding: 0 5px;
+  }
   .card-head .spacer { flex: 1; }
   .dur { color: var(--text3); font-size: 11.5px; }
   .chev { color: var(--text3); font-size: 11px; transition: transform .15s; }
@@ -500,6 +504,61 @@ const RUNS = [
 ];
 
 const STATE = { filter: 'all', activeId: RUNS[0].id, openCards: new Set() };
+
+/* ===== 2026-12-07 演示脚本覆盖：多轮调用（含二次调用） ===== */
+RUNS[0].steps = [
+  { agent: 'orchestrator', call: 1, status: 'done', dur: '0.4s',
+    summary: ['识别故障类型：<b>应用内存异常</b>（告警阈值 85%）', '首轮取证组合：Metric + Log（先看趋势和日志）'],
+    tools: [['选择 Agent 组合', 'ok'], ['加载自愈规则', 'ok']] },
+  { agent: 'metric', call: 1, status: 'done', dur: '1.8s',
+    summary: ['7 天内存趋势：近 2 小时 <b>61% → 97%</b> 持续爬升，无回落', '容器 cargo-ui 峰值 1.94 GiB / limit 2 GiB', '同 Pod 的 filebeat 稳定在 42 MiB（已排除）'],
+    tools: [['query_prometheus(7d)', 'ok'], ['get_pod_metrics', 'ok']] },
+  { agent: 'log', call: 1, status: 'done', dur: '3.1s',
+    summary: ['近 30 分钟异常日志 12 条，聚类 3 类', '主要模式：<b>GC overhead limit exceeded</b> × 7', '次要：连接池耗尽 × 3、请求超时 × 2'],
+    tools: [['search_logs(30m)', 'ok'], ['日志聚类', 'ok']] },
+  { agent: 'orchestrator', call: 2, status: 'done', dur: '0.6s',
+    summary: ['证据复核：趋势 + GC 指向内存，但缺少<b>堆内对象分布</b>', '决策：追加调用 <b>App Agent</b>，并第二次调用 <b>Log Agent</b> 复核 GC 频率'],
+    tools: [['证据缺口评估', 'ok']] },
+  { agent: 'app', call: 1, status: 'done', dur: '2.2s',
+    summary: ['堆参数 <b>-Xmx1536m</b>，limit 2 GiB，余量不足 15%', '线程栈无死锁，业务线程正常', '未定位到具体对象（证据不足）'],
+    tools: [['exec_in_pod(jcmd VM.flags)', 'ok'], ['exec_in_pod(jstack)', 'ok']] },
+  { agent: 'orchestrator', call: 3, status: 'done', dur: '0.5s',
+    summary: ['App 仅返回参数，仍缺对象分布 → 判定<b>证据不足</b>', '决策：<b>第 2 次调用 App Agent</b>（jmap -histo:live）'],
+    tools: [['证据充分性判定', 'ok']] },
+  { agent: 'app', call: 2, status: 'done', dur: '2.9s',
+    summary: ['堆直方图：<b>byte[] 占 62%</b>，HashMap$Node 占 21%', '疑似本地缓存 Map 无上限，对象未释放', '定位到具体缓存 key 前缀：order:cache:*'],
+    tools: [['exec_in_pod(jmap -histo:live)', 'ok']] },
+  { agent: 'log', call: 2, status: 'done', dur: '1.4s',
+    summary: ['对比重启前后日志：期间<b>无重启</b>', 'Full GC 后内存不回落，符合对象泄漏特征'],
+    tools: [['search_logs(2h)', 'ok'], ['重启检测', 'ok']] },
+  { agent: 'db', call: 1, status: 'done', dur: '1.1s',
+    summary: ['慢查询 Top10 平均 120ms，无异常', '数据库侧排除'],
+    tools: [['query_db_health', 'ok']] },
+  { agent: 'synth', call: 1, status: 'done', dur: '1.2s',
+    summary: ['合并 6 条证据、去重 2 条', '根因置信度 <b>88%</b>，生成修复建议'],
+    tools: [['证据合并', 'ok'], ['生成报告', 'ok']] },
+];
+RUNS[0].verdict = {
+  confidence: 88,
+  title: '本地缓存（byte[] / HashMap）未释放，导致堆内存持续增长',
+  sub: '经 2 轮取证、App Agent 二次调用确认；建议先重启缓解，再修缓存淘汰策略',
+  impact: [['受影响服务', 'cargo-ui（订单查询）'], ['影响范围', '2 个副本 / 全量流量'], ['用户影响', '响应时间 P99 已上升 38%']],
+  evidence: [
+    ['danger', '容器内存 2 小时内 61% → 97%，无回落', 'Metric Agent · Prometheus 7d · 16:20'],
+    ['warning', 'GC overhead limit exceeded × 7', 'Log Agent · 近 30 分钟 · 16:20'],
+    ['info', '堆参数 -Xmx1536m，limit 2Gi，余量不足 15%', 'App Agent（第 1 次调用）· 16:21'],
+    ['danger', 'jmap：byte[] 62% / HashMap 21%，缓存 key order:cache:*', 'App Agent（第 2 次调用）· 16:22'],
+    ['warning', '期间无重启，Full GC 后内存不回落', 'Log Agent（第 2 次调用）· 16:22'],
+    ['info', '慢 SQL Top10 平均 120ms，数据库侧排除', 'DB Agent · 16:22'],
+  ],
+  actions: [
+    ['primary', '生成完整报告', '包含多轮取证链路与修复建议'],
+    ['', '查看原始证据链', ''],
+    ['', '转人工诊断', ''],
+  ],
+  approval: '',
+};
+
 const FINAL = {
   steps: JSON.parse(JSON.stringify(RUNS[0].steps)),
   verdict: JSON.parse(JSON.stringify(RUNS[0].verdict)),
@@ -601,6 +660,7 @@ function renderTimeline(r) {
           <div class="card-head">
             <span class="agent-name">${a.name}</span>
             <span class="role-tag">${a.role}</span>
+            ${s.call && s.call > 1 ? `<span class="call-tag">第 ${s.call} 次调用</span>` : ''}
             <span class="spacer"></span>
             ${s.dur ? `<span class="dur">${s.dur}</span>` : ''}
             ${statusPill(s.status)}
@@ -721,7 +781,7 @@ function resetLive(r) {
   r.conclusionShown = false;
   r.logs = []; logRendered = 0;
   r.counters = { steps: 0, tools: 0, evidence: 0, tokens: 0 };
-  r.steps = FINAL.steps.map((s) => ({ agent: s.agent, status: 'pending', dur: '', summary: [], tools: [] }));
+  r.steps = FINAL.steps.map((s) => ({ agent: s.agent, call: s.call || 1, status: 'pending', dur: '', summary: [], tools: [] }));
   r.verdict = {
     confidence: 0, title: '', sub: '',
     impact: FINAL.verdict.impact, evidence: [], actions: FINAL.verdict.actions, approval: '',
@@ -745,11 +805,12 @@ function buildEvents(r) {
   const E = FINAL.verdict.evidence;
   const log = (kind, text) => r.logs.push({ t: fmtClock(), kind, text });
   const name = (i) => A[r.steps[i].agent].name;
+  const callNo = (i) => r.steps[i].call || 1;
   const startStep = (i) => {
     r.steps[i].status = 'running';
-    r.counters.steps = i + 1;
+    r.counters.steps = Math.max(r.counters.steps, i + 1);
     STATE.openCards.add(i);
-    log('agent', `${name(i)} 开始执行…`);
+    log('agent', `${name(i)}${callNo(i) > 1 ? `（第 ${callNo(i)} 次调用）` : ''} 开始执行…`);
   };
   const addTool = (i, t) => { r.steps[i].tools.push([t, 'run']); r.counters.tools++; };
   const toolOk = (i, t, msg) => {
@@ -779,43 +840,65 @@ function buildEvents(r) {
       log('info', '接收告警：MemHigh  cluster=3  ns=prod-cargo  容器 cargo-ui-7b57dbc488-p7v6l');
       log('info', '告警内容：内存使用率 97%（阈值 85%），持续 12 分钟');
     }],
-    [300, () => { log('agent', '调度 Agent 启动：识别故障类型、选择取证组合'); }],
+    [300, () => { log('agent', '调度 Agent 启动：识别故障类型、选择首轮取证组合'); }],
     [900, () => {
       doneStep(0);
-      log('ok', '故障类型=应用内存异常；选择 App / Metric / Log / DB 共 4 个 Agent，预算 5 分钟');
+      log('ok', '故障类型=应用内存异常；首轮组合：Metric + Log（先看趋势与异常日志）');
     }],
     [1200, () => startStep(1)],
     [1500, () => addTool(1, 'query_prometheus(7d)')],
     [2200, () => toolOk(1, 'query_prometheus(7d)', 'Prometheus 返回 7 天内存曲线，共 1680 个采样点')],
-    [2700, () => { log('warn', '内存 2 小时内从 61% 升至 97%，无回落；cargo-ui 峰值 1.94 GiB / limit 2 GiB'); }],
-    [3100, () => { doneStep(1); addEvidence(0, 42); log('ok', 'Metric Agent 完成：确认内存持续增长'); }],
+    [2700, () => { log('warn', '内存 2 小时内 61% → 97%，无回落；cargo-ui 峰值 1.94 GiB / limit 2 GiB'); }],
+    [3100, () => { doneStep(1); addEvidence(0, 35); log('ok', 'Metric Agent 完成：确认内存持续增长'); }],
     [3400, () => startStep(2)],
     [3700, () => addTool(2, 'search_logs(30m)')],
     [4400, () => toolOk(2, 'search_logs(30m)', '命中异常日志 12 条，聚类 3 类')],
     [4900, () => { log('warn', '主要模式：GC overhead limit exceeded × 7；连接池耗尽 × 3；请求超时 × 2'); }],
-    [5300, () => { doneStep(2); addEvidence(1, 58); }],
+    [5300, () => { doneStep(2); addEvidence(1, 50); }],
     [5600, () => startStep(3)],
-    [5900, () => addTool(3, 'exec_in_pod(jcmd VM.flags)')],
-    [6600, () => toolOk(3, 'exec_in_pod(jcmd VM.flags)', '堆参数 -Xmx1536m，容器 limit 2 GiB，余量不足 15%')],
-    [7000, () => { doneStep(3); addEvidence(2, 70); }],
-    [7300, () => startStep(4)],
-    [7600, () => addTool(4, 'query_db_health')],
-    [8300, () => toolOk(4, 'query_db_health', '慢查询 Top10 平均 120ms，无异常；排除数据库因素')],
-    [8700, () => { doneStep(4); addEvidence(3, 76); log('ok', 'DB Agent 完成：数据库侧排除'); }],
-    [9000, () => startStep(5)],
-    [9300, () => { log('agent', '结论 Agent 启动：合并证据、去重、生成修复建议'); }],
-    [9600, () => addTool(5, '证据合并')],
-    [10200, () => toolOk(5, '证据合并', '4 条证据合并完成，去重 1 条（重复告警日志）')],
-    [10600, () => {
+    [6300, () => {
+      doneStep(3);
+      log('agent', '证据复核：趋势 + GC 异常指向内存，但缺少堆内对象分布');
+      log('warn', '决定：追加调用 App Agent，并第二次调用 Log Agent 复核 GC 频率');
+    }],
+    [6600, () => startStep(4)],
+    [6900, () => addTool(4, 'exec_in_pod(jcmd VM.flags)')],
+    [7600, () => toolOk(4, 'exec_in_pod(jcmd VM.flags)', '堆参数 -Xmx1536m，容器 limit 2 GiB，余量不足 15%')],
+    [8000, () => { doneStep(4); addEvidence(2, 62); log('info', 'App Agent 第 1 次调用完成：只拿到参数与线程栈，未定位对象'); }],
+    [8300, () => startStep(5)],
+    [9000, () => {
       doneStep(5);
-      r.verdict.confidence = 86;
+      log('warn', '证据充分性判定：仍缺对象分布 → 第 2 次调用 App Agent（jmap -histo:live）');
+    }],
+    [9300, () => startStep(6)],
+    [9600, () => addTool(6, 'exec_in_pod(jmap -histo:live)')],
+    [10500, () => toolOk(6, 'exec_in_pod(jmap -histo:live)', '堆直方图：byte[] 占 62%，HashMap$Node 占 21%')],
+    [11000, () => { doneStep(6); addEvidence(3, 74); log('danger', 'App Agent 第 2 次调用命中：本地缓存未释放，疑似无上限 Map'); }],
+    [11300, () => startStep(7)],
+    [11600, () => addTool(7, 'search_logs(2h)')],
+    [12300, () => toolOk(7, 'search_logs(2h)', '对比重启前后日志：期间无重启，Full GC 后内存不回落')],
+    [12700, () => { doneStep(7); addEvidence(4, 80); log('ok', 'Log Agent 第 2 次调用完成：排除“重启后恢复”的可能'); }],
+    [13000, () => startStep(8)],
+    [13300, () => addTool(8, 'query_db_health')],
+    [14000, () => toolOk(8, 'query_db_health', '慢查询 Top10 平均 120ms，无异常')],
+    [14400, () => { doneStep(8); addEvidence(5, 83); log('ok', 'DB Agent 完成：数据库侧排除'); }],
+    [14700, () => startStep(9)],
+    [15000, () => { log('agent', '结论 Agent：合并 6 条证据、去重 2 条，生成根因与修复建议'); }],
+    [15300, () => addTool(9, '证据合并')],
+    [16000, () => toolOk(9, '证据合并', '多轮证据合并完成：4 条有效 + 2 条排除记录')],
+    [16600, () => {
+      doneStep(9);
+      r.verdict.confidence = 88;
       r.conclusionShown = true;
       r.verdict.title = FINAL.verdict.title;
-      r.verdict.sub = '证据充分，可执行修复；建议先重启容器并调整堆参数，观察 10 分钟';
+      r.verdict.sub = '经 2 轮取证、App Agent 二次调用确认；建议先重启缓解，再修缓存淘汰策略';
       r.verdict.approval = '待审批 · 演示（不会真实执行）';
       r.status = 'waiting'; r.progress = 100; r.playing = false;
-      log('ok', '诊断完成：根因置信度 86%，已生成修复建议');
-      log('info', '建议动作：重启容器 + 设置 -XX:MaxRAMPercentage=70，观察 10 分钟');
+      log('ok', '诊断完成：根因置信度 88%，生成修复建议');
+    }],
+    [17100, () => {
+      log('info', '建议：重启容器缓解 + 为本地缓存设置上限（Caffeine maximumSize / expireAfterWrite）');
+      log('info', '后续：执行后 10 分钟复核内存曲线，未回落则升级为代码级排查');
     }],
   ];
 }
