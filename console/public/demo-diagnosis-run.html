@@ -128,6 +128,57 @@
   .progress-label { display: flex; justify-content: space-between; color: var(--text3); font-size: 11.5px; margin-top: 5px; }
 
   .timeline { padding: 16px 18px 24px; overflow: auto; }
+
+  /* ---------- Agent 交互流 ---------- */
+  .agent-strip {
+    display: flex; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border);
+    flex-wrap: wrap; flex-shrink: 0; background: #fbfcfe;
+  }
+  .agent-chip {
+    display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 5px;
+    border: 1px solid var(--border); border-radius: 999px; background: #fff; font-size: 12px;
+  }
+  .agent-chip .av {
+    width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+    color: #fff; font-size: 10.5px; font-weight: 600;
+  }
+  .agent-chip .st { width: 6px; height: 6px; border-radius: 50%; background: #d9dde5; }
+  .agent-chip.busy .st { background: var(--success); box-shadow: 0 0 0 3px rgba(82,196,26,.18); }
+  .agent-chip .calls { color: var(--text3); font-size: 11px; }
+  .msgs { padding: 14px 16px 20px; }
+  .msg { max-width: 92%; margin-bottom: 10px; animation: logIn .2s ease; }
+  .msg.req { margin-left: 0; }
+  .msg.res { margin-left: auto; }
+  .msg-head { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text3); margin-bottom: 3px; }
+  .msg.res .msg-head { justify-content: flex-end; }
+  .who { font-weight: 600; font-size: 11.5px; }
+  .arrow { color: var(--text3); }
+  .msg .tag { border-radius: 4px; padding: 0 5px; font-size: 10.5px; }
+  .msg.req .tag { background: var(--primary-soft); color: var(--primary); }
+  .msg.res .tag { background: #f2f4f7; color: var(--text2); }
+  .bubble {
+    border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px;
+    background: #fff; font-size: 12.5px; color: var(--text);
+  }
+  .msg.req .bubble { border-left: 3px solid var(--primary); }
+  .msg.res .bubble { background: #f7f9fc; color: var(--text2); }
+  .payload {
+    margin-top: 5px; padding: 6px 8px; background: #f6f8fa; border: 1px dashed var(--border);
+    border-radius: 6px; font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: #4b5563;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .tool-line {
+    display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 10px 22px;
+    background: #f6f8fa; border: 1px solid var(--border); border-radius: 6px;
+    padding: 3px 8px; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #4b5563;
+    animation: logIn .2s ease;
+  }
+  .tool-line .ok { color: var(--success); }
+  .tool-line.run { color: var(--primary); }
+  .sys-line {
+    text-align: center; color: var(--text3); font-size: 11.5px; margin: 8px 0 12px;
+  }
+  .sys-line span { background: #f2f4f7; border-radius: 999px; padding: 2px 10px; }
   .step { position: relative; padding-left: 34px; }
   .step + .step { margin-top: 14px; }
   .step::before {
@@ -316,7 +367,8 @@
   <div class="col">
     <div class="panel" style="flex:1">
       <div class="run-head" id="runHead"></div>
-      <div class="timeline" id="timeline"></div>
+      <div class="agent-strip" id="agentStrip"></div>
+      <div class="timeline msgs" id="messages"></div>
       <div class="log-panel" id="logPanel" style="display:none">
         <div class="log-head">
           <span class="dot-live" id="logDot"></span>
@@ -503,84 +555,57 @@ const RUNS = [
   },
 ];
 
-const STATE = { filter: 'all', activeId: RUNS[0].id, openCards: new Set() };
+const STATE = { filter: 'all', activeId: RUNS[0].id };
 
-/* ===== 2026-12-07 演示脚本覆盖：多轮调用（含二次调用） ===== */
-RUNS[0].steps = [
-  { agent: 'orchestrator', call: 1, status: 'done', dur: '0.4s',
-    summary: ['识别故障类型：<b>应用内存异常</b>（告警阈值 85%）', '首轮取证组合：Metric + Log（先看趋势和日志）'],
-    tools: [['选择 Agent 组合', 'ok'], ['加载自愈规则', 'ok']] },
-  { agent: 'metric', call: 1, status: 'done', dur: '1.8s',
-    summary: ['7 天内存趋势：近 2 小时 <b>61% → 97%</b> 持续爬升，无回落', '容器 cargo-ui 峰值 1.94 GiB / limit 2 GiB', '同 Pod 的 filebeat 稳定在 42 MiB（已排除）'],
-    tools: [['query_prometheus(7d)', 'ok'], ['get_pod_metrics', 'ok']] },
-  { agent: 'log', call: 1, status: 'done', dur: '3.1s',
-    summary: ['近 30 分钟异常日志 12 条，聚类 3 类', '主要模式：<b>GC overhead limit exceeded</b> × 7', '次要：连接池耗尽 × 3、请求超时 × 2'],
-    tools: [['search_logs(30m)', 'ok'], ['日志聚类', 'ok']] },
-  { agent: 'orchestrator', call: 2, status: 'done', dur: '0.6s',
-    summary: ['证据复核：趋势 + GC 指向内存，但缺少<b>堆内对象分布</b>', '决策：追加调用 <b>App Agent</b>，并第二次调用 <b>Log Agent</b> 复核 GC 频率'],
-    tools: [['证据缺口评估', 'ok']] },
-  { agent: 'app', call: 1, status: 'done', dur: '2.2s',
-    summary: ['堆参数 <b>-Xmx1536m</b>，limit 2 GiB，余量不足 15%', '线程栈无死锁，业务线程正常', '未定位到具体对象（证据不足）'],
-    tools: [['exec_in_pod(jcmd VM.flags)', 'ok'], ['exec_in_pod(jstack)', 'ok']] },
-  { agent: 'orchestrator', call: 3, status: 'done', dur: '0.5s',
-    summary: ['App 仅返回参数，仍缺对象分布 → 判定<b>证据不足</b>', '决策：<b>第 2 次调用 App Agent</b>（jmap -histo:live）'],
-    tools: [['证据充分性判定', 'ok']] },
-  { agent: 'app', call: 2, status: 'done', dur: '2.9s',
-    summary: ['堆直方图：<b>byte[] 占 62%</b>，HashMap$Node 占 21%', '疑似本地缓存 Map 无上限，对象未释放', '定位到具体缓存 key 前缀：order:cache:*'],
-    tools: [['exec_in_pod(jmap -histo:live)', 'ok']] },
-  { agent: 'log', call: 2, status: 'done', dur: '1.4s',
-    summary: ['对比重启前后日志：期间<b>无重启</b>', 'Full GC 后内存不回落，符合对象泄漏特征'],
-    tools: [['search_logs(2h)', 'ok'], ['重启检测', 'ok']] },
-  { agent: 'db', call: 1, status: 'done', dur: '1.1s',
-    summary: ['慢查询 Top10 平均 120ms，无异常', '数据库侧排除'],
-    tools: [['query_db_health', 'ok']] },
-  { agent: 'synth', call: 1, status: 'done', dur: '1.2s',
-    summary: ['合并 6 条证据、去重 2 条', '根因置信度 <b>88%</b>，生成修复建议'],
-    tools: [['证据合并', 'ok'], ['生成报告', 'ok']] },
-];
+/* ===== 演示结论覆盖：Agent 互调取证结果 ===== */
 RUNS[0].verdict = {
   confidence: 88,
   title: '本地缓存（byte[] / HashMap）未释放，导致堆内存持续增长',
-  sub: '经 2 轮取证、App Agent 二次调用确认；建议先重启缓解，再修缓存淘汰策略',
+  sub: '应用 Agent 与指标/日志/数据库 Agent 互调 6 次后确认；建议先重启缓解，再修缓存淘汰策略',
   impact: [['受影响服务', 'cargo-ui（订单查询）'], ['影响范围', '2 个副本 / 全量流量'], ['用户影响', '响应时间 P99 已上升 38%']],
   evidence: [
-    ['danger', '容器内存 2 小时内 61% → 97%，无回落', 'Metric Agent · Prometheus 7d · 16:20'],
-    ['warning', 'GC overhead limit exceeded × 7', 'Log Agent · 近 30 分钟 · 16:20'],
-    ['info', '堆参数 -Xmx1536m，limit 2Gi，余量不足 15%', 'App Agent（第 1 次调用）· 16:21'],
-    ['danger', 'jmap：byte[] 62% / HashMap 21%，缓存 key order:cache:*', 'App Agent（第 2 次调用）· 16:22'],
-    ['warning', '期间无重启，Full GC 后内存不回落', 'Log Agent（第 2 次调用）· 16:22'],
-    ['info', '慢 SQL Top10 平均 120ms，数据库侧排除', 'DB Agent · 16:22'],
+    ['danger', '容器内存 2 小时内 61% → 97%，无回落', '指标 Agent 返回 · 应用 Agent 采信 · 16:20'],
+    ['warning', 'GC overhead limit exceeded × 7', '日志 Agent 返回（第 1 次调用）· 16:20'],
+    ['info', '堆参数 -Xmx1536m，limit 2Gi，余量不足 15%', '应用 Agent 本地 jcmd · 16:21'],
+    ['warning', '期间无重启，Full GC 后内存不回落', '日志 Agent 返回（第 2 次调用）· 16:22'],
+    ['danger', 'jmap：byte[] 62% / HashMap 21%，key order:cache:*', '应用 Agent 本地 jmap · 16:22'],
+    ['info', '慢查询 Top10 平均 120ms，数据库侧排除', '数据库 Agent 返回 · 16:22'],
   ],
   actions: [
-    ['primary', '生成完整报告', '包含多轮取证链路与修复建议'],
+    ['primary', '生成完整报告', '包含 Agent 互调链路与修复建议'],
     ['', '查看原始证据链', ''],
     ['', '转人工诊断', ''],
   ],
   approval: '',
 };
 
-const FINAL = {
-  steps: JSON.parse(JSON.stringify(RUNS[0].steps)),
-  verdict: JSON.parse(JSON.stringify(RUNS[0].verdict)),
-};
+const FINAL = { verdict: JSON.parse(JSON.stringify(RUNS[0].verdict)) };
 
 /* ========== 工具函数 ========== */
 const $ = (id) => document.getElementById(id);
-const statusText = { running: '处理中', waiting: '待审批', done: '已完成', failed: '失败', pending: '排队中', skipped: '已跳过', ok: '完成' };
+const statusText = { running: '处理中', waiting: '待审批', done: '已完成', failed: '失败', pending: '排队中' };
 const statusPill = (s) => {
-  const cls = ({ running: 'running', done: 'done', waiting: 'waiting', failed: 'failed', pending: 'waiting', skipped: 'done' })[s] || 'done';
+  const cls = ({ running: 'running', done: 'done', waiting: 'waiting', failed: 'failed', pending: 'waiting' })[s] || 'done';
   const ico = s === 'running' ? '<span class="spin"></span>' : '<span class="dot"></span>';
   return `<span class="pill ${cls}">${ico}${statusText[s] || s}</span>`;
 };
 const p2 = (n) => String(n).padStart(2, '0');
 const fmtMMSS = (sec) => `${p2(Math.floor(sec / 60))}:${p2(Math.floor(sec % 60))}`;
 const fmtClock = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function toast(msg) {
   const t = $('toast');
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1800);
 }
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ========== Agent 定义（相互独立） ========== */
+const AGENT_META = {
+  app:    { name: '应用 Agent',   short: '应用', color: '#1677ff' },
+  metric: { name: '指标 Agent',   short: '指标', color: '#52c41a' },
+  log:    { name: '日志 Agent',   short: '日志', color: '#fa8c16' },
+  db:     { name: '数据库 Agent', short: '数据库', color: '#722ed1' },
+};
 
 /* ========== 左侧列表 ========== */
 function renderList() {
@@ -601,9 +626,8 @@ function renderList() {
   });
 }
 
-/* ========== 中间详情 ========== */
+/* ========== 顶部信息 ========== */
 function renderHead(r) {
-  const doneCount = r.steps.filter((s) => s.status === 'done').length;
   const liveCtrls = r.live ? `
     <div class="ctrls">
       ${r.status === 'running'
@@ -614,7 +638,7 @@ function renderHead(r) {
     </div>` : '';
   const counters = r.live ? `
     <div class="counters">
-      <span>步骤 <b>${doneCount}/${r.steps.length}</b></span>
+      <span>消息 <b>${r.counters.msgs}</b></span>
       <span>工具调用 <b>${r.counters.tools}</b></span>
       <span class="hl">证据 <b>${r.counters.evidence}</b></span>
       <span>Token <b>${(r.counters.tokens / 1000).toFixed(1)}k</b></span>
@@ -627,7 +651,7 @@ function renderHead(r) {
         <div class="desc">${esc(r.target)}</div>
         <div class="meta">
           <span>任务 <b>${r.id}</b></span>
-          <span>故障类型 <b>${esc(r.fault)}</b></span>
+          <span>模式 <b>Agent 互调（去中心化）</b></span>
           <span>开始 <b>${r.started}</b></span>
           <span>耗时 <b>${r.live ? fmtMMSS(r.vt / 1000) : r.elapsed}</b></span>
         </div>
@@ -641,45 +665,59 @@ function renderHead(r) {
     </div>
     <div class="progress">
       <div class="progress-bar"><i style="width:${r.progress}%"></i></div>
-      <div class="progress-label"><span>${r.status === 'running' ? `正在执行第 ${Math.min(doneCount + 1, r.steps.length)}/${r.steps.length} 步` : '流程完成'}</span><span>${r.progress}%</span></div>
+      <div class="progress-label">
+        <span>${r.status === 'running' ? 'Agent 之间正在互相调用取证' : '处理结束'}</span><span>${r.progress}%</span>
+      </div>
     </div>`;
 }
 
-function renderTimeline(r) {
-  $('timeline').innerHTML = r.steps.map((s, i) => {
-    const a = AGENTS[s.agent];
-    const open = STATE.openCards.has(i) ? 'open' : '';
-    const tools = (s.tools || []).map(([t, k]) => `<span class="tool ${k}">${esc(t)}</span>`).join('');
-    const summary = (s.summary || []).length
-      ? `<ul class="summary">${s.summary.map((x) => `<li>${x}</li>`).join('')}</ul>`
-      : (s.status === 'running' ? '<div class="empty-line">正在取证，结果将实时追加…</div>' : '<div class="empty-line">等待上游步骤完成…</div>');
-    return `
-      <div class="step ${s.status}" data-step="${i}">
-        <div class="step-ico">${s.status === 'running' ? '<span class="spin"></span>' : a.ico}</div>
-        <div class="card ${open}" data-i="${i}">
-          <div class="card-head">
-            <span class="agent-name">${a.name}</span>
-            <span class="role-tag">${a.role}</span>
-            ${s.call && s.call > 1 ? `<span class="call-tag">第 ${s.call} 次调用</span>` : ''}
-            <span class="spacer"></span>
-            ${s.dur ? `<span class="dur">${s.dur}</span>` : ''}
-            ${statusPill(s.status)}
-            <span class="chev">▶</span>
-          </div>
-          <div class="card-body">
-            ${summary}
-            ${tools ? `<div class="tools">${tools}</div>` : ''}
-          </div>
-        </div>
-      </div>`;
-  }).join('');
-  $('timeline').querySelectorAll('.card').forEach((el) => {
-    el.querySelector('.card-head').onclick = () => {
-      const i = Number(el.dataset.i);
-      STATE.openCards.has(i) ? STATE.openCards.delete(i) : STATE.openCards.add(i);
-      el.classList.toggle('open');
-    };
-  });
+/* ========== Agent 状态条 ========== */
+function renderStrip(r) {
+  $('agentStrip').innerHTML = Object.entries(AGENT_META).map(([k, m]) => {
+    const busy = r.agentState && r.agentState[k] === 'busy';
+    const calls = (r.calls && r.calls[k]) || 0;
+    return `<div class="agent-chip ${busy ? 'busy' : ''}" title="${m.name} · 独立上下文">
+      <span class="av" style="background:${m.color}">${m.short[0]}</span>
+      <span>${m.name}</span>
+      <span class="st"></span>
+      <span class="calls">${calls ? `被调用 ${calls} 次` : '待命'}</span>
+    </div>`;
+  }).join('') + `<div class="agent-chip" style="border-style:dashed;color:#8a919f">
+      <span class="av" style="background:#8a919f">ⓘ</span>
+      <span>各 Agent 独立运行，通过消息互相请求/返回</span>
+    </div>`;
+}
+
+/* ========== 消息流 ========== */
+function msgHtml(m) {
+  if (m.kind === 'sys') return `<div class="sys-line"><span>${esc(m.text)}</span></div>`;
+  if (m.kind === 'tool') {
+    const a = AGENT_META[m.agent];
+    return `<div class="tool-line ${m.status}">⚙ ${esc(a.name)} · ${esc(m.tool)}
+      <span class="${m.status === 'ok' ? 'ok' : 'run'}">${m.status === 'ok' ? '✓ 返回' : '执行中…'}</span></div>`;
+  }
+  const from = AGENT_META[m.from], to = AGENT_META[m.to];
+  const req = m.kind === 'req';
+  const payload = m.payload ? `<div class="payload">${esc(m.payload)}</div>` : '';
+  const head = req
+    ? `<span class="who" style="color:${from.color}">${esc(from.name)}</span><span class="arrow">→</span><span class="who" style="color:${to.color}">${esc(to.name)}</span><span class="tag">请求</span>`
+    : `<span class="who" style="color:${from.color}">${esc(from.name)}</span><span class="arrow">→</span><span class="who" style="color:${to.color}">${esc(to.name)}</span><span class="tag">返回</span>`;
+  return `<div class="msg ${req ? 'req' : 'res'}">
+    <div class="msg-head">${head}<span style="margin-left:auto">${m.t}</span></div>
+    <div class="bubble">${m.text}${payload}</div>
+  </div>`;
+}
+
+let msgRendered = 0;
+function renderMessages(r) {
+  const box = $('messages');
+  const list = r.messages || [];
+  if (msgRendered > list.length) { box.innerHTML = ''; msgRendered = 0; }
+  for (let i = msgRendered; i < list.length; i++) {
+    box.insertAdjacentHTML('beforeend', msgHtml(list[i]));
+  }
+  msgRendered = list.length;
+  box.scrollTop = box.scrollHeight;
 }
 
 /* ========== 右侧结论 ========== */
@@ -696,7 +734,7 @@ function renderRight(r) {
         <div class="ev-meta">${esc(meta)}</div>
       </div>
       <span class="link" data-ev="${esc(title)}">原始输出</span>
-    </li>`).join('') || '<li class="empty-line">取证中，证据将随 Agent 完成陆续汇总…</li>';
+    </li>`).join('') || '<li class="empty-line">取证中，证据将随 Agent 返回陆续汇总…</li>';
   const impact = v.impact.map(([k, val]) => `<span>${k} <b>${esc(val)}</b></span>`).join('');
   const actions = pending
     ? '<button class="btn" disabled style="opacity:.55;cursor:not-allowed">等待处理完成…</button>'
@@ -710,8 +748,8 @@ function renderRight(r) {
       <div class="box-body">
         <div class="verdict">
           <div class="confidence"><div class="num">${v.confidence ? v.confidence + '%' : '--'}</div><div class="lbl">置信度</div></div>
-          <div class="txt">${pending ? '正在分析，结论将自动汇总…' : esc(v.title)}
-            <div class="sub">${pending ? '多个 Agent 正在并行取证（演示）' : esc(v.sub)}</div>
+          <div class="txt">${pending ? 'Agent 正在互相取证，结论将自动汇总…' : esc(v.title)}
+            <div class="sub">${pending ? '应用 Agent 向指标/日志/数据库 Agent 发起请求中' : esc(v.sub)}</div>
           </div>
         </div>
       </div>
@@ -743,14 +781,14 @@ function renderRight(r) {
   });
 }
 
-/* ========== 实时日志 ========== */
+/* ========== 实时日志（消息总线视角） ========== */
 let logRendered = 0;
 function renderLog(r) {
   const panel = $('logPanel');
   if (!r.live) { panel.style.display = 'none'; return; }
   panel.style.display = 'flex';
   const body = $('logBody');
-  if (logRendered > r.logs.length) logRendered = 0;
+  if (logRendered > r.logs.length) { body.innerHTML = ''; logRendered = 0; }
   for (let i = logRendered; i < r.logs.length; i++) {
     const L = r.logs[i];
     const div = document.createElement('div');
@@ -767,26 +805,27 @@ function renderLog(r) {
 
 function renderAll() {
   const r = RUNS.find((x) => x.id === STATE.activeId) || RUNS[0];
-  renderList(); renderHead(r); renderTimeline(r); renderRight(r); renderLog(r);
+  renderList(); renderHead(r); renderStrip(r); renderMessages(r); renderRight(r); renderLog(r);
 }
 
-/* ========== 实时执行引擎（演示） ========== */
+/* ========== 实时引擎：Agent 互调 ========== */
 const SPEEDS = [1, 2, 4];
 let evIdx = 0;
 let EVENTS = [];
-let lastTick = 0;
+const END_MS = 16500;
 
 function resetLive(r) {
   r.status = 'running'; r.progress = 0; r.live = true; r.playing = true; r.speed = 1; r.vt = 0;
   r.conclusionShown = false;
-  r.logs = []; logRendered = 0;
-  r.counters = { steps: 0, tools: 0, evidence: 0, tokens: 0 };
-  r.steps = FINAL.steps.map((s) => ({ agent: s.agent, call: s.call || 1, status: 'pending', dur: '', summary: [], tools: [] }));
+  r.logs = []; logRendered = 0; msgRendered = 0;
+  r.messages = [];
+  r.agentState = { app: 'idle', metric: 'idle', log: 'idle', db: 'idle' };
+  r.calls = { app: 0, metric: 0, log: 0, db: 0 };
+  r.counters = { msgs: 0, tools: 0, evidence: 0, tokens: 0 };
   r.verdict = {
     confidence: 0, title: '', sub: '',
     impact: FINAL.verdict.impact, evidence: [], actions: FINAL.verdict.actions, approval: '',
   };
-  STATE.openCards = new Set();
 }
 
 function startLive() {
@@ -795,41 +834,39 @@ function startLive() {
   evIdx = 0;
   EVENTS = buildEvents(r);
   $('logBody').innerHTML = '';
-  lastTick = Date.now();
+  // 支持 ?t=毫秒 直接跳到某个时间点（演示/截图用）
+  const jump = Number(new URLSearchParams(location.search).get('t') || 0);
+  if (jump > 0) {
+    r.vt = jump;
+    while (evIdx < EVENTS.length && EVENTS[evIdx][0] <= jump) { EVENTS[evIdx][1](); evIdx++; }
+    r.progress = Math.min(99, Math.round((r.vt / END_MS) * 100));
+    if (evIdx >= EVENTS.length) r.playing = false;
+  }
   renderAll();
 }
 
 function buildEvents(r) {
-  const A = AGENTS;
-  const F = FINAL.steps;
   const E = FINAL.verdict.evidence;
   const log = (kind, text) => r.logs.push({ t: fmtClock(), kind, text });
-  const name = (i) => A[r.steps[i].agent].name;
-  const callNo = (i) => r.steps[i].call || 1;
-  const startStep = (i) => {
-    r.steps[i].status = 'running';
-    r.counters.steps = Math.max(r.counters.steps, i + 1);
-    STATE.openCards.add(i);
-    log('agent', `${name(i)}${callNo(i) > 1 ? `（第 ${callNo(i)} 次调用）` : ''} 开始执行…`);
+  const msg = (m) => { r.messages.push({ t: fmtClock(), ...m }); r.counters.msgs++; };
+  const sys = (text) => msg({ kind: 'sys', text });
+  const req = (from, to, text, payload) => {
+    r.calls[to] = (r.calls[to] || 0) + 1;
+    r.agentState[to] = 'busy';
+    msg({ kind: 'req', from, to, text, payload });
+    r.counters.tokens += 320;
   };
-  const addTool = (i, t) => { r.steps[i].tools.push([t, 'run']); r.counters.tools++; };
-  const toolOk = (i, t, msg) => {
-    const x = r.steps[i].tools.find((it) => it[0] === t);
-    if (x) x[1] = 'ok';
-    r.counters.tokens += 600;
-    if (msg) log('ok', msg);
+  const res = (from, to, text, payload) => {
+    r.agentState[from] = 'idle';
+    msg({ kind: 'res', from, to, text, payload });
+    r.counters.tokens += 520;
   };
-  const doneStep = (i) => {
-    const f = F[i];
-    r.steps[i].status = 'done';
-    r.steps[i].dur = f.dur;
-    r.steps[i].summary = f.summary.slice();
-    r.steps[i].tools = f.tools.map((x) => x.slice());
-    r.counters.tokens += 900;
-    const done = r.steps.filter((s) => s.status === 'done').length;
-    r.progress = Math.round((done / r.steps.length) * 100);
+  const tool = (agent, name, status) => {
+    msg({ kind: 'tool', agent, tool: name, status });
+    if (status === 'ok') r.counters.tools++;
+    r.counters.tokens += 420;
   };
-  const addEvidence = (idx, conf) => {
+  const evidence = (idx, conf) => {
     r.verdict.evidence.push(E[idx].slice());
     r.counters.evidence++;
     if (conf) r.verdict.confidence = conf;
@@ -837,68 +874,101 @@ function buildEvents(r) {
 
   return [
     [0, () => {
-      log('info', '接收告警：MemHigh  cluster=3  ns=prod-cargo  容器 cargo-ui-7b57dbc488-p7v6l');
-      log('info', '告警内容：内存使用率 97%（阈值 85%），持续 12 分钟');
+      log('info', '消息总线：应用 Agent 订阅到 MemHigh 告警，开始自主诊断');
+      sys('应用 Agent 收到告警，自主开始诊断（无中心调度）');
     }],
-    [300, () => { log('agent', '调度 Agent 启动：识别故障类型、选择首轮取证组合'); }],
-    [900, () => {
-      doneStep(0);
-      log('ok', '故障类型=应用内存异常；首轮组合：Metric + Log（先看趋势与异常日志）');
+    [600, () => {
+      req('app', 'metric', '请给我 cargo-ui 容器近 2 小时的内存/CPU 曲线、limit 与重启次数', 'pod=cargo-ui-7b57dbc488-p7v6l\ncontainer=cargo-ui\nwindow=2h');
+      log('agent', '应用 Agent → 指标 Agent：请求内存趋势与重启次数');
     }],
-    [1200, () => startStep(1)],
-    [1500, () => addTool(1, 'query_prometheus(7d)')],
-    [2200, () => toolOk(1, 'query_prometheus(7d)', 'Prometheus 返回 7 天内存曲线，共 1680 个采样点')],
-    [2700, () => { log('warn', '内存 2 小时内 61% → 97%，无回落；cargo-ui 峰值 1.94 GiB / limit 2 GiB'); }],
-    [3100, () => { doneStep(1); addEvidence(0, 35); log('ok', 'Metric Agent 完成：确认内存持续增长'); }],
-    [3400, () => startStep(2)],
-    [3700, () => addTool(2, 'search_logs(30m)')],
-    [4400, () => toolOk(2, 'search_logs(30m)', '命中异常日志 12 条，聚类 3 类')],
-    [4900, () => { log('warn', '主要模式：GC overhead limit exceeded × 7；连接池耗尽 × 3；请求超时 × 2'); }],
-    [5300, () => { doneStep(2); addEvidence(1, 50); }],
-    [5600, () => startStep(3)],
-    [6300, () => {
-      doneStep(3);
-      log('agent', '证据复核：趋势 + GC 异常指向内存，但缺少堆内对象分布');
-      log('warn', '决定：追加调用 App Agent，并第二次调用 Log Agent 复核 GC 频率');
+    [1200, () => tool('metric', 'query_prometheus(2h)', 'ok')],
+    [1900, () => {
+      res('metric', 'app', '内存 61% → 97% 持续爬升，峰值 1.94 GiB / limit 2 GiB；CPU 41%；重启 0 次', 'series=container_memory_working_set_bytes\npoints=720');
+      log('ok', '指标 Agent 返回：内存持续增长，无重启');
     }],
-    [6600, () => startStep(4)],
-    [6900, () => addTool(4, 'exec_in_pod(jcmd VM.flags)')],
-    [7600, () => toolOk(4, 'exec_in_pod(jcmd VM.flags)', '堆参数 -Xmx1536m，容器 limit 2 GiB，余量不足 15%')],
-    [8000, () => { doneStep(4); addEvidence(2, 62); log('info', 'App Agent 第 1 次调用完成：只拿到参数与线程栈，未定位对象'); }],
-    [8300, () => startStep(5)],
-    [9000, () => {
-      doneStep(5);
-      log('warn', '证据充分性判定：仍缺对象分布 → 第 2 次调用 App Agent（jmap -histo:live）');
+    [2300, () => evidence(0, 35)],
+    [2600, () => {
+      req('app', 'log', '请查该容器近 30 分钟的 OOM / GC / 连接池异常日志', 'namespace=prod-cargo\ncontainer=cargo-ui\nwindow=30m\nkeywords=OOM,GC overhead,pool');
+      log('agent', '应用 Agent → 日志 Agent：请求异常日志');
     }],
-    [9300, () => startStep(6)],
-    [9600, () => addTool(6, 'exec_in_pod(jmap -histo:live)')],
-    [10500, () => toolOk(6, 'exec_in_pod(jmap -histo:live)', '堆直方图：byte[] 占 62%，HashMap$Node 占 21%')],
-    [11000, () => { doneStep(6); addEvidence(3, 74); log('danger', 'App Agent 第 2 次调用命中：本地缓存未释放，疑似无上限 Map'); }],
-    [11300, () => startStep(7)],
-    [11600, () => addTool(7, 'search_logs(2h)')],
-    [12300, () => toolOk(7, 'search_logs(2h)', '对比重启前后日志：期间无重启，Full GC 后内存不回落')],
-    [12700, () => { doneStep(7); addEvidence(4, 80); log('ok', 'Log Agent 第 2 次调用完成：排除“重启后恢复”的可能'); }],
-    [13000, () => startStep(8)],
-    [13300, () => addTool(8, 'query_db_health')],
-    [14000, () => toolOk(8, 'query_db_health', '慢查询 Top10 平均 120ms，无异常')],
-    [14400, () => { doneStep(8); addEvidence(5, 83); log('ok', 'DB Agent 完成：数据库侧排除'); }],
-    [14700, () => startStep(9)],
-    [15000, () => { log('agent', '结论 Agent：合并 6 条证据、去重 2 条，生成根因与修复建议'); }],
-    [15300, () => addTool(9, '证据合并')],
-    [16000, () => toolOk(9, '证据合并', '多轮证据合并完成：4 条有效 + 2 条排除记录')],
-    [16600, () => {
-      doneStep(9);
+    [3100, () => tool('log', 'search_logs(30m)', 'ok')],
+    [3900, () => {
+      res('log', 'app', '命中 12 条：GC overhead limit exceeded × 7、连接池耗尽 × 3、请求超时 × 2', 'cluster=0\npatterns=3');
+      log('warn', '日志 Agent 返回：GC 异常为主，疑似堆压力');
+    }],
+    [4300, () => evidence(1, 50)],
+    [4600, () => {
+      req('app', 'db', '请确认 order_db 是否存在慢查询或连接数异常（排除数据库因素）', 'db=order_db\nscope=top10_slow,connections');
+      log('agent', '应用 Agent → 数据库 Agent：请求慢查询检查');
+    }],
+    [5100, () => tool('db', 'query_db_health + explain', 'ok')],
+    [5900, () => {
+      res('db', 'app', '慢查询 Top10 平均 120ms，连接数 180/500，无异常', 'slow_top1=118ms\nconn=180/500');
+      log('ok', '数据库 Agent 返回：数据库侧排除');
+    }],
+    [6300, () => evidence(2, 58)],
+    [6600, () => {
+      sys('应用 Agent 本地取证：读取 JVM 参数');
+      tool('app', 'exec_in_pod(jcmd VM.flags)', 'ok');
+      log('info', '应用 Agent 本地执行 jcmd VM.flags');
+    }],
+    [7200, () => {
+      sys('堆参数 -Xmx1536m，limit 2 GiB，余量不足 15%');
+      r.counters.tokens += 300;
+    }],
+    [7500, () => {
+      req('app', 'log', '再确认：该容器 2 小时内是否重启过？Full GC 后内存是否回落？', 'window=2h\ncheck=restart,full_gc_drop');
+      log('agent', '应用 Agent → 日志 Agent（第 2 次调用）：复核重启与 GC 回落');
+    }],
+    [8000, () => tool('log', 'search_logs(2h) + 重启检测', 'ok')],
+    [8700, () => {
+      res('log', 'app', '期间无重启；Full GC 后内存不回落，符合对象未释放特征', 'restart=0\nfull_gc_reclaim=3%');
+      log('warn', '日志 Agent 二次返回：无重启 + GC 不回落');
+    }],
+    [9100, () => evidence(3, 70)],
+    [9400, () => {
+      req('app', 'metric', '请确认该 Pod 的容器重启计数与启动时间', 'metric=kube_pod_container_status_restarts_total\npod=cargo-ui-7b57dbc488-p7v6l');
+      log('agent', '应用 Agent → 指标 Agent（第 2 次调用）：核对重启计数');
+    }],
+    [9800, () => tool('metric', 'kube_pod_container_status_restarts_total', 'ok')],
+    [10400, () => {
+      res('metric', 'app', 'restart=0，容器启动于 3 天前，排除“启动抖动”', 'restart=0\nstarted=3d ago');
+    }],
+    [10700, () => {
+      sys('应用 Agent 判定：需要堆内对象分布，本地抓取');
+      tool('app', 'exec_in_pod(jmap -histo:live)', 'ok');
+      log('info', '应用 Agent 本地执行 jmap -histo:live');
+    }],
+    [11500, () => {
+      res('app', 'app', '堆直方图：byte[] 62%、HashMap$Node 21%，key 前缀 order:cache:*', 'byte[]=62%\nHashMap$Node=21%\nkey=order:cache:*');
+      log('danger', '应用 Agent 定位对象：缓存 Map 无上限，byte[] 占比 62%');
+    }],
+    [11900, () => evidence(4, 82)],
+    [12200, () => {
+      req('app', 'log', '最后确认：是否有 order:cache 相关的淘汰/异常日志？', 'keyword=order:cache\nwindow=24h');
+      log('agent', '应用 Agent → 日志 Agent（第 3 次调用）：交叉验证缓存行为');
+    }],
+    [12600, () => tool('log', 'search_logs(order:cache)', 'ok')],
+    [13200, () => {
+      res('log', 'app', '无淘汰日志、无 OOM 记录；缓存疑似从未清理', 'evict_logs=0\noom=0');
+      log('ok', '日志 Agent 返回：无淘汰记录，印证缓存无上限');
+    }],
+    [13600, () => evidence(5, 85)],
+    [13900, () => {
+      sys('应用 Agent 汇总 3 个 Agent 的 6 次返回，生成结论');
+      log('agent', '应用 Agent 汇总多方返回，生成根因与建议');
+    }],
+    [14600, () => {
       r.verdict.confidence = 88;
       r.conclusionShown = true;
       r.verdict.title = FINAL.verdict.title;
-      r.verdict.sub = '经 2 轮取证、App Agent 二次调用确认；建议先重启缓解，再修缓存淘汰策略';
+      r.verdict.sub = '应用 Agent 与指标/日志/数据库 Agent 互调 6 次后确认；建议先重启缓解，再修缓存淘汰策略';
       r.verdict.approval = '待审批 · 演示（不会真实执行）';
       r.status = 'waiting'; r.progress = 100; r.playing = false;
-      log('ok', '诊断完成：根因置信度 88%，生成修复建议');
+      log('ok', '诊断完成：根因置信度 88%');
     }],
-    [17100, () => {
-      log('info', '建议：重启容器缓解 + 为本地缓存设置上限（Caffeine maximumSize / expireAfterWrite）');
-      log('info', '后续：执行后 10 分钟复核内存曲线，未回落则升级为代码级排查');
+    [15400, () => {
+      log('info', '建议：重启容器缓解 + Caffeine maximumSize/expireAfterWrite 限制缓存');
     }],
   ];
 }
@@ -907,19 +977,19 @@ function tick() {
   const r = RUNS[0];
   if (!r.live || !r.playing) return;
   r.vt += 80 * r.speed;
+  r.progress = Math.min(99, Math.round((r.vt / END_MS) * 100));
   let changed = false;
   while (evIdx < EVENTS.length && EVENTS[evIdx][0] <= r.vt) {
     EVENTS[evIdx][1]();
     evIdx++; changed = true;
   }
   if (evIdx >= EVENTS.length && r.playing) { r.playing = false; changed = true; }
-  if (changed) {
-    renderAll();
-    const running = document.querySelector('.step.running');
-    if (running && STATE.activeId === r.id) running.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  } else if (STATE.activeId === r.id) {
+  if (changed) renderAll();
+  else if (STATE.activeId === r.id) {
     const t = $('liveTimer');
     if (t) t.textContent = fmtMMSS(r.vt / 1000);
+    const bar = document.querySelector('.run-head .progress-bar i');
+    if (bar) bar.style.width = r.progress + '%';
   }
 }
 setInterval(tick, 80);
@@ -939,7 +1009,6 @@ $('runHead').addEventListener('click', (e) => {
   if (id === 'playBtn') {
     if (r.status !== 'running') return;
     r.playing = !r.playing;
-    if (r.playing) lastTick = Date.now();
     renderHead(r); renderList();
   } else if (id === 'replayBtn') {
     startLive();
@@ -957,7 +1026,7 @@ function tickClock() {
 tickClock(); setInterval(tickClock, 1000);
 
 renderAll();
-setTimeout(startLive, 900);
+setTimeout(startLive, 800);
 </script>
 </body>
 </html>
