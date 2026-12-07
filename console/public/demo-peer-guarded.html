@@ -130,6 +130,37 @@
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,77,79,.55); } 70% { box-shadow: 0 0 0 7px rgba(255,77,79,0); } 100% { box-shadow: 0 0 0 0 rgba(255,77,79,0); } }
   .toast { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%) translateY(10px); background: rgba(0,0,0,.78); color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 12.5px; opacity: 0; pointer-events: none; transition: all .2s; z-index: 50; }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ---------- 资源类型 & 新建处理 ---------- */
+  .type-badge {
+    display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px;
+    border-radius: 4px; padding: 0 6px; border: 1px solid transparent; white-space: nowrap;
+  }
+  .type-badge.k8s { background: #e6f4ff; color: #0958d9; border-color: #bae0ff; }
+  .type-badge.docker { background: #e6fffb; color: #08979c; border-color: #b5f5ec; }
+  .type-badge.jar { background: #fff7e6; color: #d46b08; border-color: #ffd591; }
+  .type-badge.db { background: #f9f0ff; color: #722ed1; border-color: #d3adf7; }
+  .type-badge.node { background: #f6ffed; color: #389e0d; border-color: #b7eb8f; }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(15,23,32,.42); display: none;
+    align-items: center; justify-content: center; z-index: 60; padding: 20px;
+  }
+  .overlay.open { display: flex; }
+  .dialog { width: 580px; max-width: 100%; background: #fff; border-radius: 12px; box-shadow: 0 18px 60px rgba(0,0,0,.2); overflow: hidden; }
+  .dialog-head { padding: 14px 16px; border-bottom: 1px solid var(--border); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .dialog-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field > label { font-size: 12px; color: var(--text2); }
+  .field textarea, .field input, .field select {
+    border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px;
+    font: inherit; color: var(--text); background: #fff; outline: none;
+  }
+  .field textarea:focus, .field input:focus, .field select:focus { border-color: #91caff; box-shadow: 0 0 0 3px rgba(22,119,255,.08); }
+  .field textarea { resize: vertical; min-height: 74px; }
+  .auto-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text3); }
+  .auto-line b { color: var(--text2); }
+  .dialog-foot { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+  .dialog-foot .btn { padding: 6px 14px; }
   @media (max-width: 1320px) { .layout { grid-template-columns: 270px 1fr; height: auto; } .col.right { grid-column: 1 / -1; } }
   @media (max-width: 900px) { .layout { grid-template-columns: 1fr; padding: 10px; } .hud { grid-template-columns: repeat(2, 1fr); } }
 </style>
@@ -147,7 +178,7 @@
 <div class="layout">
   <div class="col">
     <div class="panel" style="flex:1">
-      <div class="panel-head"><h3>处理任务</h3><span class="count" id="runCount"></span><span class="spacer"></span><button class="ctrl-btn" id="replay2">重播</button></div>
+      <div class="panel-head"><h3>处理任务</h3><span class="count" id="runCount"></span><span class="spacer"></span><button class="ctrl-btn" id="newRun" style="color:var(--primary);border-color:#b6d4fe;background:var(--primary-soft)">+ 新建处理</button><button class="ctrl-btn" id="replay2">重播</button></div>
       <div class="panel-body" id="runList"></div>
     </div>
     <div class="panel">
@@ -181,6 +212,38 @@
 
 <div class="toast" id="toast"></div>
 
+<div class="overlay" id="newOverlay">
+  <div class="dialog">
+    <div class="dialog-head">新建处理任务 <span class="demo-badge">演示</span><span class="spacer"></span><button class="ctrl-btn" id="closeNew">关闭</button></div>
+    <div class="dialog-body">
+      <div class="field">
+        <label>遇到的问题</label>
+        <textarea id="newDesc" placeholder="例：容器 cargo-ui 内存一直涨，Pod 被 OOMKilled；或 order_db 慢 SQL 突增；或 efreight-oms 启动就挂"></textarea>
+      </div>
+      <div class="auto-line">来源 <b>手动创建</b> · 资源类型自动识别：<span id="detectType" class="type-badge k8s">K8s Pod</span></div>
+      <div class="field">
+        <label>资源类型（可覆盖自动识别）</label>
+        <select id="newType">
+          <option value="k8s">K8s Pod / 工作负载</option>
+          <option value="docker">Docker 容器</option>
+          <option value="jar">Jar 包 / systemd 进程</option>
+          <option value="db">数据库</option>
+          <option value="node">主机 / 节点</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>对象（可选，不填由 Agent 解析）</label>
+        <input id="newTarget" placeholder="如 cargo-ui / order_db / efreight-oms / 10.0.0.12" />
+      </div>
+      <div class="auto-line">创建后：Agent 按类型选择可用工具（K8s exec / docker exec / journalctl / JDBC / SSH），并共享同一份 IncidentContext</div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn" id="cancelNew">取消</button>
+      <button class="btn primary" id="submitNew">创建 Run</button>
+    </div>
+  </div>
+</div>
+
 <script>
 /* ================= 数据 ================= */
 const AG = {
@@ -199,10 +262,21 @@ let BUS = { collected: 0, dedup: 0 };
 let VERDICT = { confidence: 0, title: '', sub: '', shown: false, gaps: [], approval: '' };
 let STATUS = 'running', PLAYING = true, VT = 0, SPEED = 1;
 
+const TYPE_META = {
+  k8s:    { label: 'K8s Pod', cls: 'k8s' },
+  docker: { label: 'Docker 容器', cls: 'docker' },
+  jar:    { label: 'Jar / 进程', cls: 'jar' },
+  db:     { label: '数据库', cls: 'db' },
+  node:   { label: '主机 / 节点', cls: 'node' },
+};
+const typeBadge = (k) => {
+  const m = TYPE_META[k] || TYPE_META.k8s;
+  return `<span class="type-badge ${m.cls}">${m.label}</span>`;
+};
 const RUNS = [
-  { id: 'RUN-1207-11', title: '内存使用率持续偏高', target: '生产环境 / prod-cargo / cargo-ui', status: 'running', started: '16:44:02' },
-  { id: 'RUN-1207-12', title: 'Pod 反复 CrashLoopBackOff', target: '生产环境 / prod-eft / efreight-oms', status: 'waiting', started: '15:52:10' },
-  { id: 'RUN-1207-13', title: '慢 SQL 突增（P99 > 3s）', target: '生产环境 / DB cargo1 / order_db', status: 'done', started: '14:31:05' },
+  { id: 'RUN-1207-11', title: '内存使用率持续偏高', target: '生产环境 / prod-cargo / cargo-ui', status: 'running', started: '16:44:02', kind: 'k8s', source: 'alert' },
+  { id: 'RUN-1207-12', title: 'Pod 反复 CrashLoopBackOff', target: '生产环境 / prod-eft / efreight-oms', status: 'waiting', started: '15:52:10', kind: 'k8s', source: 'alert' },
+  { id: 'RUN-1207-13', title: '慢 SQL 突增（P99 > 3s）', target: '生产环境 / DB cargo1 / order_db', status: 'done', started: '14:31:05', kind: 'db', source: 'alert' },
 ];
 
 /* ================= 工具 ================= */
@@ -213,7 +287,7 @@ const clock = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.g
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1700); }
 const statusPill = (s) => {
-  const m = { running: ['running', '处理中', 1], waiting: ['waiting', '待审批', 0], done: ['done', '已完成', 0] }[s] || ['done', s, 0];
+  const m = { running: ['running', '处理中', 1], waiting: ['waiting', '待审批', 0], done: ['done', '已完成', 0], pending: ['waiting', '待处理', 0] }[s] || ['done', s, 0];
   return `<span class="pill ${m[0]}">${m[2] ? '<span class="spin"></span>' : '<span class="dot"></span>'}${m[1]}</span>`;
 };
 
@@ -223,7 +297,9 @@ function renderList() {
   $('runList').innerHTML = RUNS.map((r) => `
     <div class="run ${r.id === 'RUN-1207-11' ? 'active' : ''}">
       <div class="run-top"><span class="run-title">${esc(r.title)}</span>${statusPill(r.id === 'RUN-1207-11' ? STATUS : r.status)}</div>
-      <div class="run-meta">${r.id} · ${r.started} 开始</div>
+      <div class="run-meta" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        ${typeBadge(r.kind)}<span>${r.source === 'alert' ? '来源：告警' : '来源：手动'}</span><span>· ${r.started}</span>
+      </div>
     </div>`).join('');
 }
 
@@ -232,6 +308,8 @@ function renderIncident() {
   $('incident').innerHTML = `
     <div class="incident-title">⚠️ 内存使用率 97%（阈值 85%）<span class="spacer"></span>${statusPill(STATUS)}</div>
     <div class="tags">
+      <span class="tag2">来源：告警自动带入（MemHigh）</span>
+      <span class="tag2">类型：${typeBadge('k8s')}</span>
       <span class="tag2">对象：prod-cargo / cargo-ui-7b57dbc488-p7v6l</span>
       <span class="tag2">时间窗：近 2 小时</span>
       <span class="tag2">项目：BGS项目</span>
@@ -481,8 +559,57 @@ function tick() {
 }
 setInterval(tick, 80);
 
+
+/* ================= 新建处理（手动 Run） ================= */
+function inferKind(text) {
+  const s = (text || '').toLowerCase();
+  if (/(pod|k8s|kubernetes|deployment|statefulset|命名空间)/.test(s)) return 'k8s';
+  if (/(docker|容器|container|镜像|compose)/.test(s)) return 'docker';
+  if (/(jar|java|systemd|进程|启动就挂|服务)/.test(s)) return 'jar';
+  if (/(mysql|oracle|redis|mongo|数据库|慢\s*sql|sql|连接数)/.test(s)) return 'db';
+  if (/(节点|主机|磁盘|disk|node)/.test(s)) return 'node';
+  return 'k8s';
+}
+function syncDetect(forceKind) {
+  const k = forceKind || inferKind($('newDesc').value);
+  const sel = $('newType');
+  if (!forceKind) sel.value = k;
+  const el = $('detectType');
+  el.className = `type-badge ${TYPE_META[k].cls}`;
+  el.textContent = TYPE_META[k].label;
+}
+function openNew(prefill) {
+  $('newDesc').value = prefill || '';
+  $('newTarget').value = '';
+  syncDetect();
+  $('newOverlay').classList.add('open');
+}
+function closeNew() { $('newOverlay').classList.remove('open'); }
+$('newRun').onclick = () => openNew('');
+$('closeNew').onclick = closeNew;
+$('cancelNew').onclick = closeNew;
+$('newDesc').addEventListener('input', () => syncDetect());
+$('newType').addEventListener('change', () => syncDetect($('newType').value));
+$('submitNew').onclick = () => {
+  const desc = $('newDesc').value.trim();
+  if (!desc) { toast('请先描述遇到的问题'); return; }
+  const kind = $('newType').value;
+  const target = $('newTarget').value.trim();
+  RUNS.push({
+    id: `RUN-1207-${14 + RUNS.length}`,
+    title: desc.length > 22 ? desc.slice(0, 22) + '…' : desc,
+    target: target || '待 Agent 解析对象',
+    status: 'pending', started: clock(), kind, source: 'manual',
+  });
+  closeNew();
+  renderList();
+  toast(`已创建 Run（${TYPE_META[kind].label}，来源：手动）`);
+};
+if (new URLSearchParams(location.search).has('new')) {
+  setTimeout(() => openNew('容器 cargo-ui 内存一直涨，被 OOMKilled 重启了 3 次'), 500);
+}
+
 /* ================= 交互 ================= */
-const btn = document.createElement('button');
 $('replay2').onclick = () => { start(); };
 function tickClock() { const d = new Date(); $('clock').textContent = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; }
 tickClock(); setInterval(tickClock, 1000);
