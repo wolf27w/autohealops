@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AutoHealOps · 受控 Agent 互调演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --border: #e8ebf0; --text: #1f2329; --text2: #5c6370; --text3: #8a919f;
+    --primary: #1677ff; --primary-soft: #e8f1ff; --success: #52c41a; --success-soft: #eef9e8;
+    --warning: #faad14; --warning-soft: #fff8e6; --danger: #ff4d4f; --danger-soft: #fff1f0;
+    --purple: #722ed1; --purple-soft: #f4efff; --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; cursor: pointer; }
+  .topbar { height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 20px; background: #fff; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+  .logo-mark { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, #1677ff, #722ed1); display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 700; }
+  .topbar .sub { color: var(--text3); font-size: 12px; }
+  .spacer { flex: 1; }
+  .demo-badge { background: var(--warning-soft); color: #ad6800; border: 1px solid #ffe58f; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+  .layout { display: grid; grid-template-columns: 290px minmax(460px, 1fr) 400px; gap: 14px; padding: 14px; height: calc(100vh - 56px); }
+  .col { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; }
+  .panel-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .panel-head h3 { margin: 0; font-size: 13px; font-weight: 600; }
+  .count { color: var(--text3); font-size: 12px; }
+  .panel-body { overflow: auto; padding: 10px; min-height: 0; }
+
+  /* 左 */
+  .run { border: 1px solid transparent; border-radius: 9px; padding: 9px 10px; cursor: pointer; }
+  .run + .run { margin-top: 4px; }
+  .run:hover { background: #f8fafc; }
+  .run.active { background: var(--primary-soft); border-color: #b6d4fe; }
+  .run-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .run-title { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .run-meta { color: var(--text3); font-size: 11.5px; margin-top: 2px; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .pill.running { background: var(--primary-soft); color: var(--primary); }
+  .pill.waiting { background: var(--warning-soft); color: #ad6800; }
+  .pill.done { background: var(--success-soft); color: #389e0d; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .spin { width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .rule { display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 12px; color: var(--text2); }
+  .rule + .rule { border-top: 1px dashed #eef1f5; }
+  .rule .k { color: var(--text3); width: 86px; flex-shrink: 0; }
+  .rule b { color: var(--text); font-weight: 600; }
+
+  /* 中 */
+  .incident { margin: 12px 14px 0; padding: 10px 12px; border: 1px solid #d6e4ff; background: #f7faff; border-radius: 9px; }
+  .incident-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+  .incident .tags { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag2 { background: #fff; border: 1px solid var(--border); color: var(--text2); border-radius: 5px; padding: 1px 7px; font-size: 11px; }
+  .hud { margin: 10px 14px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 16px; }
+  .hud-item .lbl { display: flex; justify-content: space-between; color: var(--text3); font-size: 11px; }
+  .hud-item .lbl b { color: var(--text2); font-weight: 600; }
+  .hud-bar { height: 5px; background: #eef1f5; border-radius: 999px; overflow: hidden; margin-top: 5px; }
+  .hud-bar i { display: block; height: 100%; width: 0; background: var(--primary); border-radius: 999px; transition: width .4s ease; }
+  .hud-bar.warn i { background: var(--warning); }
+  .hud-bar.danger i { background: var(--danger); }
+  .hud-item.hit .lbl b { color: var(--danger); }
+
+  .stream { padding: 12px 16px 20px; overflow: auto; flex: 1; }
+  .sys-line { text-align: center; color: var(--text3); font-size: 11.5px; margin: 8px 0 12px; }
+  .sys-line span { background: #f2f4f7; border-radius: 999px; padding: 2px 10px; }
+  .msg { max-width: 90%; margin-bottom: 9px; animation: in .2s ease; }
+  .msg.d1 { margin-left: 0; }
+  .msg.d2 { margin-left: 44px; }
+  .msg.res { margin-left: auto; }
+  .msg.res.d2 { margin-left: calc(44px + auto); }
+  @keyframes in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .msg-head { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text3); margin-bottom: 3px; }
+  .msg.res .msg-head { justify-content: flex-end; }
+  .who { font-weight: 600; font-size: 11.5px; }
+  .arrow { color: var(--text3); }
+  .d-tag { font: 10px/1.4 ui-monospace, Menlo, monospace; color: #8a919f; background: #f2f4f7; border-radius: 3px; padding: 0 4px; }
+  .tag { border-radius: 4px; padding: 0 5px; font-size: 10.5px; background: var(--primary-soft); color: var(--primary); }
+  .msg.res .tag { background: #f2f4f7; color: var(--text2); }
+  .bubble { border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px; background: #fff; font-size: 12.5px; }
+  .msg.req .bubble { border-left: 3px solid var(--primary); }
+  .msg.d2.req .bubble { border-left-color: var(--purple); }
+  .msg.res .bubble { background: #f7f9fc; color: var(--text2); }
+  .payload { margin-top: 5px; padding: 6px 8px; background: #f6f8fa; border: 1px dashed var(--border); border-radius: 6px; font: 11px/1.6 ui-monospace, Menlo, monospace; color: #4b5563; white-space: pre-wrap; word-break: break-all; }
+  .tool-line { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 9px 22px; background: #f6f8fa; border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; font: 11px/1.5 ui-monospace, Menlo, monospace; color: #4b5563; }
+  .tool-line.ok { color: #389e0d; }
+  .block { border: 1px solid #ffccc7; background: var(--danger-soft); border-radius: 9px; padding: 9px 12px; margin: 6px 0 10px 44px; max-width: 92%; animation: in .2s ease; }
+  .block .bt { color: #cf1322; font-weight: 600; font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
+  .block .bd { color: #a8071a; font-size: 11.5px; margin-top: 3px; }
+  .lead { border: 1px solid #d3adf7; background: var(--purple-soft); border-radius: 9px; padding: 10px 12px; margin: 10px 0; animation: in .2s ease; }
+  .lead .lt { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 12.5px; color: #531dab; }
+  .lead .lb { color: #5c4b7a; font-size: 12px; margin-top: 3px; }
+  .lead .conf { margin-left: auto; font-weight: 700; color: var(--purple); }
+
+  /* 右 */
+  .right-scroll { overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .box { border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+  .box-head { padding: 10px 12px; font-weight: 600; font-size: 13px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+  .box-body { padding: 12px; }
+  .stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+  .stats3 .n { font-size: 18px; font-weight: 700; }
+  .stats3 .l { color: var(--text3); font-size: 11px; }
+  .verdict { display: flex; gap: 12px; }
+  .confidence { flex-shrink: 0; width: 60px; text-align: center; }
+  .confidence .num { font-size: 20px; font-weight: 700; color: var(--primary); }
+  .confidence .lbl { font-size: 11px; color: var(--text3); }
+  .verdict .txt { font-size: 13px; }
+  .verdict .txt .sub { color: var(--text2); font-size: 12px; margin-top: 4px; }
+  .evidence { list-style: none; margin: 0; padding: 0; }
+  .evidence li { display: flex; gap: 8px; padding: 7px 0; border-top: 1px dashed #eef1f5; }
+  .evidence li:first-child { border-top: 0; padding-top: 0; }
+  .ev-dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex-shrink: 0; }
+  .ev-title { font-size: 12.5px; }
+  .ev-meta { color: var(--text3); font-size: 11.5px; margin-top: 2px; }
+  .gap { background: #fffbe6; border: 1px solid #ffe58f; border-radius: 7px; padding: 8px 10px; font-size: 12px; color: #ad6800; }
+  .gap b { color: #874d00; }
+  .tree { font: 11px/1.8 ui-monospace, Menlo, monospace; color: #4b5563; white-space: pre; overflow: auto; }
+  .actions { display: flex; flex-direction: column; gap: 8px; }
+  .btn { border: 1px solid var(--border); background: #fff; border-radius: 7px; padding: 7px 12px; font-size: 12.5px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.ghost { color: var(--primary); border-color: #b6d4fe; background: var(--primary-soft); }
+  .hint { color: var(--text3); font-size: 11.5px; margin-top: 6px; }
+  .ctrl-btn { border: 1px solid var(--border); background: #fff; border-radius: 7px; padding: 3px 10px; font-size: 12px; color: var(--text2); }
+  .ctrl-btn:hover { border-color: #c9d4e3; }
+  .live-badge { display: inline-flex; align-items: center; gap: 6px; background: var(--danger-soft); color: #cf1322; border: 1px solid #ffccc7; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 600; }
+  .live-badge .pulse { width: 6px; height: 6px; border-radius: 50%; background: #ff4d4f; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,77,79,.55); } 70% { box-shadow: 0 0 0 7px rgba(255,77,79,0); } 100% { box-shadow: 0 0 0 0 rgba(255,77,79,0); } }
+  .toast { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%) translateY(10px); background: rgba(0,0,0,.78); color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 12.5px; opacity: 0; pointer-events: none; transition: all .2s; z-index: 50; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  @media (max-width: 1320px) { .layout { grid-template-columns: 270px 1fr; height: auto; } .col.right { grid-column: 1 / -1; } }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; padding: 10px; } .hud { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo"><span class="logo-mark">AH</span> AutoHealOps</div>
+  <span class="sub">受控 Agent 互调 · 演示</span>
+  <span class="demo-badge">演示数据</span>
+  <span class="spacer"></span>
+  <span class="sub" id="clock"></span>
+</div>
+
+<div class="layout">
+  <div class="col">
+    <div class="panel" style="flex:1">
+      <div class="panel-head"><h3>处理任务</h3><span class="count" id="runCount"></span><span class="spacer"></span><button class="ctrl-btn" id="replay2">重播</button></div>
+      <div class="panel-body" id="runList"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h3>护栏规则</h3></div>
+      <div class="panel-body" style="padding:6px 12px 10px">
+        <div class="rule"><span class="k">调用深度</span><b>≤ 2 层</b><span style="color:#8a919f">（防绕圈）</span></div>
+        <div class="rule"><span class="k">调用次数</span><b>≤ 10 次 / 故障</b></div>
+        <div class="rule"><span class="k">时间预算</span><b>5 分钟</b></div>
+        <div class="rule"><span class="k">Token 预算</span><b>80k</b></div>
+        <div class="rule"><span class="k">写操作</span><b>一律走审批</b></div>
+        <div class="rule"><span class="k">留痕</span><b>全链路 trace</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="panel" style="flex:1">
+      <div class="incident" id="incident"></div>
+      <div class="hud" id="hud"></div>
+      <div class="stream" id="stream"></div>
+    </div>
+  </div>
+
+  <div class="col right">
+    <div class="panel" style="flex:1">
+      <div class="panel-head"><h3>证据与结论</h3><span class="spacer"></span><span class="count" id="verdictState"></span></div>
+      <div class="right-scroll" id="rightPanel"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= 数据 ================= */
+const AG = {
+  app:    { name: '应用 Agent',   color: '#1677ff', short: '应用' },
+  metric: { name: '指标 Agent',   color: '#52c41a', short: '指标' },
+  log:    { name: '日志 Agent',   color: '#fa8c16', short: '日志' },
+  db:     { name: '数据库 Agent', color: '#722ed1', short: '数据' },
+  lead:   { name: 'Lead 收敛判定', color: '#722ed1', short: 'Lead' },
+};
+const GUARD = { maxDepth: 2, maxCalls: 10, timeBudget: 300, tokenBudget: 80000 };
+const LIMITS = { calls: 0, maxDepthSeen: 0, blocked: 0 };
+const HUD = { calls: 0, depth: 0, elapsed: 0, tokens: 0, blocked: 0 };
+const EVIDENCE = [];
+const MSGS = [];
+let BUS = { collected: 0, dedup: 0 };
+let VERDICT = { confidence: 0, title: '', sub: '', shown: false, gaps: [], approval: '' };
+let STATUS = 'running', PLAYING = true, VT = 0, SPEED = 1;
+
+const RUNS = [
+  { id: 'RUN-1207-11', title: '内存使用率持续偏高', target: '生产环境 / prod-cargo / cargo-ui', status: 'running', started: '16:44:02' },
+  { id: 'RUN-1207-12', title: 'Pod 反复 CrashLoopBackOff', target: '生产环境 / prod-eft / efreight-oms', status: 'waiting', started: '15:52:10' },
+  { id: 'RUN-1207-13', title: '慢 SQL 突增（P99 > 3s）', target: '生产环境 / DB cargo1 / order_db', status: 'done', started: '14:31:05' },
+];
+
+/* ================= 工具 ================= */
+const $ = (id) => document.getElementById(id);
+const p2 = (n) => String(n).padStart(2, '0');
+const mmss = (s) => `${p2(Math.floor(s / 60))}:${p2(Math.floor(s % 60))}`;
+const clock = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1700); }
+const statusPill = (s) => {
+  const m = { running: ['running', '处理中', 1], waiting: ['waiting', '待审批', 0], done: ['done', '已完成', 0] }[s] || ['done', s, 0];
+  return `<span class="pill ${m[0]}">${m[2] ? '<span class="spin"></span>' : '<span class="dot"></span>'}${m[1]}</span>`;
+};
+
+/* ================= 渲染：左 ================= */
+function renderList() {
+  $('runCount').textContent = `${RUNS.length} 个`;
+  $('runList').innerHTML = RUNS.map((r) => `
+    <div class="run ${r.id === 'RUN-1207-11' ? 'active' : ''}">
+      <div class="run-top"><span class="run-title">${esc(r.title)}</span>${statusPill(r.id === 'RUN-1207-11' ? STATUS : r.status)}</div>
+      <div class="run-meta">${r.id} · ${r.started} 开始</div>
+    </div>`).join('');
+}
+
+/* ================= 渲染：中 ================= */
+function renderIncident() {
+  $('incident').innerHTML = `
+    <div class="incident-title">⚠️ 内存使用率 97%（阈值 85%）<span class="spacer"></span>${statusPill(STATUS)}</div>
+    <div class="tags">
+      <span class="tag2">对象：prod-cargo / cargo-ui-7b57dbc488-p7v6l</span>
+      <span class="tag2">时间窗：近 2 小时</span>
+      <span class="tag2">项目：BGS项目</span>
+      <span class="tag2">上下文：所有 Agent 共享（只读）</span>
+    </div>`;
+}
+
+function bar(pct, cls) { return `<div class="hud-bar ${cls || ''}"><i style="width:${Math.min(100, pct)}%"></i></div>`; }
+function renderHud() {
+  const callsPct = (HUD.calls / GUARD.maxCalls) * 100;
+  const depthPct = (HUD.depth / GUARD.maxDepth) * 100;
+  const timePct = (HUD.elapsed / GUARD.timeBudget) * 100;
+  const tokPct = (HUD.tokens / GUARD.tokenBudget) * 100;
+  $('hud').innerHTML = `
+    <div class="hud-item ${HUD.calls >= GUARD.maxCalls - 3 ? 'hit' : ''}">
+      <div class="lbl"><span>调用次数</span><b>${HUD.calls}/${GUARD.maxCalls}</b></div>${bar(callsPct, callsPct > 80 ? 'warn' : '')}
+    </div>
+    <div class="hud-item ${HUD.depth >= GUARD.maxDepth ? 'hit' : ''}">
+      <div class="lbl"><span>调用深度</span><b>${HUD.depth}/${GUARD.maxDepth}</b></div>${bar(depthPct, HUD.depth >= GUARD.maxDepth ? 'danger' : '')}
+    </div>
+    <div class="hud-item">
+      <div class="lbl"><span>耗时</span><b>${mmss(HUD.elapsed)}/05:00</b></div>${bar(timePct)}
+    </div>
+    <div class="hud-item">
+      <div class="lbl"><span>Token</span><b>${(HUD.tokens / 1000).toFixed(0)}k/80k</b></div>${bar(tokPct)}
+    </div>`;
+}
+
+function msgHtml(m) {
+  if (m.kind === 'sys') return `<div class="sys-line"><span>${esc(m.text)}</span></div>`;
+  if (m.kind === 'tool') return `<div class="tool-line ok">⚙ ${esc(AG[m.agent].name)} · ${esc(m.tool)} <span>✓ 返回</span></div>`;
+  if (m.kind === 'block') return `<div class="block">
+      <div class="bt">⛔ 调用被护栏拦截</div>
+      <div class="bd">${esc(m.fromName)} → ${esc(m.toName)}：请求深度 ${m.depth} 超过上限 ${GUARD.maxDepth}，已拒绝；调用方将带着“证据缺口”返回。</div>
+    </div>`;
+  if (m.kind === 'lead') return `<div class="lead">
+      <div class="lt">🧭 Lead 收敛判定 <span class="conf">${m.confidence}%</span></div>
+      <div class="lb">${esc(m.text)}</div>
+    </div>`;
+  const from = AG[m.from], to = AG[m.to];
+  const req = m.kind === 'req';
+  const dcls = m.depth === 2 ? 'd2' : 'd1';
+  const payload = m.payload ? `<div class="payload">${esc(m.payload)}</div>` : '';
+  const gap = m.gap ? `<div class="payload" style="border-color:#ffe58f;background:#fffbe6;color:#ad6800">缺口：${esc(m.gap)}</div>` : '';
+  return `<div class="msg ${req ? 'req' : 'res'} ${dcls}">
+    <div class="msg-head">
+      <span class="who" style="color:${from.color}">${esc(from.name)}</span>
+      <span class="arrow">${req ? '→' : '←'}</span>
+      <span class="who" style="color:${to.color}">${esc(to.name)}</span>
+      <span class="d-tag">depth ${m.depth}</span>
+      <span class="tag">${req ? '请求' : '返回'}</span>
+      <span style="margin-left:auto">${m.t}</span>
+    </div>
+    <div class="bubble">${m.text}${payload}${gap}</div>
+  </div>`;
+}
+
+let rendered = 0;
+function renderStream(reset) {
+  const box = $('stream');
+  if (reset) { box.innerHTML = ''; rendered = 0; }
+  for (let i = rendered; i < MSGS.length; i++) box.insertAdjacentHTML('beforeend', msgHtml(MSGS[i]));
+  rendered = MSGS.length;
+  box.scrollTop = box.scrollHeight;
+}
+
+/* ================= 渲染：右 ================= */
+function renderRight() {
+  $('verdictState').textContent = VERDICT.approval;
+  const colors = { danger: 'var(--danger)', warning: 'var(--warning)', info: 'var(--primary)' };
+  const ev = EVIDENCE.map(([k, title, meta]) => `
+    <li><span class="ev-dot" style="background:${colors[k] || '#d9dde5'}"></span>
+      <div><div class="ev-title">${esc(title)}</div><div class="ev-meta">${esc(meta)}</div></div>
+    </li>`).join('') || '<li class="empty-line">取证中…</li>';
+  const gaps = VERDICT.gaps.length
+    ? VERDICT.gaps.map((g) => `<div class="gap">⚠ ${esc(g)}</div>`).join('')
+    : '<div class="hint">暂无</div>';
+  $('rightPanel').innerHTML = `
+    <div class="box">
+      <div class="box-head">证据总线 <span class="spacer"></span><span class="count">共享 · 去重</span></div>
+      <div class="box-body">
+        <div class="stats3">
+          <div><div class="n">${BUS.collected}</div><div class="l">采集</div></div>
+          <div><div class="n" style="color:var(--warning)">${BUS.dedup}</div><div class="l">去重</div></div>
+          <div><div class="n" style="color:var(--success)">${EVIDENCE.length}</div><div class="l">有效</div></div>
+        </div>
+        <div class="hint">所有 Agent 的返回先写证据库，按“对象 + 时间窗 + 指标”去重后再供 Lead 判定</div>
+      </div>
+    </div>
+    <div class="box">
+      <div class="box-head">根因结论 <span class="spacer"></span>${statusPill(STATUS)}</div>
+      <div class="box-body">
+        <div class="verdict">
+          <div class="confidence"><div class="num">${VERDICT.confidence ? VERDICT.confidence + '%' : '--'}</div><div class="lbl">置信度</div></div>
+          <div class="txt">${VERDICT.shown ? esc(VERDICT.title) : '取证中，Lead 未收敛…'}
+            <div class="sub">${VERDICT.shown ? esc(VERDICT.sub) : '等待证据充分性达到阈值（≥80%）'}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="box">
+      <div class="box-head">证据链 <span class="spacer"></span><span class="count">${EVIDENCE.length} 条</span></div>
+      <div class="box-body"><ul class="evidence">${ev}</ul></div>
+    </div>
+    <div class="box">
+      <div class="box-head">证据缺口</div>
+      <div class="box-body">${gaps}</div>
+    </div>
+    <div class="box">
+      <div class="box-head">调用树（trace）</div>
+      <div class="box-body"><div class="tree" id="tree">${treeText()}</div></div>
+    </div>
+    <div class="box">
+      <div class="box-head">动作</div>
+      <div class="box-body actions">
+        ${VERDICT.shown
+          ? `<button class="btn primary" data-act="报告">生成完整报告</button>
+             <button class="btn ghost" data-act="审批">发起审批（重启 + 调缓存上限）</button>
+             <div class="hint">写操作走审批引擎，不由 Agent 直接执行</div>`
+          : '<button class="btn" disabled style="opacity:.55">等待 Lead 收敛…</button>'}
+      </div>
+    </div>`;
+  $('rightPanel').querySelectorAll('[data-act]').forEach((b) => {
+    b.onclick = () => toast(b.dataset.act === '审批' ? '已创建审批单（演示）' : '报告生成中…（演示）');
+  });
+}
+
+function treeText() {
+  return `应用 Agent (lead worker)
+├─ 指标 Agent          ×2  depth1
+├─ 日志 Agent          ×2  depth1
+│  └─ 指标 Agent       ×2  depth2
+│     └─ 应用 Agent    ⛔ 1 次被拦截 (depth3)
+└─ 数据库 Agent        ×1  depth1
+护栏命中：1 次（深度超限）`;
+}
+
+function renderAll(resetStream) {
+  renderList(); renderIncident(); renderHud(); renderStream(resetStream); renderRight();
+}
+
+/* ================= 事件脚本 ================= */
+const END = 13300;
+let events = [], evIdx = 0;
+
+function reset() {
+  MSGS.length = 0; EVIDENCE.length = 0; BUS = { collected: 0, dedup: 0 };
+  Object.assign(HUD, { calls: 0, depth: 0, elapsed: 0, tokens: 0, blocked: 0 });
+  VERDICT = { confidence: 0, title: '', sub: '', shown: false, gaps: [], approval: '' };
+  STATUS = 'running'; PLAYING = true; VT = 0;
+  rendered = 0;
+}
+
+function build() {
+  const push = (m) => { MSGS.push({ t: clock(), ...m }); };
+  const sys = (text) => push({ kind: 'sys', text });
+  const req = (from, to, depth, text, payload) => {
+    if (depth > GUARD.maxDepth) {
+      push({ kind: 'block', fromName: AG[from].name, toName: AG[to].name, depth });
+      HUD.blocked++;
+      return false;
+    }
+    HUD.calls++; HUD.tokens += 1500;
+    if (depth > HUD.depth) HUD.depth = depth;
+    push({ kind: 'req', from, to, depth, text, payload });
+    return true;
+  };
+  const res = (from, to, depth, text, payload, gap) => {
+    HUD.tokens += 2000;
+    push({ kind: 'res', from, to, depth, text, payload, gap });
+  };
+  const tool = (agent, name) => { HUD.tokens += 1200; push({ kind: 'tool', agent, tool: name }); };
+  const collect = (n) => { BUS.collected += n; };
+  const dedup = (n, why) => { BUS.dedup += n; sys(`证据去重：${why}（-${n} 条）`); };
+  const ev = (k, title, meta) => EVIDENCE.push([k, title, meta]);
+  const lead = (confidence, text) => { push({ kind: 'lead', confidence, text }); };
+
+  return [
+    [0, () => { sys('故障事件创建：所有 Agent 挂载同一份只读 IncidentContext'); }],
+    [500, () => { req('app', 'metric', 1, '请给我 cargo-ui 近 2 小时内存曲线、limit、重启次数', 'pod=cargo-ui-7b57dbc488-p7v6l\nwindow=2h'); }],
+    [900, () => tool('metric', 'query_prometheus(2h)')],
+    [1500, () => { res('metric', 'app', 1, '内存 61% → 97%，峰值 1.94 GiB / limit 2 GiB；重启 0 次', 'points=720'); collect(2); ev('danger', '内存 2 小时 61%→97%，无回落', '指标 Agent → 共享证据库'); }],
+    [1900, () => { req('app', 'log', 1, '请查近 30 分钟 OOM / GC / 连接池异常日志', 'window=30m'); }],
+    [2200, () => tool('log', 'search_logs(30m)')],
+    [2500, () => { req('log', 'metric', 2, '阿指标，帮我看下这个 Pod 最近 24h 有没有重启过', 'pod=cargo-ui-7b57dbc488-p7v6l\nwindow=24h'); }],
+    [2900, () => tool('metric', 'kube_pod_container_status_restarts_total')],
+    [3400, () => { res('metric', 'log', 2, 'restart=0，容器 3 天前启动', 'restart=0'); collect(1); dedup(1, 'restart 指标与首次内存曲线同源'); }],
+    [3800, () => { res('log', 'app', 1, '12 条异常：GC overhead ×7、连接池耗尽 ×3、超时 ×2', 'patterns=3'); collect(2); ev('warning', 'GC overhead limit exceeded ×7', '日志 Agent → 共享证据库'); }],
+    [4100, () => { req('app', 'db', 1, '确认 order_db 慢查询/连接数，排除数据库因素', 'scope=top10'); }],
+    [4400, () => tool('db', 'query_db_health')],
+    [5000, () => { res('db', 'app', 1, 'Top10 平均 120ms，连接 180/500，无异常', ''); collect(1); dedup(1, '与指标 Agent 的 restart 口径重复'); }],
+    [5300, () => { req('app', 'log', 1, '第 2 次：确认 2h 内是否重启、Full GC 后是否回落', 'check=restart,reclaim'); }],
+    [5600, () => tool('log', 'search_logs(2h)')],
+    [5900, () => { req('log', 'metric', 2, '再帮我确认 Full GC 后内存有没有回落', 'window=2h'); }],
+    [6200, () => tool('metric', 'container_memory_working_set_bytes')],
+    [6500, () => { req('metric', 'app', 3, '应用侧能不能给我堆对象快照？（嵌套调用）', '需要 heap snapshot'); }],
+    [6700, () => { res('metric', 'log', 2, '只能给到 GC 后曲线：不回落', '', '缺少应用侧堆对象快照（调用被深度限制拦截）'); }],
+    [7000, () => { res('log', 'app', 1, '无重启；Full GC 后仅回收 3%，符合对象泄漏', 'reclaim=3%', '嵌套调用深度超限，缺堆对象快照'); collect(2); dedup(1, 'GC 日志与第 1 次返回重叠'); ev('warning', '无重启，Full GC 后不回落', '日志 Agent（含 depth2 嵌套调用）'); }],
+    [7400, () => lead(64, '证据充分性 64%：趋势与日志一致，但缺少堆对象分布；要求应用 Agent 本地补充，不增加调用深度')],
+    [7900, () => { sys('应用 Agent 本地取证：读取 JVM 参数（不是跨 Agent 调用，不占调用预算）'); tool('app', 'exec_in_pod(jcmd VM.flags)'); }],
+    [8500, () => { sys('堆参数 -Xmx1536m，limit 2GiB，余量不足 15%'); HUD.tokens += 800; ev('info', '堆参数 -Xmx1536m / limit 2GiB', '应用 Agent 本地'); }],
+    [8900, () => { req('app', 'log', 1, '第 3 次：查 order:cache 相关淘汰/异常日志', 'keyword=order:cache'); }],
+    [9200, () => tool('log', 'search_logs(order:cache)')],
+    [9700, () => { res('log', 'app', 1, '无淘汰日志、无 OOM 记录，缓存疑似从未清理', 'evict=0'); collect(2); dedup(1, '与第 2 次日志返回重叠'); ev('danger', '无淘汰记录，缓存疑似无上限', '日志 Agent（第 3 次调用）'); }],
+    [10100, () => { sys('应用 Agent 本地 jmap：抓取堆直方图'); tool('app', 'exec_in_pod(jmap -histo:live)'); }],
+    [10800, () => { sys('堆直方图：byte[] 62%、HashMap$Node 21%，key order:cache:*'); ev('danger', 'byte[] 62% / HashMap 21%，key order:cache:*', '应用 Agent 本地 jmap'); }],
+    [11200, () => lead(88, '证据充分性 88% ≥ 阈值 80%：收敛。存在 1 个缺口（被拦截的嵌套调用），标注后出结论')],
+    [11600, () => {
+      VERDICT.confidence = 88; VERDICT.shown = true;
+      VERDICT.title = '本地缓存（byte[] / HashMap）未释放，导致堆内存持续增长';
+      VERDICT.sub = '7 次调用 + 2 次本地取证；1 次嵌套调用被深度护栏拦截，已标注缺口';
+      VERDICT.gaps = ['指标 Agent 未能拿到应用堆快照（depth3 被拦截），已用应用 Agent 本地 jmap 补齐', 'Metric 侧缺少应用侧业务上下文，结论以应用 Agent 为准'];
+      VERDICT.approval = '待审批 · 演示（不会真实执行）';
+      STATUS = 'waiting'; PLAYING = false;
+    }],
+    [12200, () => { sys('护栏统计：调用 7/10 · 最大深度 2/2 · 拦截 1 次 · Token 35k/80k'); }],
+    [12700, () => { sys('建议：重启容器缓解 + Caffeine 限制缓存上限；执行走审批引擎'); }],
+  ];
+}
+
+function start() {
+  reset();
+  events = build();
+  evIdx = 0;
+  $('stream').innerHTML = '';
+  const jump = Number(new URLSearchParams(location.search).get('t') || 0);
+  if (jump > 0) {
+    VT = jump;
+    while (evIdx < events.length && events[evIdx][0] <= jump) { events[evIdx][1](); evIdx++; }
+    HUD.elapsed = Math.round(VT / 1000);
+    if (evIdx >= events.length) PLAYING = false;
+    renderAll(true);
+  } else {
+    renderAll(true);
+  }
+}
+
+function tick() {
+  if (!PLAYING) return;
+  VT += 80 * SPEED;
+  HUD.elapsed = Math.round(VT / 1000);
+  let changed = false;
+  while (evIdx < events.length && events[evIdx][0] <= VT) { events[evIdx][1](); evIdx++; changed = true; }
+  if (evIdx >= events.length) PLAYING = false;
+  if (changed) renderAll(false);
+  else { renderHud(); renderIncident(); }
+}
+setInterval(tick, 80);
+
+/* ================= 交互 ================= */
+const btn = document.createElement('button');
+$('replay2').onclick = () => { start(); };
+function tickClock() { const d = new Date(); $('clock').textContent = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; }
+tickClock(); setInterval(tickClock, 1000);
+
+renderAll(true);
+setTimeout(start, 700);
+</script>
+</body>
+</html>
