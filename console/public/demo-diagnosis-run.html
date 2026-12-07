@@ -212,6 +212,58 @@
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+  /* ---------- 实时演示 ---------- */
+  .live-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--danger-soft); color: #cf1322; border: 1px solid #ffccc7;
+    border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 600;
+  }
+  .live-badge .pulse {
+    width: 6px; height: 6px; border-radius: 50%; background: #ff4d4f;
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(255,77,79,.55); }
+    70% { box-shadow: 0 0 0 7px rgba(255,77,79,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,77,79,0); }
+  }
+  .ctrls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .ctrl-btn {
+    border: 1px solid var(--border); background: #fff; border-radius: 7px;
+    padding: 3px 10px; font-size: 12px; color: var(--text2);
+  }
+  .ctrl-btn:hover { border-color: #c9d4e3; }
+  .ctrl-btn.on { background: var(--primary-soft); border-color: #b6d4fe; color: var(--primary); }
+  .counters { display: flex; gap: 16px; color: var(--text3); font-size: 12px; margin-top: 7px; flex-wrap: wrap; }
+  .counters b { color: var(--text); font-weight: 600; }
+  .counters .hl b { color: var(--primary); }
+  .log-panel {
+    border-top: 1px solid var(--border); background: #0f1720;
+    height: 190px; display: flex; flex-direction: column; flex-shrink: 0;
+  }
+  .log-head {
+    display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+    color: #8aa0b8; font-size: 11.5px; border-bottom: 1px solid #1d2a38;
+  }
+  .log-head .dot-live { width: 6px; height: 6px; border-radius: 50%; background: #52c41a; }
+  .log-body {
+    flex: 1; overflow: auto; padding: 8px 12px;
+    font: 11.5px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; color: #c7d2df;
+  }
+  .log-line { white-space: pre-wrap; word-break: break-word; animation: logIn .18s ease; }
+  @keyframes logIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+  .log-line .ts { color: #5c7691; margin-right: 8px; }
+  .log-line.ok { color: #7ee787; }
+  .log-line.warn { color: #f2cc60; }
+  .log-line.agent { color: #79c0ff; }
+  .log-line.err { color: #ff7b72; }
+  .step.running .card { animation: breath 2.4s ease-in-out infinite; }
+  @keyframes breath {
+    0%, 100% { box-shadow: 0 0 0 3px rgba(22,119,255,.05); }
+    50% { box-shadow: 0 0 0 5px rgba(22,119,255,.12); }
+  }
+  .step-ico .spin { width: 9px; height: 9px; border-width: 2px; }
+
   @media (max-width: 1280px) {
     .layout { grid-template-columns: 280px 1fr; height: auto; }
     .col.right { grid-column: 1 / -1; }
@@ -261,6 +313,15 @@
     <div class="panel" style="flex:1">
       <div class="run-head" id="runHead"></div>
       <div class="timeline" id="timeline"></div>
+      <div class="log-panel" id="logPanel" style="display:none">
+        <div class="log-head">
+          <span class="dot-live" id="logDot"></span>
+          <span>实时执行日志</span>
+          <span style="flex:1"></span>
+          <span id="logCount">0 行</span>
+        </div>
+        <div class="log-body" id="logBody"></div>
+      </div>
     </div>
   </div>
 
@@ -438,21 +499,29 @@ const RUNS = [
   },
 ];
 
-const STATE = { filter: 'all', activeId: RUNS[0].id, openCards: new Set([1]) };
+const STATE = { filter: 'all', activeId: RUNS[0].id, openCards: new Set() };
+const FINAL = {
+  steps: JSON.parse(JSON.stringify(RUNS[0].steps)),
+  verdict: JSON.parse(JSON.stringify(RUNS[0].verdict)),
+};
 
 /* ========== 工具函数 ========== */
 const $ = (id) => document.getElementById(id);
-const statusText = { running: '处理中', waiting: '待审批', done: '已完成', failed: '失败', pending: '排队中', skipped: '已跳过' };
+const statusText = { running: '处理中', waiting: '待审批', done: '已完成', failed: '失败', pending: '排队中', skipped: '已跳过', ok: '完成' };
 const statusPill = (s) => {
   const cls = ({ running: 'running', done: 'done', waiting: 'waiting', failed: 'failed', pending: 'waiting', skipped: 'done' })[s] || 'done';
   const ico = s === 'running' ? '<span class="spin"></span>' : '<span class="dot"></span>';
   return `<span class="pill ${cls}">${ico}${statusText[s] || s}</span>`;
 };
+const p2 = (n) => String(n).padStart(2, '0');
+const fmtMMSS = (sec) => `${p2(Math.floor(sec / 60))}:${p2(Math.floor(sec % 60))}`;
+const fmtClock = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
 function toast(msg) {
   const t = $('toast');
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1800);
 }
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* ========== 左侧列表 ========== */
 function renderList() {
@@ -461,37 +530,59 @@ function renderList() {
   $('runList').innerHTML = list.map((r) => `
     <div class="run ${r.id === STATE.activeId ? 'active' : ''}" data-id="${r.id}">
       <div class="run-top">
-        <span class="run-title">${r.title}</span>
+        <span class="run-title">${esc(r.title)}</span>
         ${statusPill(r.status)}
       </div>
-      <div class="run-target">${r.target}</div>
-      <div class="run-meta">${r.id} · ${r.started} 开始 · ${r.elapsed}</div>
+      <div class="run-target">${esc(r.target)}</div>
+      <div class="run-meta">${r.id} · ${r.live ? '耗时 ' + fmtMMSS(r.vt / 1000) : r.started + ' 开始 · ' + r.elapsed}</div>
+      ${r.live ? `<div class="progress-bar" style="margin-top:6px"><i style="width:${r.progress}%"></i></div>` : ''}
     </div>`).join('') || '<div class="empty-line" style="padding:20px;text-align:center">暂无任务</div>';
   $('runList').querySelectorAll('.run').forEach((el) => {
-    el.onclick = () => { STATE.activeId = el.dataset.id; STATE.openCards = new Set(); renderAll(); };
+    el.onclick = () => { STATE.activeId = el.dataset.id; renderAll(); };
   });
 }
 
 /* ========== 中间详情 ========== */
 function renderHead(r) {
-  const pct = r.progress;
+  const doneCount = r.steps.filter((s) => s.status === 'done').length;
+  const liveCtrls = r.live ? `
+    <div class="ctrls">
+      ${r.status === 'running'
+        ? `<button class="ctrl-btn" id="playBtn">${r.playing ? '暂停' : '继续'}</button>`
+        : '<button class="ctrl-btn" disabled style="opacity:.55;cursor:not-allowed">已结束</button>'}
+      <button class="ctrl-btn" id="replayBtn">重播</button>
+      <button class="ctrl-btn" id="speedBtn">${r.speed}×</button>
+    </div>` : '';
+  const counters = r.live ? `
+    <div class="counters">
+      <span>步骤 <b>${doneCount}/${r.steps.length}</b></span>
+      <span>工具调用 <b>${r.counters.tools}</b></span>
+      <span class="hl">证据 <b>${r.counters.evidence}</b></span>
+      <span>Token <b>${(r.counters.tokens / 1000).toFixed(1)}k</b></span>
+      <span>耗时 <b id="liveTimer">${fmtMMSS(r.vt / 1000)}</b></span>
+    </div>` : '';
   $('runHead').innerHTML = `
     <div class="run-head-top">
       <div style="flex:1;min-width:0">
-        <h2>${r.title}</h2>
-        <div class="desc">${r.target}</div>
+        <h2>${esc(r.title)}</h2>
+        <div class="desc">${esc(r.target)}</div>
         <div class="meta">
           <span>任务 <b>${r.id}</b></span>
-          <span>故障类型 <b>${r.fault}</b></span>
+          <span>故障类型 <b>${esc(r.fault)}</b></span>
           <span>开始 <b>${r.started}</b></span>
-          <span>耗时 <b>${r.elapsed}</b></span>
+          <span>耗时 <b>${r.live ? fmtMMSS(r.vt / 1000) : r.elapsed}</b></span>
         </div>
+        ${counters}
       </div>
-      <div>${statusPill(r.status)}</div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+        ${r.live && r.status === 'running' ? '<span class="live-badge"><span class="pulse"></span>LIVE</span>' : ''}
+        ${statusPill(r.status)}
+        ${liveCtrls}
+      </div>
     </div>
     <div class="progress">
-      <div class="progress-bar"><i style="width:${pct}%"></i></div>
-      <div class="progress-label"><span>${r.status === 'running' ? '正在执行第 4/6 步' : '流程完成'}</span><span>${pct}%</span></div>
+      <div class="progress-bar"><i style="width:${r.progress}%"></i></div>
+      <div class="progress-label"><span>${r.status === 'running' ? `正在执行第 ${Math.min(doneCount + 1, r.steps.length)}/${r.steps.length} 步` : '流程完成'}</span><span>${r.progress}%</span></div>
     </div>`;
 }
 
@@ -499,13 +590,13 @@ function renderTimeline(r) {
   $('timeline').innerHTML = r.steps.map((s, i) => {
     const a = AGENTS[s.agent];
     const open = STATE.openCards.has(i) ? 'open' : '';
-    const tools = (s.tools || []).map(([t, k]) => `<span class="tool ${k}">${t}</span>`).join('');
+    const tools = (s.tools || []).map(([t, k]) => `<span class="tool ${k}">${esc(t)}</span>`).join('');
     const summary = (s.summary || []).length
       ? `<ul class="summary">${s.summary.map((x) => `<li>${x}</li>`).join('')}</ul>`
-      : '<div class="empty-line">等待上游步骤完成…</div>';
+      : (s.status === 'running' ? '<div class="empty-line">正在取证，结果将实时追加…</div>' : '<div class="empty-line">等待上游步骤完成…</div>');
     return `
-      <div class="step ${s.status}">
-        <div class="step-ico">${a.ico}</div>
+      <div class="step ${s.status}" data-step="${i}">
+        <div class="step-ico">${s.status === 'running' ? '<span class="spin"></span>' : a.ico}</div>
         <div class="card ${open}" data-i="${i}">
           <div class="card-head">
             <span class="agent-name">${a.name}</span>
@@ -518,7 +609,6 @@ function renderTimeline(r) {
           <div class="card-body">
             ${summary}
             ${tools ? `<div class="tools">${tools}</div>` : ''}
-            ${s.status === 'running' ? '<div class="step-note">执行中，结果将实时追加…</div>' : ''}
           </div>
         </div>
       </div>`;
@@ -535,29 +625,34 @@ function renderTimeline(r) {
 /* ========== 右侧结论 ========== */
 function renderRight(r) {
   const v = r.verdict;
+  const pending = r.live && !r.conclusionShown;
   $('verdictState').textContent = v.approval || '';
   const colors = { danger: 'var(--danger)', warning: 'var(--warning)', info: 'var(--primary)', muted: '#d9dde5' };
-  const ev = v.evidence.map(([k, title, meta]) => `
+  const ev = (v.evidence || []).map(([k, title, meta]) => `
     <li>
-      <span class="ev-dot" style="background:${colors[k]}"></span>
+      <span class="ev-dot" style="background:${colors[k] || '#d9dde5'}"></span>
       <div class="ev-main">
-        <div class="ev-title">${title}</div>
-        <div class="ev-meta">${meta}</div>
+        <div class="ev-title">${esc(title)}</div>
+        <div class="ev-meta">${esc(meta)}</div>
       </div>
-      <span class="link" data-ev="${title}">原始输出</span>
-    </li>`).join('');
-  const impact = v.impact.map(([k, val]) => `<span>${k} <b>${val}</b></span>`).join('');
-  const actions = v.actions.map(([cls, label, hint]) => `
-    <button class="btn ${cls}" data-act="${label}">${label}</button>
-    ${hint ? `<div class="hint">${hint}</div>` : ''}`).join('');
+      <span class="link" data-ev="${esc(title)}">原始输出</span>
+    </li>`).join('') || '<li class="empty-line">取证中，证据将随 Agent 完成陆续汇总…</li>';
+  const impact = v.impact.map(([k, val]) => `<span>${k} <b>${esc(val)}</b></span>`).join('');
+  const actions = pending
+    ? '<button class="btn" disabled style="opacity:.55;cursor:not-allowed">等待处理完成…</button>'
+    : v.actions.map(([cls, label, hint]) => `
+      <button class="btn ${cls}" data-act="${esc(label)}">${esc(label)}</button>
+      ${hint ? `<div class="hint">${esc(hint)}</div>` : ''}`).join('');
 
   $('rightPanel').innerHTML = `
     <div class="box">
       <div class="box-head">根因结论 <span class="spacer"></span>${statusPill(r.status)}</div>
       <div class="box-body">
         <div class="verdict">
-          <div class="confidence"><div class="num">${v.confidence}%</div><div class="lbl">置信度</div></div>
-          <div class="txt">${v.title}<div class="sub">${v.sub}</div></div>
+          <div class="confidence"><div class="num">${v.confidence ? v.confidence + '%' : '--'}</div><div class="lbl">置信度</div></div>
+          <div class="txt">${pending ? '正在分析，结论将自动汇总…' : esc(v.title)}
+            <div class="sub">${pending ? '多个 Agent 正在并行取证（演示）' : esc(v.sub)}</div>
+          </div>
         </div>
       </div>
     </div>
@@ -566,7 +661,7 @@ function renderRight(r) {
       <div class="box-body"><div class="kv">${impact}</div></div>
     </div>
     <div class="box">
-      <div class="box-head">证据链 <span class="spacer"></span><span class="count">${v.evidence.length} 条</span></div>
+      <div class="box-head">证据链 <span class="spacer"></span><span class="count">${(v.evidence || []).length} 条</span></div>
       <div class="box-body"><ul class="evidence">${ev}</ul></div>
     </div>
     <div class="box">
@@ -588,10 +683,163 @@ function renderRight(r) {
   });
 }
 
+/* ========== 实时日志 ========== */
+let logRendered = 0;
+function renderLog(r) {
+  const panel = $('logPanel');
+  if (!r.live) { panel.style.display = 'none'; return; }
+  panel.style.display = 'flex';
+  const body = $('logBody');
+  if (logRendered > r.logs.length) logRendered = 0;
+  for (let i = logRendered; i < r.logs.length; i++) {
+    const L = r.logs[i];
+    const div = document.createElement('div');
+    div.className = `log-line ${L.kind || ''}`;
+    div.innerHTML = `<span class="ts">${L.t}</span>${esc(L.text)}`;
+    body.appendChild(div);
+  }
+  logRendered = r.logs.length;
+  $('logCount').textContent = `${r.logs.length} 行`;
+  $('logDot').style.background = r.status === 'running' ? '#52c41a' : '#8a919f';
+  while (body.childNodes.length > 200) body.removeChild(body.firstChild);
+  body.scrollTop = body.scrollHeight;
+}
+
 function renderAll() {
   const r = RUNS.find((x) => x.id === STATE.activeId) || RUNS[0];
-  renderList(); renderHead(r); renderTimeline(r); renderRight(r);
+  renderList(); renderHead(r); renderTimeline(r); renderRight(r); renderLog(r);
 }
+
+/* ========== 实时执行引擎（演示） ========== */
+const SPEEDS = [1, 2, 4];
+let evIdx = 0;
+let EVENTS = [];
+let lastTick = 0;
+
+function resetLive(r) {
+  r.status = 'running'; r.progress = 0; r.live = true; r.playing = true; r.speed = 1; r.vt = 0;
+  r.conclusionShown = false;
+  r.logs = []; logRendered = 0;
+  r.counters = { steps: 0, tools: 0, evidence: 0, tokens: 0 };
+  r.steps = FINAL.steps.map((s) => ({ agent: s.agent, status: 'pending', dur: '', summary: [], tools: [] }));
+  r.verdict = {
+    confidence: 0, title: '', sub: '',
+    impact: FINAL.verdict.impact, evidence: [], actions: FINAL.verdict.actions, approval: '',
+  };
+  STATE.openCards = new Set();
+}
+
+function startLive() {
+  const r = RUNS[0];
+  resetLive(r);
+  evIdx = 0;
+  EVENTS = buildEvents(r);
+  $('logBody').innerHTML = '';
+  lastTick = Date.now();
+  renderAll();
+}
+
+function buildEvents(r) {
+  const A = AGENTS;
+  const F = FINAL.steps;
+  const E = FINAL.verdict.evidence;
+  const log = (kind, text) => r.logs.push({ t: fmtClock(), kind, text });
+  const name = (i) => A[r.steps[i].agent].name;
+  const startStep = (i) => {
+    r.steps[i].status = 'running';
+    r.counters.steps = i + 1;
+    STATE.openCards.add(i);
+    log('agent', `${name(i)} 开始执行…`);
+  };
+  const addTool = (i, t) => { r.steps[i].tools.push([t, 'run']); r.counters.tools++; };
+  const toolOk = (i, t, msg) => {
+    const x = r.steps[i].tools.find((it) => it[0] === t);
+    if (x) x[1] = 'ok';
+    r.counters.tokens += 600;
+    if (msg) log('ok', msg);
+  };
+  const doneStep = (i) => {
+    const f = F[i];
+    r.steps[i].status = 'done';
+    r.steps[i].dur = f.dur;
+    r.steps[i].summary = f.summary.slice();
+    r.steps[i].tools = f.tools.map((x) => x.slice());
+    r.counters.tokens += 900;
+    const done = r.steps.filter((s) => s.status === 'done').length;
+    r.progress = Math.round((done / r.steps.length) * 100);
+  };
+  const addEvidence = (idx, conf) => {
+    r.verdict.evidence.push(E[idx].slice());
+    r.counters.evidence++;
+    if (conf) r.verdict.confidence = conf;
+  };
+
+  return [
+    [0, () => {
+      log('info', '接收告警：MemHigh  cluster=3  ns=prod-cargo  容器 cargo-ui-7b57dbc488-p7v6l');
+      log('info', '告警内容：内存使用率 97%（阈值 85%），持续 12 分钟');
+    }],
+    [300, () => { log('agent', '调度 Agent 启动：识别故障类型、选择取证组合'); }],
+    [900, () => {
+      doneStep(0);
+      log('ok', '故障类型=应用内存异常；选择 App / Metric / Log / DB 共 4 个 Agent，预算 5 分钟');
+    }],
+    [1200, () => startStep(1)],
+    [1500, () => addTool(1, 'query_prometheus(7d)')],
+    [2200, () => toolOk(1, 'query_prometheus(7d)', 'Prometheus 返回 7 天内存曲线，共 1680 个采样点')],
+    [2700, () => { log('warn', '内存 2 小时内从 61% 升至 97%，无回落；cargo-ui 峰值 1.94 GiB / limit 2 GiB'); }],
+    [3100, () => { doneStep(1); addEvidence(0, 42); log('ok', 'Metric Agent 完成：确认内存持续增长'); }],
+    [3400, () => startStep(2)],
+    [3700, () => addTool(2, 'search_logs(30m)')],
+    [4400, () => toolOk(2, 'search_logs(30m)', '命中异常日志 12 条，聚类 3 类')],
+    [4900, () => { log('warn', '主要模式：GC overhead limit exceeded × 7；连接池耗尽 × 3；请求超时 × 2'); }],
+    [5300, () => { doneStep(2); addEvidence(1, 58); }],
+    [5600, () => startStep(3)],
+    [5900, () => addTool(3, 'exec_in_pod(jcmd VM.flags)')],
+    [6600, () => toolOk(3, 'exec_in_pod(jcmd VM.flags)', '堆参数 -Xmx1536m，容器 limit 2 GiB，余量不足 15%')],
+    [7000, () => { doneStep(3); addEvidence(2, 70); }],
+    [7300, () => startStep(4)],
+    [7600, () => addTool(4, 'query_db_health')],
+    [8300, () => toolOk(4, 'query_db_health', '慢查询 Top10 平均 120ms，无异常；排除数据库因素')],
+    [8700, () => { doneStep(4); addEvidence(3, 76); log('ok', 'DB Agent 完成：数据库侧排除'); }],
+    [9000, () => startStep(5)],
+    [9300, () => { log('agent', '结论 Agent 启动：合并证据、去重、生成修复建议'); }],
+    [9600, () => addTool(5, '证据合并')],
+    [10200, () => toolOk(5, '证据合并', '4 条证据合并完成，去重 1 条（重复告警日志）')],
+    [10600, () => {
+      doneStep(5);
+      r.verdict.confidence = 86;
+      r.conclusionShown = true;
+      r.verdict.title = FINAL.verdict.title;
+      r.verdict.sub = '证据充分，可执行修复；建议先重启容器并调整堆参数，观察 10 分钟';
+      r.verdict.approval = '待审批 · 演示（不会真实执行）';
+      r.status = 'waiting'; r.progress = 100; r.playing = false;
+      log('ok', '诊断完成：根因置信度 86%，已生成修复建议');
+      log('info', '建议动作：重启容器 + 设置 -XX:MaxRAMPercentage=70，观察 10 分钟');
+    }],
+  ];
+}
+
+function tick() {
+  const r = RUNS[0];
+  if (!r.live || !r.playing) return;
+  r.vt += 80 * r.speed;
+  let changed = false;
+  while (evIdx < EVENTS.length && EVENTS[evIdx][0] <= r.vt) {
+    EVENTS[evIdx][1]();
+    evIdx++; changed = true;
+  }
+  if (evIdx >= EVENTS.length && r.playing) { r.playing = false; changed = true; }
+  if (changed) {
+    renderAll();
+    const running = document.querySelector('.step.running');
+    if (running && STATE.activeId === r.id) running.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  } else if (STATE.activeId === r.id) {
+    const t = $('liveTimer');
+    if (t) t.textContent = fmtMMSS(r.vt / 1000);
+  }
+}
+setInterval(tick, 80);
 
 /* ========== 交互 ========== */
 $('filters').querySelectorAll('.chip').forEach((c) => {
@@ -602,23 +850,31 @@ $('filters').querySelectorAll('.chip').forEach((c) => {
 });
 $('newRun').onclick = () => toast('新建处理任务：选择告警/对象 + 现象描述（演示）');
 
-/* 运行中的任务做一点进度动画，显得"活" */
-setInterval(() => {
-  const r = RUNS.find((x) => x.id === 'RUN-1207-01');
-  if (!r || r.status !== 'running') return;
-  r.progress = r.progress >= 92 ? 62 : r.progress + 1;
-  if (STATE.activeId === r.id) renderHead(r);
-}, 2600);
+$('runHead').addEventListener('click', (e) => {
+  const r = RUNS[0];
+  const id = e.target && e.target.id;
+  if (id === 'playBtn') {
+    if (r.status !== 'running') return;
+    r.playing = !r.playing;
+    if (r.playing) lastTick = Date.now();
+    renderHead(r); renderList();
+  } else if (id === 'replayBtn') {
+    startLive();
+  } else if (id === 'speedBtn') {
+    r.speed = SPEEDS[(SPEEDS.indexOf(r.speed) + 1) % SPEEDS.length];
+    renderHead(r);
+  }
+});
 
 /* 时钟 */
-function tick() {
+function tickClock() {
   const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  $('clock').textContent = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  $('clock').textContent = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
 }
-tick(); setInterval(tick, 1000);
+tickClock(); setInterval(tickClock, 1000);
 
 renderAll();
+setTimeout(startLive, 900);
 </script>
 </body>
 </html>
