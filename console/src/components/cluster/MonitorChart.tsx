@@ -4,6 +4,7 @@
 //  ① 多条曲线 + 图例（点击显隐）；② Y 轴 nice 刻度 + 横向网格线；③ 合计参考线；
 //  ④ 序列数 > collapseLimit 时默认 合计 + TopN，其余折叠可展开。
 import { useMemo, useState } from 'react'
+import type { MouseEvent } from 'react'
 import { Empty } from 'antd'
 
 export type Pt = { t: number; v: number }
@@ -53,6 +54,20 @@ function niceTicks(min: number, max: number, count = 5) {
 const fmtTick = (v: number) => (Math.abs(v) >= 100 ? String(Math.round(v)) : String(Math.round(v * 100) / 100))
 const fmtVal = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2))
 
+/** 二分找最接近给定时间戳的点 */
+function nearestPoint(points: Pt[], t: number): Pt | null {
+  const n = points.length
+  if (!n) return null
+  if (t <= points[0].t) return points[0]
+  if (t >= points[n - 1].t) return points[n - 1]
+  let lo = 0, hi = n - 1
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1
+    if (points[mid].t < t) lo = mid; else hi = mid
+  }
+  return (t - points[lo].t) <= (points[hi].t - t) ? points[lo] : points[hi]
+}
+
 interface Props {
   series: ChartSeries[] // 已按展示单位缩放、按 peak 降序
   unit: string // 展示单位（core / m / MiB / GiB / KiB/s / MiB/s）
@@ -90,6 +105,22 @@ export default function MonitorChart({ series, unit, totalOn, collapseLimit = 6,
   }, [totalOn, series, collapseLimit, expanded, totalPoints, totalPeak])
 
   const visible = useMemo(() => display.filter((s) => !hidden.has(s.key)), [display, hidden])
+
+  // 2026-12-07：悬停十字线 + 提示框（鼠标位置 → 最近时间点的各序列值）
+  // 注意：hooks 必须写在下方 bounds.any 提前 return 之前，避免钩子顺序变化
+  const [hover, setHover] = useState<{ t: number; x: number } | null>(null)
+  const stepT = useMemo(() => {
+    const s = visible.find((it) => it.points.length > 1)
+    if (!s) return Infinity
+    return Math.max(1, (s.points[s.points.length - 1].t - s.points[0].t) / (s.points.length - 1))
+  }, [visible])
+  const hoverRows = useMemo(() => {
+    if (!hover) return []
+    return visible
+      .map((s) => ({ s, p: nearestPoint(s.points, hover.t) }))
+      .filter((it): it is { s: ChartSeries; p: Pt } => !!it.p && Math.abs(it.p.t - hover.t) <= stepT * 1.5)
+      .sort((a, b) => b.p.v - a.p.v)
+  }, [hover, visible, stepT])
 
   // 可见序列的时间/取值边界
   const bounds = useMemo(() => {
@@ -132,6 +163,16 @@ export default function MonitorChart({ series, unit, totalOn, collapseLimit = 6,
   const lastV = totalPoints.length ? totalPoints[totalPoints.length - 1].v : 0
   const lastOf = (s: ChartSeries) => (s.points.length ? s.points[s.points.length - 1].v : 0)
 
+  // 2026-12-07：悬停十字线 + 提示框（鼠标位置 → 最近时间点的各序列值）
+  const handleMove = (e: MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    if (!rect.width) return
+    const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
+    const vx = frac * plotW
+    const t = t0 + ((vx - PAD_X) / Math.max(1, plotW - PAD_X * 2)) * spanT
+    setHover({ t: Math.min(t1, Math.max(t0, t)), x: vx })
+  }
+
   return (
     <div>
       {/* 图例：点击显隐 */}
@@ -166,11 +207,14 @@ export default function MonitorChart({ series, unit, totalOn, collapseLimit = 6,
             </div>
           ))}
         </div>
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, position: 'relative' }} onMouseMove={handleMove} onMouseLeave={() => setHover(null)}>
           <svg width="100%" height={H} viewBox={`0 0 ${plotW} ${H}`} preserveAspectRatio="none" style={{ display: 'block' }}>
             {ticks.map((t) => (
               <line key={`g${t}`} x1={PAD_X} y1={y(t)} x2={plotW - PAD_X} y2={y(t)} stroke="#f0f0f0" strokeWidth={1} />
             ))}
+            {hover && (
+              <line x1={x(hover.t)} y1={PAD_Y} x2={x(hover.t)} y2={H - PAD_Y} stroke="#bfbfbf" strokeWidth={1} strokeDasharray="3 3" />
+            )}
             {visible.map((s) => (
               <polyline
                 key={s.key}
@@ -181,7 +225,36 @@ export default function MonitorChart({ series, unit, totalOn, collapseLimit = 6,
                 strokeDasharray={s.key === '__total__' ? '6 3' : undefined}
               />
             ))}
+            {hover && hoverRows.map(({ s, p }) => (
+              <circle key={`d${s.key}`} cx={x(p.t)} cy={y(p.v)} r={3} fill={s.color} stroke="#fff" strokeWidth={1} />
+            ))}
           </svg>
+          {hover && hoverRows.length > 0 && (
+            <div style={{
+              position: 'absolute',
+              top: 4,
+              left: `${(hover.x / plotW) * 100}%`,
+              transform: hover.x > plotW * 0.55 ? 'translateX(calc(-100% - 10px))' : 'translateX(10px)',
+              background: 'rgba(0,0,0,0.78)',
+              color: '#fff',
+              padding: '6px 8px',
+              borderRadius: 4,
+              fontSize: 12,
+              lineHeight: '18px',
+              pointerEvents: 'none',
+              whiteSpace: 'nowrap',
+              zIndex: 3,
+            }}>
+              <div style={{ opacity: 0.75, marginBottom: 2 }}>{fmtT(hover.t)}</div>
+              {hoverRows.map(({ s, p }) => (
+                <div key={`tip${s.key}`} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ width: 8, height: 8, borderRadius: 2, background: s.color, display: 'inline-block', flexShrink: 0 }} />
+                  <span style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.name}</span>
+                  <b style={{ marginLeft: 'auto', paddingLeft: 8 }}>{fmtVal(p.v)} {unit}</b>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       {/* 底部信息：时间范围 + 合计峰值/当前 */}
