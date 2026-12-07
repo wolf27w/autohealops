@@ -38,7 +38,6 @@ const HostSessionReplay = lazy(() => import('./pages/HostSessionReplay'))
 const DbResourceList = lazy(() => import('./pages/DbResourceList'))
 const ApplicationCenter = lazy(() => import('./pages/ApplicationCenter'))
 const AgentOnboarding = lazy(() => import('./pages/AgentOnboarding'))
-const ResourceCenter = lazy(() => import('./pages/ResourceCenter'))
 const DbDetail = lazy(() => import('./pages/DbDetail'))
 const SqlTerminal = lazy(() => import('./pages/SqlTerminal'))
 // 告警监控
@@ -162,7 +161,6 @@ export default function App() {
 
         {/* ===== 资源中心 ===== */}
         <Route path="clusters" element={<ClusterList />} />
-        <Route path="resources/overview" element={<ResourceCenter />} />
         <Route path="resources/hosts" element={guard('/resources/hosts', <HostManagement />)} />
         <Route path="resources/databases" element={<DbResourceList />} />
         <Route path="resources/applications" element={<ApplicationCenter />} />
