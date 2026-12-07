@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AutoHealOps · 8-Agent Live Board（演示）</title>
+<style>
+  :root {
+    --bg: #0b1210;
+    --panel: #121b17;
+    --panel2: #0f1815;
+    --line: #1f2d26;
+    --text: #cfe0d6;
+    --text2: #8fa79a;
+    --text3: #5f766a;
+    --green: #7ee787;
+    --green2: #52c41a;
+    --cyan: #4dd0e1;
+    --amber: #f2cc60;
+    --red: #ff7b72;
+    --purple: #b392f0;
+    --blue: #79c0ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace;
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+  .topbar {
+    height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 14px;
+    background: #0d1613; border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: .5px; }
+  .mark { width: 22px; height: 22px; border-radius: 5px; background: linear-gradient(135deg,#1677ff,#722ed1); display: grid; place-items: center; font-size: 11px; color: #fff; }
+  .tag { font-size: 10.5px; color: var(--text3); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+  .tag.live { color: var(--green); border-color: #2a4a33; background: #10231a; }
+  .tag.live .d { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--green); margin-right: 5px; animation: blink 1.1s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .spacer { flex: 1; }
+  .stat { color: var(--text2); font-size: 11.5px; }
+  .stat b { color: var(--text); font-weight: 600; }
+  .stat .up { color: var(--green); }
+  .btn { background: #14201b; color: var(--text2); border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; font: inherit; font-size: 11.5px; cursor: pointer; }
+  .btn:hover { color: var(--text); border-color: #33503f; }
+
+  .main { height: calc(100vh - 48px); display: grid; grid-template-columns: minmax(0,1fr) 380px; }
+  .left { min-width: 0; display: flex; flex-direction: column; }
+  .issue {
+    padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px;
+    background: linear-gradient(90deg,#101b16,#0d1512);
+  }
+  .issue .t { font-size: 14px; font-weight: 700; color: #e6f4ea; }
+  .issue .o { color: var(--text3); font-size: 11px; }
+  .issue .meta { display: flex; gap: 12px; color: var(--text3); font-size: 11px; }
+  .issue .meta b { color: var(--text2); font-weight: 500; }
+  .pill { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid #2a4a33; color: var(--green); background: #10231a; }
+  .pill.run { border-color: #1f3d52; color: var(--blue); background: #0f2230; }
+
+  .tiles { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr); gap: 8px; padding: 10px; min-height: 0; }
+  .tile {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 9px;
+    display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden;
+  }
+  .tile.run { border-color: #2f6b45; box-shadow: inset 0 0 0 1px rgba(126,231,135,.08); }
+  .tile.done { border-color: #23362c; }
+  .tile.idle { opacity: .72; }
+  .tile-head { display: flex; align-items: center; gap: 7px; }
+  .tile-name { font-weight: 700; font-size: 12px; color: #dcebe2; }
+  .tile-role { color: var(--text3); font-size: 10px; }
+  .tile-st { margin-left: auto; font-size: 10px; color: var(--text3); display: flex; align-items: center; gap: 4px; }
+  .tile.run .tile-st { color: var(--green); }
+  .d { width: 6px; height: 6px; border-radius: 50%; background: var(--text3); display: inline-block; }
+  .tile.run .d { background: var(--green); animation: blink 1.1s infinite; }
+  .tile.done .d { background: var(--green2); }
+  .spin { width: 9px; height: 9px; border: 2px solid var(--green); border-right-color: transparent; border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .tile-out { margin-top: 6px; flex: 1; min-height: 0; color: var(--text2); font-size: 11px; line-height: 1.5; overflow: hidden; }
+  .tile-out .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile-out .l b { color: #cfe0d6; font-weight: 600; }
+  .tile-out .l.ok { color: var(--green); }
+  .tile-out .l.warn { color: var(--amber); }
+  .tile-out .l.err { color: var(--red); }
+  .tile-foot { margin-top: 4px; display: flex; justify-content: space-between; color: var(--text3); font-size: 10px; }
+  .mini { height: 3px; background: #1a2721; border-radius: 999px; margin-top: 5px; overflow: hidden; }
+  .mini i { display: block; height: 100%; width: 0; background: var(--green2); transition: width .3s; }
+
+  .console { height: 190px; border-top: 1px solid var(--line); background: var(--panel2); display: flex; flex-direction: column; }
+  .console-head { padding: 6px 12px; color: var(--text3); font-size: 10.5px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
+  .console-head .spacer { flex: 1; }
+  .console-body { flex: 1; overflow: hidden; padding: 6px 12px; font-size: 11px; line-height: 1.65; }
+  .log { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text2); }
+  .log .ts { color: #4a6155; margin-right: 6px; }
+  .log .who { display: inline-block; min-width: 64px; color: var(--cyan); }
+  .log.ok .msg { color: var(--green); }
+  .log.warn .msg { color: var(--amber); }
+  .log.err .msg { color: var(--red); }
+  .log .msg { color: var(--text2); }
+
+  .right { border-left: 1px solid var(--line); background: var(--panel2); overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 9px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .box-h { padding: 7px 10px; border-bottom: 1px solid var(--line); color: var(--text2); font-size: 10.5px; letter-spacing: .4px; display: flex; align-items: center; gap: 8px; }
+  .box-b { padding: 9px 10px; }
+  .row { display: flex; justify-content: space-between; color: var(--text3); font-size: 11px; padding: 2px 0; }
+  .row b { color: var(--text); font-weight: 600; }
+  .bar { height: 5px; background: #1a2721; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg,#2f9e44,#7ee787); transition: width .25s; }
+  .finding { padding: 5px 0; border-top: 1px dashed #1c2a23; font-size: 11px; animation: in .2s ease; }
+  .finding:first-child { border-top: 0; }
+  .finding .src { color: var(--text3); font-size: 10px; }
+  @keyframes in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+  .summary { border-color: #2a4a33; background: linear-gradient(180deg,#11251b,#0f1f18); }
+  .summary .t { color: var(--green); font-weight: 700; font-size: 13px; }
+  .summary .s { color: var(--text2); font-size: 11px; margin-top: 3px; }
+  .sum-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  .sum-metrics div { background: #0d1a13; border: 1px solid #1f3527; border-radius: 6px; padding: 5px 7px; }
+  .sum-metrics .l { color: var(--text3); font-size: 9.5px; }
+  .sum-metrics .v { color: #e6f4ea; font-weight: 700; font-size: 12px; }
+  .cause { color: var(--text2); font-size: 11px; line-height: 1.6; }
+  .cause b { color: var(--text); }
+  .empty { color: var(--text3); font-size: 10.5px; text-align: center; padding: 8px 0; }
+  .btn-ghost { width: 100%; text-align: center; margin-top: 2px; }
+  @media (max-width: 1280px) { .main { grid-template-columns: 1fr; } .right { display: none; } }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><span class="mark">AH</span> AUTOHEALOPS</div>
+  <span class="tag">8-AGENT WORKFLOW</span>
+  <span class="tag live" id="liveTag"><span class="d"></span>RUNNING</span>
+  <span class="tag" id="topicTag">TOPIC: 内存异常 / cargo-ui</span>
+  <span class="spacer"></span>
+  <span class="stat">STEPS <b id="steps">0</b>/96</span>
+  <span class="stat">TOKENS <b id="tokens">0</b></span>
+  <span class="stat">RUN <b id="runtime">00:00:00</b></span>
+  <button class="btn" id="replay">重播</button>
+</div>
+
+<div class="main">
+  <div class="left">
+    <div class="issue">
+      <div style="flex:1;min-width:0">
+        <div class="t">内存使用率持续偏高</div>
+        <div class="o">prod-cargo / cargo-ui-7b57dbc488-p7v6l · K8s Pod · 来源：告警</div>
+      </div>
+      <div class="meta">
+        <span>开始 <b>16:44:02</b></span>
+        <span>参与 <b>8 Agents</b></span>
+      </div>
+      <span class="pill run" id="issuePill">处理中</span>
+    </div>
+
+    <div class="tiles" id="tiles"></div>
+
+    <div class="console">
+      <div class="console-head">
+        <span>EXECUTION LOG</span>
+        <span id="logCount">0 lines</span>
+        <span class="spacer"></span>
+        <span>tail -f /var/log/autohealops/run.log</span>
+      </div>
+      <div class="console-body" id="consoleBody"></div>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="box">
+      <div class="box-h">RUN STATUS <span class="spacer"></span><span id="runState">RUNNING</span></div>
+      <div class="box-b">
+        <div class="row"><span>阶段</span><b id="phase">准备</b></div>
+        <div class="row"><span>进度</span><b id="pctTxt">0%</b></div>
+        <div class="bar"><i id="pctBar"></i></div>
+        <div class="row" style="margin-top:8px"><span>调用 / 证据 / 预算</span><b id="budget">0 · 0 · 0%</b></div>
+      </div>
+    </div>
+    <div class="box">
+      <div class="box-h">KEY FINDINGS <span class="spacer"></span><span id="fCount">0</span></div>
+      <div class="box-b" id="findings"><div class="empty">Agent 取证中…</div></div>
+    </div>
+    <div id="summarySlot"></div>
+  </div>
+</div>
+
+<script>
+/* ================= 配置 ================= */
+const AGENTS = [
+  { key: 'coord',  name: 'COORD',  role: '调度 / 预算',   color: '#79c0ff', from: 0,  to: 8  },
+  { key: 'metric', name: 'METRIC', role: '指标取证',      color: '#7ee787', from: 8,  to: 20 },
+  { key: 'log',    name: 'LOG',    role: '日志聚类',      color: '#f2cc60', from: 12, to: 24 },
+  { key: 'db',     name: 'DB',     role: '数据库排查',    color: '#b392f0', from: 24, to: 32 },
+  { key: 'kb',     name: 'KB',     role: '历史案例',      color: '#4dd0e1', from: 20, to: 28 },
+  { key: 'app',    name: 'APP',    role: '应用取证',      color: '#ffa657', from: 32, to: 46 },
+  { key: 'exec',   name: 'EXEC',   role: '审批 / 执行',   color: '#ff7b72', from: 78, to: 90 },
+  { key: 'synth',  name: 'SYNTH',  role: '结论生成',      color: '#d2a8ff', from: 88, to: 96 },
+];
+const OUTLINE = {
+  coord:  ['加载告警上下文', '选择取证组合：METRIC/LOG/DB/KB', '预算 96 steps / 160k tokens', '证据复核：追加 APP 深度取证'],
+  metric: ['query_prometheus(2h) 1680 点', '内存 61% → 97%，无回落', 'limit 2GiB，峰值 1.94GiB', 'restart=0（第 2 次核对）'],
+  log:    ['search_logs(30m) 12 条', 'GC overhead limit exceeded ×7', '连接池耗尽 ×3、超时 ×2', 'Full GC 后回收 3%'],
+  db:     ['query_db_health', 'Top10 平均 120ms', '连接 180/500', '排除数据库因素'],
+  kb:     ['检索相似案例', '命中 2 条：缓存未设上限', '历史处置：重启 + TTL', '置信度加权 +6%'],
+  app:    ['jcmd VM.flags → -Xmx1536m', 'jstack：无死锁', 'jmap -histo:live', 'byte[] 62% / HashMap 21%'],
+  exec:   ['生成修复方案', '提交审批（四眼）', '滚动重启 + 缓存配置', '验证：内存 42%'],
+  synth:  ['汇总 7 条证据', '去重 2 条', '生成根因与建议', '报告已生成'],
+};
+const LOGS = [
+  ['coord',  'plan', '选择 5 个取证 Agent，预算 96 steps'],
+  ['metric', 'query', 'container_memory_working_set_bytes{ns=prod-cargo}'],
+  ['metric', 'ok', 'series=720 · 61%→97% 无回落'],
+  ['log',    'query', 'search_logs(30m) container=cargo-ui'],
+  ['log',    'warn', 'GC overhead limit exceeded ×7'],
+  ['log',    'ok', 'patterns=3 · 12 lines'],
+  ['db',     'query', 'query_db_health(db=order_db)'],
+  ['db',     'ok', 'slow_top1=118ms · conn=180/500'],
+  ['kb',     'query', 'similar_cases(vector) top=2'],
+  ['kb',     'ok', 'case#4821 缓存未设上限 · score=0.91'],
+  ['app',    'exec', 'exec_in_pod(jcmd VM.flags)'],
+  ['app',    'ok', '-Xmx1536m · limit=2GiB · headroom<15%'],
+  ['coord',  'plan', '证据充分性 64% → 追加 APP 深度取证'],
+  ['app',    'exec', 'exec_in_pod(jmap -histo:live)'],
+  ['app',    'warn', 'byte[]=62% HashMap=21% key=order:cache:*'],
+  ['log',    'query', 'search_logs(order:cache) window=24h'],
+  ['log',    'ok', 'evict_logs=0 · oom=0'],
+  ['coord',  'ok', '证据充分性 88% ≥ 80% → 收敛'],
+  ['exec',   'plan', '修复方案：重启 + 缓存上限 5万 / TTL 30m'],
+  ['exec',   'plan', 'approval#A-1207-09 → 四眼复核'],
+  ['exec',   'ok', 'approved by ops-lead · 12s'],
+  ['exec',   'exec', 'rollout restart deployment/cargo-ui'],
+  ['exec',   'ok', '3/3 pods ready · 41s'],
+  ['exec',   'ok', 'verify: mem=42% p99=620ms'],
+  ['synth',  'plan', '汇总 7 条证据 · 去重 2 条'],
+  ['synth',  'ok', 'root cause confidence=88%'],
+  ['synth',  'ok', 'report generated → /runs/ISS-1207-01'],
+];
+const FINDINGS = [
+  [10, '内存 2 小时 61% → 97%，无回落', 'METRIC'],
+  [18, 'GC overhead limit exceeded × 7', 'LOG'],
+  [26, '数据库无慢查询，排除 DB 因素', 'DB'],
+  [30, '历史相似案例 2 条：缓存未设上限', 'KB'],
+  [40, 'restart=0，排除启动抖动', 'METRIC'],
+  [48, 'Full GC 后仅回收 3%，对象未释放', 'LOG'],
+  [58, 'byte[] 62%、HashMap 21%，key order:cache:*', 'APP'],
+  [68, '无淘汰日志，缓存从未清理', 'LOG'],
+];
+
+/* ================= 状态 ================= */
+const S = { step: 0, tokens: 8100, phase: '准备', status: 'running', calls: 0, evidence: 0, findings: [], done: false };
+const $ = (id) => document.getElementById(id);
+const pad = (n) => String(n).padStart(2, '0');
+const now = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+
+/* ================= 渲染 ================= */
+function agentState(a) {
+  if (S.step >= a.to) return 'done';
+  if (S.step >= a.from) return 'run';
+  return 'idle';
+}
+function progressOf(a) {
+  if (S.step <= a.from) return 0;
+  if (S.step >= a.to) return 100;
+  return Math.round(((S.step - a.from) / (a.to - a.from)) * 100);
+}
+function outLines(a) {
+  const lines = OUTLINE[a.key];
+  const p = progressOf(a);
+  const n = Math.max(1, Math.ceil((p / 100) * lines.length));
+  return lines.slice(0, n);
+}
+function renderTiles() {
+  $('tiles').innerHTML = AGENTS.map((a, i) => {
+    const st = agentState(a);
+    const lines = outLines(a).map((l, idx) => {
+      const cls = idx === outLines(a).length - 1 ? (st === 'run' ? 'ok' : '') : '';
+      return `<div class="l ${cls}">${l}</div>`;
+    }).join('');
+    return `<div class="tile ${st}">
+      <div class="tile-head">
+        <span class="tile-name" style="color:${a.color}">${a.name}</span>
+        <span class="tile-role">${a.role}</span>
+        <span class="tile-st">${st === 'run' ? '<span class="spin"></span>RUN' : st === 'done' ? '<span class="d"></span>DONE' : '<span class="d"></span>IDLE'}</span>
+      </div>
+      <div class="tile-out">${lines}</div>
+      <div class="mini"><i style="width:${progressOf(a)}%"></i></div>
+      <div class="tile-foot"><span>step ${Math.min(Math.max(S.step, a.from), a.to)}</span><span>${st === 'done' ? 'ok' : st === 'run' ? 'running' : 'wait'}</span></div>
+    </div>`;
+  }).join('');
+}
+
+let logCount = 0;
+function pushLog() {
+  if (S.done) return;
+  const [who, kind, msg] = LOGS[logCount % LOGS.length];
+  const a = AGENTS.find((x) => x.key === who);
+  const el = document.createElement('div');
+  el.className = `log ${kind === 'ok' ? 'ok' : kind === 'warn' ? 'warn' : kind === 'err' ? 'err' : ''}`;
+  el.innerHTML = `<span class="ts">${now()}</span><span class="who" style="color:${a.color}">${a.name}</span><span class="msg">${msg}</span>`;
+  const body = $('consoleBody');
+  body.appendChild(el);
+  while (body.children.length > 9) body.removeChild(body.firstChild);
+  logCount++;
+  $('logCount').textContent = `${logCount} lines`;
+}
+
+function renderRight() {
+  const pct = Math.round((S.step / 96) * 100);
+  $('steps').textContent = S.step;
+  $('tokens').textContent = `${(S.tokens / 1000).toFixed(1)}k`;
+  $('pctTxt').textContent = pct + '%';
+  $('pctBar').style.width = pct + '%';
+  $('phase').textContent = S.phase;
+  $('budget').textContent = `${S.calls} · ${S.evidence} · ${pct}%`;
+  $('runState').textContent = S.done ? 'RESOLVED' : 'RUNNING';
+  $('runState').style.color = S.done ? 'var(--green)' : 'var(--blue)';
+  $('issuePill').textContent = S.done ? '已解决' : '处理中';
+  $('issuePill').className = `pill ${S.done ? '' : 'run'}`;
+  $('liveTag').innerHTML = S.done ? '<span class="d" style="background:#52c41a"></span>RESOLVED' : '<span class="d"></span>RUNNING';
+  $('fCount').textContent = S.findings.length;
+  $('findings').innerHTML = S.findings.length ? S.findings.map((f) => `
+    <div class="finding"><div>${f.text}</div><div class="src">via ${f.src}</div></div>`).join('') : '<div class="empty">Agent 取证中…</div>';
+  renderSummary();
+}
+
+function renderSummary() {
+  if (!S.done) { $('summarySlot').innerHTML = ''; return; }
+  $('summarySlot').innerHTML = `
+    <div class="box summary">
+      <div class="box-h" style="color:var(--green)">SUMMARY · 处理结果 <span class="spacer"></span>88%</div>
+      <div class="box-b">
+        <div class="t">✓ 已解决</div>
+        <div class="s">重启缓解 + 缓存上限配置生效，内存与响应时间回落</div>
+        <div class="sum-metrics">
+          <div><div class="l">MEMORY</div><div class="v">97% → 42%</div></div>
+          <div><div class="l">P99</div><div class="v">1.38s → 620ms</div></div>
+          <div><div class="l">RESTARTS</div><div class="v">0</div></div>
+          <div><div class="l">OBSERVE</div><div class="v">24h</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="box">
+      <div class="box-h">ROOT CAUSE</div>
+      <div class="box-b cause">本地缓存 Map 无容量上限与过期策略，<b>byte[] / HashMap</b> 持续累积占满堆内存；Full GC 后仅回收 3%，确认对象未释放。</div>
+    </div>
+    <div class="box">
+      <div class="box-h">ACTION</div>
+      <div class="box-b cause">审批通过后执行：滚动重启 + 缓存上限 5 万 / TTL 30 分钟；验证通过，转入 24 小时观察。</div>
+    </div>
+    <button class="btn btn-ghost" id="reportBtn">导出处理报告</button>`;
+  const b = $('reportBtn'); if (b) b.onclick = () => alert('演示：导出报告');
+}
+
+/* ================= 引擎 ================= */
+let timer = null;
+function reset() {
+  Object.assign(S, { step: 0, tokens: 8100, phase: '准备', status: 'running', calls: 0, evidence: 0, findings: [], done: false });
+  logCount = 0;
+  $('consoleBody').innerHTML = '';
+  $('logCount').textContent = '0 lines';
+  $('runtime').textContent = '00:00:00';
+  renderTiles(); renderRight();
+}
+function tick() {
+  if (S.done) return;
+  S.step = Math.min(96, S.step + 1);
+  S.tokens += 1430 + Math.round(Math.random() * 260);
+  S.calls = Math.min(12, Math.floor(S.step / 8));
+  S.evidence = Math.min(7, Math.floor(S.step / 13));
+  const secs = Math.floor((S.step / 96) * 268);
+  $('runtime').textContent = `${pad(Math.floor(secs / 3600))}:${pad(Math.floor(secs / 60) % 60)}:${pad(secs % 60)}`;
+
+  if (S.step < 8) S.phase = '加载上下文 / 选择组合';
+  else if (S.step < 20) S.phase = '指标取证';
+  else if (S.step < 32) S.phase = '日志 / 知识库取证';
+  else if (S.step < 46) S.phase = '应用深度取证';
+  else if (S.step < 60) S.phase = '证据复核 / 二次调用';
+  else if (S.step < 78) S.phase = '对象分布确认';
+  else if (S.step < 90) S.phase = '审批 / 执行';
+  else if (S.step < 96) S.phase = '结论汇总';
+  else S.phase = '已解决';
+
+  // 关键发现
+  for (const [at, text, src] of FINDINGS) {
+    if (S.step >= at && !S.findings.some((f) => f.text === text)) S.findings.push({ text, src });
+  }
+
+  // 日志节奏
+  if (S.step % 3 === 0) pushLog();
+
+  if (S.step >= 96) {
+    S.done = true; S.phase = '已解决';
+    $('liveTag').innerHTML = '<span class="d" style="background:#52c41a"></span>RESOLVED';
+    renderTiles(); renderRight();
+    return;
+  }
+  renderTiles(); renderRight();
+}
+
+function start() {
+  reset();
+  clearInterval(timer);
+  timer = setInterval(tick, 150);
+}
+$('replay').onclick = () => start();
+start();
+</script>
+</body>
+</html>
