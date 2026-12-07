@@ -43,6 +43,7 @@ from app.models.project import (
     Project, ProjectAppEnv, ProjectClusterNS, ProjectDBConnection, ProjectHost, UserProjectPermission,
 )
 from app.models.application import Application
+from app.models.diagnosis_run import AgentStep, DiagnosisRun
 from app.models.pod_metric import PodMetric
 from app.models.prompt import PromptTemplate, PromptVersion, PromptSuggestion
 from app.models.repair_plan import RepairPlan
@@ -145,6 +146,8 @@ __all__ = [
     "ExecutionLog",
     "RepairVerification",
     "DecisionScore",
+    "DiagnosisRun",
+    "AgentStep",
     "AIEffectivenessStat",
     "ModelAccuracyStat",
     "SystemSetting",

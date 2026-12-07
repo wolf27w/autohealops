@@ -1,0 +1,117 @@
+# -*- coding: utf-8 -*-
+"""故障处理 Run API（2026-12-07）。
+
+- GET    /api/v1/runs            列表（状态/来源/类型过滤）
+- POST   /api/v1/runs            手动创建（描述问题，可带类型与对象）
+- GET    /api/v1/runs/{id}       详情（含 agent_steps trace）
+- POST   /api/v1/runs/{id}/steps 追加 Agent 步骤（trace）
+- PATCH  /api/v1/runs/{id}/steps/{step_id}  结束步骤
+- POST   /api/v1/runs/{id}/resolve  收敛（写结论/结果/原因/处置）
+- POST   /api/v1/runs/{id}/fail     失败
+"""
+from fastapi import APIRouter, Depends
+
+from app.middleware.permission import require_any_user, require_operator
+from app.services import run_service as svc
+
+router = APIRouter(prefix="/api/v1/runs")
+
+
+def _ok(data=None, message: str = "success"):
+    return {"code": 200, "message": message, "data": data}
+
+
+def _err(code: int, message: str):
+    return {"code": code, "message": message, "data": None}
+
+
+@router.get("")
+async def list_runs(status: str = "", source: str = "", resource_type: str = "",
+                    project_id: int | None = None, page: int = 1, page_size: int = 20,
+                    user=Depends(require_any_user)):
+    data = await svc.list_runs(
+        status=status or None, source=source or None,
+        resource_type=resource_type or None, project_id=project_id,
+        page=page, page_size=page_size,
+    )
+    return _ok(data)
+
+
+@router.post("")
+async def create_run(payload: dict, user=Depends(require_any_user)):
+    err = svc.validate_create(payload)
+    if err:
+        return _err(400, err)
+    try:
+        run = await svc.create_run(payload, created_by=user.id)
+    except ValueError as e:
+        return _err(400, str(e))
+    return _ok(run, "Run 已创建")
+
+
+@router.get("/{run_id}")
+async def get_run(run_id: int, user=Depends(require_any_user)):
+    run = await svc.get_run(run_id)
+    if run is None:
+        return _err(404, "Run 不存在")
+    return _ok(run)
+
+
+@router.post("/{run_id}/steps")
+async def append_step(run_id: int, payload: dict, user=Depends(require_operator)):
+    agent = (payload.get("agent") or "").strip()
+    action = (payload.get("action") or "").strip()
+    if not agent or not action:
+        return _err(400, "agent / action 不能为空")
+    try:
+        step = await svc.append_step(
+            run_id=run_id, agent=agent, action=action,
+            status=payload.get("status", "running"),
+            call_no=int(payload.get("call_no") or 1),
+            depth=int(payload.get("depth") or 0),
+            tool=payload.get("tool"),
+        )
+    except KeyError:
+        return _err(404, "Run 不存在")
+    except ValueError as e:
+        return _err(400, str(e))
+    return _ok(step)
+
+
+@router.patch("/{run_id}/steps/{step_id}")
+async def finish_step(run_id: int, step_id: int, payload: dict, user=Depends(require_operator)):
+    try:
+        step = await svc.finish_step(
+            step_id, status=payload.get("status", "done"),
+            result_summary=payload.get("result_summary"),
+        )
+    except ValueError as e:
+        return _err(400, str(e))
+    if step is None:
+        return _err(404, "步骤不存在")
+    return _ok(step)
+
+
+@router.post("/{run_id}/resolve")
+async def resolve_run(run_id: int, payload: dict, user=Depends(require_operator)):
+    if not payload.get("conclusion"):
+        return _err(400, "conclusion 不能为空")
+    try:
+        confidence = float(payload.get("confidence") or 0)
+    except (TypeError, ValueError):
+        return _err(400, "confidence 必须是数字")
+    run = await svc.resolve_run(
+        run_id, confidence=confidence, conclusion=payload["conclusion"],
+        result=payload.get("result"), cause=payload.get("cause"), action=payload.get("action"),
+    )
+    if run is None:
+        return _err(404, "Run 不存在")
+    return _ok(run)
+
+
+@router.post("/{run_id}/fail")
+async def fail_run(run_id: int, payload: dict, user=Depends(require_operator)):
+    run = await svc.fail_run(run_id, reason=(payload.get("reason") or "处理失败").strip())
+    if run is None:
+        return _err(404, "Run 不存在")
+    return _ok(run)

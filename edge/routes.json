@@ -16,6 +16,12 @@
     },
     {
       "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/agent-endpoints/{endpoint_id}/install"
+    },
+    {
+      "methods": [
         "POST"
       ],
       "path": "/api/v1/agent-endpoints/{endpoint_id}/rotate-token"
@@ -1042,6 +1048,25 @@
         "POST"
       ],
       "path": "/api/v1/fault-diagnoses/{alert_id}/feedback"
+    },
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/v1/findings"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/findings/incidents/{incident_id}/summary"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/findings/{finding_id}"
     },
     {
       "methods": [
@@ -2382,6 +2407,43 @@
         "GET",
         "POST"
       ],
+      "path": "/api/v1/runs"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/runs/{run_id}"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/runs/{run_id}/fail"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/runs/{run_id}/resolve"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/runs/{run_id}/steps"
+    },
+    {
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/v1/runs/{run_id}/steps/{step_id}"
+    },
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
       "path": "/api/v1/self-heal-rules"
     },
     {
@@ -2552,6 +2614,18 @@
       "methods": [
         "POST"
       ],
+      "path": "/api/v1/tickets/{ticket_id}/approval-callback"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/tickets/{ticket_id}/approvals"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
       "path": "/api/v1/tickets/{ticket_id}/assign"
     },
     {
@@ -2560,6 +2634,18 @@
         "POST"
       ],
       "path": "/api/v1/tickets/{ticket_id}/comments"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/tickets/{ticket_id}/request-approval"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/timeline"
     },
     {
       "methods": [
