@@ -33,7 +33,6 @@ export const NAV: NavGroup[] = [
       { key: '/resources/hosts', label: '节点管理', icon: 'DesktopOutlined', requiresGrant: 'host' },
       { key: '/resources/databases', label: '数据库管理', icon: 'DatabaseOutlined' },
       { key: '/resources/applications', label: '应用中心', icon: 'AppstoreOutlined' },
-      { key: '/resources/agents', label: 'Agent 接入', icon: 'DesktopOutlined' },
     ],
   },
   {
@@ -145,6 +144,7 @@ export const LEGACY_REDIRECTS: Array<[string, string]> = [
   ['/web-terminal', '/terminal'],
   ['/resources/terminal', '/terminal'],
   ['/resources/overview', '/platform/projects'],
+  ['/resources/agents', '/resources/hosts'],
   ['/resource-governance', '/clusters'],
   ['/zombie-services', '/clusters'],
   ['/node-management', '/clusters'],
