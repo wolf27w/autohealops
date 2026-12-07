@@ -130,6 +130,7 @@ export default function MonitorChart({ series, unit, totalOn, collapseLimit = 6,
   const showExpand = !totalOn && series.length > collapseLimit
   const restCount = series.length - collapseLimit
   const lastV = totalPoints.length ? totalPoints[totalPoints.length - 1].v : 0
+  const lastOf = (s: ChartSeries) => (s.points.length ? s.points[s.points.length - 1].v : 0)
 
   return (
     <div>
@@ -146,6 +147,7 @@ export default function MonitorChart({ series, unit, totalOn, collapseLimit = 6,
             >
               <span style={{ width: 8, height: 8, borderRadius: 2, background: off ? '#d9d9d9' : s.color, display: 'inline-block' }} />
               {s.name}
+              <span style={{ color: '#8c8c8c' }}>{fmtVal(lastOf(s))}{unit}</span>
             </span>
           )
         })}

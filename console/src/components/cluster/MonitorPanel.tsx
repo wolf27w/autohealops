@@ -4,7 +4,7 @@
 //  增加 Y 轴 nice 刻度 + 横向网格线 + 可点击图例，以及「合计」开关（回到求和视图）。
 // 数据获取/轮询逻辑保持不变，只改数据整形与渲染。不引图表库，手写 SVG。
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Segmented, Button, Empty, Spin, Space, Switch } from 'antd'
+import { Segmented, Button, Empty, Spin, Space, Switch, Select } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import { getWorkloadMetrics } from '../../services/api'
 import MonitorChart, { ChartSeries, PALETTE } from './MonitorChart'
@@ -63,6 +63,10 @@ function buildSeries(series: Series[], kind: 'cpu' | 'memory' | 'network'): { se
   return { series: out, unit, has: out.length > 0 }
 }
 
+// 2026-12-07：默认排除日志/边车容器（filebeat 等），只看业务容器的实时曲线
+const LOG_SIDECAR_RE = /^(filebeat|logtail|fluent-?bit|fluentd|logstash|log-pilot|otel|opentelemetry|otel-collector|log-agent)$/i
+const containerOf = (seriesName: string) => (seriesName.includes(' / ') ? seriesName.split(' / ').pop() || seriesName : seriesName)
+
 export default function MonitorPanel({ clusterId, kind, namespace, name }: {
   clusterId: number
   kind: string
@@ -102,8 +106,29 @@ export default function MonitorPanel({ clusterId, kind, namespace, name }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(range) }, [clusterId, kind, namespace, name, range])
 
-  const cpuB = useMemo(() => buildSeries(data.cpu, 'cpu'), [data.cpu])
-  const memB = useMemo(() => buildSeries(data.memory, 'memory'), [data.memory])
+  // 2026-12-07：容器筛选（默认排除 filebeat 等日志/边车容器，可手动勾选）
+  const [pickedContainers, setPickedContainers] = useState<string[] | null>(null)
+  // 切工作负载时恢复默认筛选
+  useEffect(() => { setPickedContainers(null) }, [clusterId, kind, namespace, name])
+
+  const allContainers = useMemo(() => {
+    const set = new Set<string>()
+    for (const s of data.cpu || []) set.add(containerOf(s.name))
+    return [...set].sort()
+  }, [data.cpu])
+  const activeContainers = useMemo(
+    () => pickedContainers ?? allContainers.filter((c) => !LOG_SIDECAR_RE.test(c)),
+    [pickedContainers, allContainers],
+  )
+  const cpuSeries = useMemo(
+    () => (data.cpu || []).filter((s) => activeContainers.includes(containerOf(s.name))), [data.cpu, activeContainers],
+  )
+  const memSeries = useMemo(
+    () => (data.memory || []).filter((s) => activeContainers.includes(containerOf(s.name))), [data.memory, activeContainers],
+  )
+
+  const cpuB = useMemo(() => buildSeries(cpuSeries, 'cpu'), [cpuSeries])
+  const memB = useMemo(() => buildSeries(memSeries, 'memory'), [memSeries])
   const netRxB = useMemo(() => buildSeries(data.net_rx, 'network'), [data.net_rx])
   const netTxB = useMemo(() => buildSeries(data.net_tx, 'network'), [data.net_tx])
 
@@ -115,13 +140,26 @@ export default function MonitorPanel({ clusterId, kind, namespace, name }: {
         <Segmented value={range} onChange={(v) => setRange(v as string)} options={RANGES} />
         <Button size="small" icon={<ReloadOutlined />} onClick={() => load(range)} loading={loading}>刷新</Button>
         <Switch size="small" checked={totalOn} onChange={setTotalOn} checkedChildren="合计" unCheckedChildren="按容器" />
+        <Select
+          mode="multiple"
+          allowClear
+          size="small"
+          style={{ minWidth: 200, maxWidth: 380 }}
+          placeholder="容器（默认排除 filebeat 等日志容器）"
+          value={activeContainers}
+          onChange={(v: string[]) => setPickedContainers(v)}
+          options={allContainers.map((c) => ({ value: c, label: c }))}
+          maxTagCount="responsive"
+        />
       </Space>
       {loading && !hasAny ? (
         <div style={{ textAlign: 'center', padding: 40 }}><Spin /></div>
       ) : err && !hasAny ? (
         <Empty description={err} />
       ) : !hasAny ? (
-        <Empty description="暂无指标数据（检查集群 Prometheus 与数据保留期）" />
+        <Empty description={allContainers.length > 0 && activeContainers.length === 0
+          ? '未选择容器（在上方容器选择器里勾选）'
+          : '暂无指标数据（检查集群 Prometheus 与数据保留期）'} />
       ) : (
         <div>
           <div style={{ marginBottom: 16 }}>
@@ -142,7 +180,7 @@ export default function MonitorPanel({ clusterId, kind, namespace, name }: {
           </div>
           <div style={{ fontSize: 12, color: '#8c8c8c' }}>
             数据源：集群 Prometheus（保留 7 天）；采样间隔随范围自动调整；平台不存储这些指标。
-            CPU / 内存按「Pod / 容器」逐实例拆分（每个副本的每个容器一条线）；网络为 Pod 级（容器共享 netns）。
+            CPU / 内存按「Pod / 容器」逐实例拆分；默认隐藏 filebeat / logtail 等日志边车，可在上方容器选择器里改。网络为 Pod 级（容器共享 netns）。
           </div>
         </div>
       )}
