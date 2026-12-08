@@ -32,11 +32,12 @@ def _err(code: int, message: str):
 
 @router.get("")
 async def list_runs(status: str = "", source: str = "", resource_type: str = "",
-                    project_id: int | None = None, page: int = 1, page_size: int = 20,
-                    user=Depends(require_any_user)):
+                    project_id: int | None = None, include_archived: bool = False,
+                    page: int = 1, page_size: int = 20, user=Depends(require_any_user)):
     data = await svc.list_runs(
         status=status or None, source=source or None,
         resource_type=resource_type or None, project_id=project_id,
+        include_archived=include_archived,
         page=page, page_size=page_size,
     )
     return _ok(data)

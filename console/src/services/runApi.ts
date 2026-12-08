@@ -72,6 +72,7 @@ export interface RunListParams {
   status?: string
   source?: string
   resource_type?: string
+  include_archived?: boolean
   page?: number
   page_size?: number
 }
