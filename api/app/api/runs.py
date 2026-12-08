@@ -177,3 +177,62 @@ async def fail_run(run_id: int, payload: dict, user=Depends(require_operator)):
     if run is None:
         return _err(404, "Run 不存在")
     return _ok(run)
+
+
+@router.post("/{run_id}/rerun")
+async def rerun(run_id: int, user=Depends(require_operator)):
+    """R6：重跑取证 —— 以原 Run 的目标/上下文克隆一条新的待处理 Run。"""
+    origin = await svc.get_run(run_id, include_steps=False)
+    if origin is None:
+        return _err(404, "Run 不存在")
+    payload = {
+        "title": (origin.get("title") or "")[:110] + "（重跑）",
+        "source": "manual",
+        "resource_type": origin.get("resource_type") or "k8s",
+        "object_name": origin.get("object_name") or "",
+        "target": origin.get("target") or {},
+        "alert_id": origin.get("alert_id"),
+        "project_id": origin.get("project_id"),
+    }
+    try:
+        run = await svc.create_run(payload, created_by=user.id)
+    except ValueError as e:
+        return _err(400, str(e))
+    return _ok(run, "已创建重跑任务")
+
+
+@router.post("/{run_id}/rebuild")
+async def rebuild(run_id: int, payload: dict, user=Depends(require_operator)):
+    """R6：发起重建 —— 生成 k8s_change 审批单（写操作必须走审批）。"""
+    from app.services import approval_engine_service as engine
+
+    run = await svc.get_run(run_id, include_steps=False)
+    if run is None:
+        return _err(404, "Run 不存在")
+    if run.get("resource_type") != "k8s":
+        return _err(400, "仅 K8s 类型 Run 支持发起重建")
+
+    target = dict(run.get("target") or {})
+    if not target.get("cluster_id") or not target.get("namespace"):
+        return _err(400, "Run 缺少集群/命名空间信息，无法重建")
+    action = str(payload.get("action") or "rolling_restart").strip()
+    if action not in ("rolling_restart", "delete_pod"):
+        return _err(400, "action 仅支持 rolling_restart / delete_pod")
+    name = str(target.get("name") or "").strip()
+    if not name:
+        return _err(400, "Run 缺少目标对象名，无法重建")
+
+    req = {
+        "cluster_id": int(target["cluster_id"]),
+        "namespace": str(target["namespace"]),
+        "name": name,
+        "kind": str(target.get("kind") or ("pod" if action == "delete_pod" else "deployment")),
+    }
+    result = await engine.create_generic(
+        biz_type="k8s_change", biz_id=run_id, project_id=run.get("project_id"),
+        target=req, action=action, params={}, risk="medium", user=user,
+        comment=f"Run #{run_id} 发起重建",
+    )
+    if not result.get("ok"):
+        return _err(int(result.get("code") or 400), result.get("message") or "创建审批失败")
+    return _ok({"approval_id": result.get("id"), "existed": bool(result.get("existed"))}, "已提交审批")

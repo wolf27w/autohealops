@@ -119,3 +119,9 @@ export const listSessionMessages = (sessionId: number | string) =>
 
 export const sendSessionMessage = (sessionId: number | string, content: string) =>
   unwrap<{ diagnosing: boolean }>(api.post(`/agent/sessions/${sessionId}/messages`, { content }))
+
+export const rerunRun = (runId: number | string) =>
+  unwrap<Run>(api.post(`/runs/${runId}/rerun`))
+
+export const rebuildRun = (runId: number | string, action: 'rolling_restart' | 'delete_pod') =>
+  unwrap<{ approval_id: number; existed: boolean }>(api.post(`/runs/${runId}/rebuild`, { action }))

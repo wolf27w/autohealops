@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  Button, Card, Descriptions, Empty, Progress, Space, Spin, Tag, Timeline, Typography, message,
+  Button, Card, Descriptions, Empty, Modal, Popconfirm, Progress, Select, Space, Spin, Tag, Timeline, Typography, message,
 } from 'antd'
-import { ArrowLeftOutlined, MessageOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, MessageOutlined, ReloadOutlined, SyncOutlined, ToolOutlined } from '@ant-design/icons'
 import type { AgentStep, Run, RunResourceType, RunSource, RunStatus, StepStatus } from '../services/runApi'
-import { getRun } from '../services/runApi'
+import { getRun, rebuildRun, rerunRun } from '../services/runApi'
 import RunChatDrawer from '../components/RunChatDrawer'
 
 const { Paragraph } = Typography
@@ -96,6 +96,9 @@ export default function RunDetail() {
   const [run, setRun] = useState<Run | null>(null)
   const [loading, setLoading] = useState(true)
   const [chatOpen, setChatOpen] = useState(false)
+  const [rebuildOpen, setRebuildOpen] = useState(false)
+  const [rebuildAction, setRebuildAction] = useState<'rolling_restart' | 'delete_pod'>('rolling_restart')
+  const [rebuilding, setRebuilding] = useState(false)
 
   const load = useCallback((silent = false) => {
     if (!id) return
@@ -163,6 +166,26 @@ export default function RunDetail() {
           <Space>
             <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/runs')}>返回列表</Button>
             {run ? <Button icon={<MessageOutlined />} onClick={() => setChatOpen(true)}>追问</Button> : null}
+            {run ? (
+              <Popconfirm
+                title="重跑取证"
+                description="将基于原目标克隆一条新的待处理 Run，是否继续？"
+                onConfirm={async () => {
+                  try {
+                    const nr = await rerunRun(run.id)
+                    message.success('已创建重跑任务')
+                    navigate(`/runs/${nr.id}`)
+                  } catch (err) {
+                    message.error(err instanceof Error ? err.message : '重跑失败')
+                  }
+                }}
+              >
+                <Button icon={<SyncOutlined />}>重跑取证</Button>
+              </Popconfirm>
+            ) : null}
+            {run && run.resource_type === 'k8s' ? (
+              <Button icon={<ToolOutlined />} onClick={() => setRebuildOpen(true)}>发起重建</Button>
+            ) : null}
             <Button icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>
           </Space>
         }
@@ -228,6 +251,44 @@ export default function RunDetail() {
       ) : null}
 
       <RunChatDrawer open={chatOpen} run={run} onClose={() => setChatOpen(false)} />
+
+      <Modal
+        title="发起重建（写操作需审批）"
+        open={rebuildOpen}
+        okText="提交审批"
+        cancelText="取消"
+        confirmLoading={rebuilding}
+        onCancel={() => setRebuildOpen(false)}
+        onOk={async () => {
+          if (!run) return
+          setRebuilding(true)
+          try {
+            const r = await rebuildRun(run.id, rebuildAction)
+            message.success(r.existed ? '已有在途审批单，请到审批中心处理' : '已提交审批')
+            setRebuildOpen(false)
+          } catch (err) {
+            message.error(err instanceof Error ? err.message : '提交失败')
+          } finally {
+            setRebuilding(false)
+          }
+        }}
+      >
+        <Space direction="vertical" style={{ width: '100%' }}>
+          <span>重建动作：</span>
+          <Select
+            style={{ width: '100%' }}
+            value={rebuildAction}
+            onChange={(v) => setRebuildAction(v)}
+            options={[
+              { value: 'rolling_restart', label: '滚动重启工作负载（推荐，不中断）' },
+              { value: 'delete_pod', label: '重建单个 Pod（删除后由控制器拉起）' },
+            ]}
+          />
+          <span style={{ color: 'rgba(0,0,0,0.45)', fontSize: 12 }}>
+            提交后进入审批中心，通过后由平台执行并回写审批结果。
+          </span>
+        </Space>
+      </Modal>
     </div>
   )
 }
