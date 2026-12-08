@@ -164,7 +164,7 @@ async def install_endpoint(endpoint_id: int, rotate: bool = False, user=Depends(
         return _err(403, "需要 admin 或项目管理员权限")
     token = await svc.rotate_token(endpoint_id) if rotate else None
     try:
-        data = agent_onboard_service.build_install(ep.runtime_type, token)
+        data = agent_onboard_service.build_install(ep.runtime_type, token, cluster_id=getattr(ep, "cluster_id", None))
     except ValueError as e:
         return _err(422, str(e))
     if not token:
