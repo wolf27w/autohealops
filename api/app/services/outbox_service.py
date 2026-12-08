@@ -79,7 +79,14 @@ async def dispatch_due(limit: int = 50) -> dict:
             stats["skipped"] += 1
             continue
         try:
-            result = handler(event.payload)
+            arg = event.payload
+            try:
+                parsed = json.loads(arg)
+                if isinstance(parsed, (dict, list)):
+                    arg = parsed
+            except (TypeError, ValueError):
+                pass
+            result = handler(arg)
             if inspect.isawaitable(result):
                 await result
         except Exception as e:  # noqa: BLE001

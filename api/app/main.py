@@ -387,6 +387,8 @@ async def startup_tasks() -> None:
         ("僵尸计划收尾", close_stale_repair_plans, 120.0),
     ):
         _background_tasks.append(asyncio.create_task(_interval_worker(name, 5 if name == "僵尸计划收尾" else 30, fn, timeout)))
+    # A4-3 Outbox 业务 topic 注册（当前：approval.finished → 站内通知发起人）
+    from app.services import outbox_handlers  # noqa: F401
     # A4-3 Outbox 事件派发（每 5 秒）：没注册 handler 的 topic 保持 pending，不消耗重试
     from app.services.outbox_service import dispatch_due as _outbox_dispatch
     _background_tasks.append(asyncio.create_task(

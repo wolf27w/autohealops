@@ -311,6 +311,21 @@ async def _finish(approval_id: int, status: str, result: str) -> None:
         execution_detail=json.dumps({"action": "approval.execute", "approval_id": approval_id,
                                      "status": status, "result": result}, ensure_ascii=False),
     )
+    # A4-3：首个真实 outbox topic —— 执行结果通知发起人（失败不影响主流程）
+    try:
+        from app.services import outbox_service
+        async with async_session() as session:
+            row = await session.get(Approval, approval_id)
+            payload = {
+                "approval_id": approval_id,
+                "biz_type": getattr(row, "biz_type", "") if row else "",
+                "status": status,
+                "result": result,
+                "requested_by": getattr(row, "requested_by", "") if row else "",
+            }
+        await outbox_service.enqueue("approval.finished", payload)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("审批结果 outbox 入队失败 approval=%s: %s", approval_id, e)
 
 
 async def _audit_decide(approval: Approval, action: str, username: str, comment: str) -> None:
