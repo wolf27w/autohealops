@@ -10,6 +10,7 @@
 结论写 diagnosis_runs；证据细节由 Agent 写入 findings（复用 D2 证据总线）。
 """
 import json
+import re
 from datetime import datetime
 
 from sqlalchemy import desc, func, select
@@ -87,6 +88,59 @@ def validate_create(payload: dict) -> str | None:
     return None
 
 
+# ===== R3：描述问题 → 资源类型自动识别 + 对象解析（纯函数） =====
+_TYPE_KEYWORDS = (
+    ("db", ("数据库", "mysql", "redis", "postgres", "mongo", "oracle", "慢查询", "死锁", "sql")),
+    ("node", ("节点", "主机", "虚拟机", "宿主机", "node", "kubelet", "磁盘", "内存不足", "cpu 高")),
+    ("docker", ("docker", "容器", "swarm", "compose")),
+    ("jar", ("jar", "java", "jvm", "spring", "进程")),
+)
+_NS_NAME_RE = re.compile(r"\b([a-z0-9][-a-z0-9]{0,62})/([a-z0-9][-a-z0-9.]{0,252})\b")
+
+
+def detect_resource_type(text: str, default: str = "k8s") -> str:
+    """根据问题描述推断资源类型（先命中先得；未命中回落 default）。纯函数。"""
+    s = (text or "").lower()
+    for rt, words in _TYPE_KEYWORDS:
+        if any(w in s for w in words):
+            return rt
+    return default
+
+
+def parse_object_ref(text: str) -> dict | None:
+    """从描述中解析 k8s 对象引用 namespace/name。纯函数；解析不到返回 None。"""
+    m = _NS_NAME_RE.search((text or "").lower())
+    if not m:
+        return None
+    return {"namespace": m.group(1), "name": m.group(2)}
+
+
+def normalize_payload(payload: dict) -> dict:
+    """R3：补 title（取描述首行）、resource_type=auto 时自动识别、description 写入 target。纯函数。"""
+    p = dict(payload or {})
+    desc = str(p.get("description") or "").strip()
+    if not str(p.get("title") or "").strip() and desc:
+        p["title"] = desc.splitlines()[0][:120]
+    rt = str(p.get("resource_type") or "auto").strip().lower()
+    if rt == "auto":
+        p["resource_type"] = detect_resource_type(desc or str(p.get("title") or ""))
+    if desc:
+        target = dict(p.get("target") or {})
+        target.setdefault("description", desc)
+        if not target.get("namespace") or not target.get("name"):
+            ref = parse_object_ref(desc)
+            if ref:
+                target.setdefault("namespace", ref["namespace"])
+                target.setdefault("name", ref["name"])
+                p["resource_type"] = p.get("resource_type") or "k8s"
+        p["target"] = target
+        if not str(p.get("object_name") or "").strip():
+            ns, name = target.get("namespace"), target.get("name")
+            if ns and name:
+                p["object_name"] = f"{ns}/{name}"
+    return p
+
+
 def _dumps(obj) -> str | None:
     if obj is None:
         return None
@@ -94,6 +148,7 @@ def _dumps(obj) -> str | None:
 
 
 async def create_run(payload: dict, created_by: int = 0) -> dict:
+    payload = normalize_payload(payload)
     err = validate_create(payload)
     if err:
         raise ValueError(err)

@@ -79,3 +79,32 @@ class TestConstants(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNormalizePayload(unittest.TestCase):
+    def test_description_becomes_title(self):
+        p = svc.normalize_payload({"description": "api 一直重启\n日志里有 OOM"})
+        self.assertEqual(p["title"], "api 一直重启")
+        self.assertEqual(p["target"]["description"], "api 一直重启\n日志里有 OOM")
+
+    def test_auto_type_db(self):
+        p = svc.normalize_payload({"title": "x", "resource_type": "auto", "description": "MySQL 慢查询很多"})
+        self.assertEqual(p["resource_type"], "db")
+
+    def test_auto_type_node(self):
+        p = svc.normalize_payload({"title": "x", "resource_type": "auto", "description": "节点 node-1 磁盘满了"})
+        self.assertEqual(p["resource_type"], "node")
+
+    def test_auto_type_default_k8s(self):
+        p = svc.normalize_payload({"title": "x", "resource_type": "auto", "description": "Pod 一直 CrashLoop"})
+        self.assertEqual(p["resource_type"], "k8s")
+
+    def test_parse_ns_name(self):
+        p = svc.normalize_payload({"title": "x", "description": "prod/api-7d9 一直重启"})
+        self.assertEqual(p["target"]["namespace"], "prod")
+        self.assertEqual(p["target"]["name"], "api-7d9")
+        self.assertEqual(p["object_name"], "prod/api-7d9")
+
+    def test_explicit_title_kept(self):
+        p = svc.normalize_payload({"title": "自定义", "description": "数据库死锁"})
+        self.assertEqual(p["title"], "自定义")
