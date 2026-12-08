@@ -7,7 +7,9 @@ import {
 } from 'antd'
 import { ArrowLeftOutlined, MessageOutlined, ReloadOutlined, SyncOutlined, ToolOutlined } from '@ant-design/icons'
 import type { AgentStep, Run, RunResourceType, RunSource, RunStatus, StepStatus } from '../services/runApi'
-import { getRun, rebuildRun, rerunRun } from '../services/runApi'
+import { getRun, getRunReport, getRunTrace, rebuildRun, rerunRun } from '../services/runApi'
+import type { RunReport, RunTrace, TraceNode } from '../services/runApi'
+import Markdown from '../components/Markdown'
 import RunChatDrawer from '../components/RunChatDrawer'
 
 const { Paragraph } = Typography
@@ -99,6 +101,8 @@ export default function RunDetail() {
   const [rebuildOpen, setRebuildOpen] = useState(false)
   const [rebuildAction, setRebuildAction] = useState<'rolling_restart' | 'delete_pod'>('rolling_restart')
   const [rebuilding, setRebuilding] = useState(false)
+  const [trace, setTrace] = useState<RunTrace | null>(null)
+  const [report, setReport] = useState<RunReport | null>(null)
 
   const load = useCallback((silent = false) => {
     if (!id) return
@@ -124,6 +128,16 @@ export default function RunDetail() {
     }, 5000)
     return () => window.clearInterval(timer)
   }, [active, load])
+
+  // P5/D4：进入详情时并行拉取调用树与报告（失败不打断页面）
+  useEffect(() => {
+    if (!id) return
+    let alive = true
+    Promise.all([getRunTrace(id), getRunReport(id)])
+      .then(([t, r]) => { if (alive) { setTrace(t); setReport(r) } })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [id])
 
   const steps = (run?.steps || run?.agent_steps || []).slice().sort((a, b) => a.seq - b.seq)
 
@@ -230,6 +244,26 @@ export default function RunDetail() {
             )}
           </Card>
 
+          <Card title="调用树" style={{ marginTop: 16 }}>
+            {trace?.tree?.length ? <TraceTree nodes={trace.tree} /> : <Empty description="暂无调用树" />}
+          </Card>
+
+          <Card title="诊断报告" style={{ marginTop: 16 }}>
+            {report?.markdown ? (
+              <>
+                <Markdown text={report.markdown} />
+                {report.rollback?.length ? (
+                  <div style={{ marginTop: 8 }}>
+                    <b>回滚建议：</b>
+                    <ul style={{ margin: '4px 0 0 18px' }}>
+                      {report.rollback.map((t, i) => <li key={i}>{t}</li>)}
+                    </ul>
+                  </div>
+                ) : null}
+              </>
+            ) : <Empty description="暂无报告" />}
+          </Card>
+
           <Card title="结论" style={{ marginTop: 16 }}>
             <Descriptions
               bordered
@@ -290,5 +324,23 @@ export default function RunDetail() {
         </Space>
       </Modal>
     </div>
+  )
+}
+
+
+function TraceTree({ nodes, depth = 0 }: { nodes: TraceNode[]; depth?: number }) {
+  return (
+    <ul style={{ margin: depth ? '4px 0 0 18px' : 0, padding: 0, listStyle: 'none' }}>
+      {nodes.map((n) => (
+        <li key={n.id} style={{ margin: '4px 0' }}>
+          <span style={{ fontWeight: 500 }}>#{n.seq} [{n.agent}] {n.action}</span>
+          <Tag color={n.status === 'done' ? 'green' : n.status === 'failed' ? 'red' : 'blue'} style={{ marginLeft: 6 }}>
+            {n.status}
+          </Tag>
+          {typeof n.duration_ms === 'number' ? <span style={{ color: 'rgba(0,0,0,0.45)', fontSize: 12 }}> {n.duration_ms}ms</span> : null}
+          {n.children?.length ? <TraceTree nodes={n.children} depth={depth + 1} /> : null}
+        </li>
+      ))}
+    </ul>
   )
 }
