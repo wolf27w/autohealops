@@ -60,9 +60,16 @@ def run_to_dict(r: DiagnosisRun, include_steps: bool = False) -> dict:
 
 
 def step_to_dict(s: AgentStep) -> dict:
+    duration_ms = None
+    if s.started_at and s.finished_at:
+        try:
+            duration_ms = int((s.finished_at - s.started_at).total_seconds() * 1000)
+        except TypeError:
+            duration_ms = None
     return {
         "id": s.id,
         "run_id": s.run_id,
+        "parent_step_id": getattr(s, "parent_step_id", None),
         "seq": s.seq,
         "agent": s.agent,
         "call_no": s.call_no,
@@ -70,6 +77,10 @@ def step_to_dict(s: AgentStep) -> dict:
         "status": s.status,
         "action": s.action,
         "tool": s.tool,
+        "params": _loads(getattr(s, "params_json", None)),
+        "result": _loads(getattr(s, "result_json", None)),
+        "tokens": int(getattr(s, "tokens", 0) or 0),
+        "duration_ms": duration_ms,
         "result_summary": s.result_summary,
         "started_at": str(s.started_at) if s.started_at else None,
         "finished_at": str(s.finished_at) if s.finished_at else None,
@@ -223,7 +234,8 @@ async def list_runs(status: str | None = None, source: str | None = None,
 
 
 async def append_step(run_id: int, agent: str, action: str, status: str = "running",
-                      call_no: int = 1, depth: int = 0, tool: str | None = None) -> dict:
+                      call_no: int = 1, depth: int = 0, tool: str | None = None,
+                      parent_step_id: int | None = None, params: dict | None = None) -> dict:
     if status not in STEP_STATUSES:
         raise ValueError(f"status 仅支持 {', '.join(STEP_STATUSES)}")
     # P2 护栏：深度 + 调用次数（超限抛 AgentBudgetExceeded，由 API 转 429 并降级）
@@ -239,6 +251,8 @@ async def append_step(run_id: int, agent: str, action: str, status: str = "runni
         s = AgentStep(
             run_id=run_id, seq=int(seq) + 1, agent=agent, action=action,
             status=status, call_no=call_no, depth=depth, tool=tool,
+            parent_step_id=parent_step_id,
+            params_json=_dumps(params) if params is not None else None,
         )
         session.add(s)
         if r.status in ("pending",):
@@ -251,7 +265,7 @@ async def append_step(run_id: int, agent: str, action: str, status: str = "runni
 
 
 async def finish_step(step_id: int, status: str = "done", result_summary: str | None = None,
-                      tokens: int | None = None) -> dict | None:
+                      tokens: int | None = None, result: dict | None = None) -> dict | None:
     if status not in STEP_STATUSES:
         raise ValueError(f"status 仅支持 {', '.join(STEP_STATUSES)}")
     from app.services.agent_protocol import consume_tokens
@@ -271,6 +285,10 @@ async def finish_step(step_id: int, status: str = "done", result_summary: str | 
         s.status = status
         if result_summary is not None:
             s.result_summary = result_summary
+        if result is not None:
+            s.result_json = _dumps(result)
+        if tokens is not None:
+            s.tokens = int(tokens or 0)
         s.finished_at = datetime.now()
         await session.commit()
         return step_to_dict(s)
@@ -306,3 +324,45 @@ async def fail_run(run_id: int, reason: str) -> dict | None:
         await session.commit()
         await session.refresh(r)
         return run_to_dict(r)
+
+
+async def get_trace(run_id: int) -> dict | None:
+    """P5：返回 Run 的调用树（parent_step_id）+ 汇总（调用数/Token/总耗时）。"""
+    data = await get_run(run_id, include_steps=True)
+    if data is None:
+        return None
+    steps = data.pop("steps", [])
+    roots = build_trace_tree(steps)
+    total_ms = sum(s.get("duration_ms") or 0 for s in steps)
+    total_tokens = sum(int(s.get("tokens") or 0) for s in steps)
+    return {
+        "run_id": run_id,
+        "status": data.get("status"),
+        "summary": {
+            "steps": len(steps),
+            "tokens": total_tokens,
+            "duration_ms": total_ms,
+        },
+        "tree": roots,
+    }
+
+
+def build_trace_tree(steps: list[dict]) -> list[dict]:
+    """P5：按 parent_step_id 组装调用树（纯函数，便于离线单测）。"""
+    by_id = {s["id"]: {**s, "children": []} for s in steps}
+    roots: list[dict] = []
+    for s in steps:
+        node = by_id[s["id"]]
+        parent = by_id.get(s.get("parent_step_id"))
+        if parent is not None:
+            parent["children"].append(node)
+        else:
+            roots.append(node)
+
+    def _sort(nodes):
+        nodes.sort(key=lambda x: x.get("seq") or 0)
+        for n in nodes:
+            _sort(n["children"])
+
+    _sort(roots)
+    return roots
