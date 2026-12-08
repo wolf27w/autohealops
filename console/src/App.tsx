@@ -54,9 +54,7 @@ const ApprovalHub = lazy(() => import('./pages/ApprovalHub'))
 const AutomationPolicy = lazy(() => import('./pages/AutomationPolicy'))
 const CustomTasks = lazy(() => import('./pages/CustomTasks'))
 const ReleaseHistory = lazy(() => import('./pages/ReleaseHistory'))
-const AgentTrace = lazy(() => import('./pages/AgentTrace'))
-const TimelinePage = lazy(() => import('./pages/TimelinePage'))
-const AgentEval = lazy(() => import('./pages/AgentEval'))
+const DiagnoseInsights = lazy(() => import('./pages/DiagnoseInsights'))
 const ExecutionDetail = lazy(() => import('./pages/ExecutionDetail'))
 // 平台
 const ProjectResources = lazy(() => import('./pages/ProjectResources'))
@@ -184,9 +182,10 @@ export default function App() {
         <Route path="diagnose/automation" element={guard('/diagnose/automation', <AutomationPolicy />)} />
         <Route path="diagnose/tasks" element={guard('/diagnose/tasks', <CustomTasks />)} />
         <Route path="diagnose/release" element={<ReleaseHistory />} />
-        <Route path="diagnose/traces" element={guard('/diagnose/traces', <AgentTrace />)} />
-        <Route path="diagnose/timeline" element={<TimelinePage />} />
-        <Route path="diagnose/eval" element={guard('/diagnose/eval', <AgentEval />)} />
+        <Route path="diagnose/insights" element={<DiagnoseInsights />} />
+        <Route path="diagnose/traces" element={<Navigate to="/diagnose/insights?tab=traces" replace />} />
+        <Route path="diagnose/timeline" element={<Navigate to="/diagnose/insights?tab=timeline" replace />} />
+        <Route path="diagnose/eval" element={<Navigate to="/diagnose/insights?tab=eval" replace />} />
         <Route path="diagnose/executions" element={<Navigate to="/approvals?tab=executions" replace />} />
         <Route path="diagnose/executions/:planId" element={<ExecutionDetail />} />
 
