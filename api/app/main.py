@@ -395,6 +395,10 @@ async def startup_tasks() -> None:
     from app.services.agent_endpoint_service import sync_from_clusters as _sync_agent_endpoints
     _background_tasks.append(asyncio.create_task(
         _interval_worker("Agent endpoint 同步", 30, _sync_agent_endpoints, 60.0)))
+    # R2：关联告警已恢复的故障处理 Run 自动收口（每 30 秒）
+    from app.services.run_bridge_service import sweep_closed_runs as _sweep_closed_runs
+    _background_tasks.append(asyncio.create_task(
+        _interval_worker("Run 收口扫描", 30, _sweep_closed_runs, 60.0)))
     # D2 Evidence Bus 保留期清理（每日，默认 30 天）
     from app.services.evidence_service import purge_old as _purge_findings
     _background_tasks.append(asyncio.create_task(

@@ -43,6 +43,8 @@ class DiagnosisRun(Base):
     cause_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     action_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     alert_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    # R2：告警去重键（同一活跃故障只保留一条未结束 Run；冗余自 alerts.dedup_key）
+    dedup_key: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     ticket_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     created_by: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
