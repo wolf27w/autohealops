@@ -54,6 +54,22 @@ async def create_run(payload: dict, user=Depends(require_any_user)):
     return _ok(run, "Run 已创建")
 
 
+@router.post("/migrate-sessions")
+async def migrate_sessions(payload: dict | None = None, user=Depends(require_any_user)):
+    """R7：把历史「应用诊断助手」会话迁移为归档 Run（admin，可重复执行）。"""
+    if getattr(user, "role", "") != "admin":
+        return _err(403, "需要管理员权限")
+    from app.services.session_migration_service import migrate_sessions_to_runs
+
+    body = payload or {}
+    try:
+        limit = max(1, min(int(body.get("limit") or 1000), 5000))
+    except (TypeError, ValueError):
+        limit = 1000
+    result = await migrate_sessions_to_runs(limit=limit, dry_run=bool(body.get("dry_run")))
+    return _ok(result, "迁移完成")
+
+
 @router.get("/{run_id}")
 async def get_run(run_id: int, user=Depends(require_any_user)):
     run = await svc.get_run(run_id)
