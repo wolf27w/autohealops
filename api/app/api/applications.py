@@ -247,15 +247,8 @@ async def delete_application(app_id: int, user=Depends(require_any_user)):
 
 
 async def _health(app) -> dict:
-    missing = await application_service.check_target_exists(
-        app.runtime_type, application_service.parse_target(app.target_json)
-    )
-    return {
-        "status": "unknown",
-        "reason": missing or "Phase 1 仅登记，未接入运行时探测",
-        "runtime_type": app.runtime_type,
-        "target": application_service.parse_target(app.target_json),
-    }
+    from app.services import application_health_service
+    return await application_health_service.probe(app)
 
 
 @router.post("/{app_id}/refresh")

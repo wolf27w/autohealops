@@ -399,6 +399,10 @@ async def startup_tasks() -> None:
     from app.services.run_bridge_service import sweep_closed_runs as _sweep_closed_runs
     _background_tasks.append(asyncio.create_task(
         _interval_worker("Run 收口扫描", 30, _sweep_closed_runs, 60.0)))
+    # RES-05：应用健康探测（每 5 分钟；k8s/jar 真实探测，docker/swarm 待 adapter）
+    from app.services.application_health_service import refresh_all as _refresh_app_health
+    _background_tasks.append(asyncio.create_task(
+        _interval_worker("应用健康探测", 300, _refresh_app_health, 120.0)))
     # D2 Evidence Bus 保留期清理（每日，默认 30 天）
     from app.services.evidence_service import purge_old as _purge_findings
     _background_tasks.append(asyncio.create_task(
