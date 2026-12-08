@@ -44,6 +44,7 @@ def run_to_dict(r: DiagnosisRun, include_steps: bool = False) -> dict:
         "cause": _loads(r.cause_json),
         "action": _loads(r.action_json),
         "alert_id": r.alert_id,
+        "dedup_key": getattr(r, "dedup_key", None),
         "ticket_id": r.ticket_id,
         "project_id": r.project_id,
         "created_by": r.created_by,

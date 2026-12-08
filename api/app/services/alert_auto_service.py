@@ -3549,6 +3549,13 @@ async def process_alert(alert_id: int) -> bool:
                     a.message = _mark_autoheal_off(a.message or "")
                     await session.commit()
             return False
+        # R2（2026-12-08）：告警进入自动处理时创建「故障处理 Run」（按 dedup_key 去重 + 冷却）。
+        # 失败只记日志，绝不影响告警主流程。
+        try:
+            from app.services.run_bridge_service import ensure_run_for_alert
+            await ensure_run_for_alert(alert)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("告警 %s 创建故障处理 Run 失败: %s", alert_id, e)
         return await _process_one(alert)
     finally:
         await release_lock(redis_pool, lock_key, value)
