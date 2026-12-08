@@ -49,7 +49,6 @@ export const NAV: NavGroup[] = [
   {
     key: 'g-diagnose', label: '诊断与自愈', icon: 'MedicineBoxOutlined',
     children: [
-      { key: '/runs', label: '故障处理', icon: 'ThunderboltOutlined' },
       { key: '/diagnose/strategy', label: '自愈规则与审批', icon: 'SafetyOutlined', minRole: 'admin' },
       { key: '/diagnose/approvals', label: '审批中心', icon: 'AuditOutlined' },
       { key: '/diagnose/automation', label: '自动化策略', icon: 'ControlOutlined', minRole: 'admin' },
