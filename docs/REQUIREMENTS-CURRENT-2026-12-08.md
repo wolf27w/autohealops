@@ -113,6 +113,7 @@ D5 Host/Docker/Log Agent｜D6 Code/Security Agent｜G1 Code Agent｜G2 Security 
 | B-2 | outbox 接真实 topic（ticket_created → 通知） | 建单后能收到通知，outbox 有消费记录 |
 | B-3 | A1 网关 strict 上线验证 | 测试环境缺路由启动失败、正常路由 200 |
 | B-4 | A2-3 审批执行器真机联调（k8s/vm/release 各一单） | 审批通过后真实执行成功并有审计 |
+| B-5 | DB 双账号按环境分流（见第八节） | 生产强制采集/执行分离；测试允许单账号 |
 
 ### 阶段 C：Agent 编排收口（让 Run 真正会处理）
 
@@ -149,3 +150,63 @@ H1 隧道 hub 侧 → H2 跨地域验证 → F1 日志模式挖掘 → D5/D6 Age
 ### 不排期（挂账，卡外部条件）
 
 R17 库 CDC、R41 vm-app 方向、R49/A6/P4 部署窗口、Oracle 无实机验证、真实 agent 联调环境。
+
+
+---
+
+## 八、需求：统一资源模型 + DB 双账号按环境分流（2026-12-08 定，待开发）
+
+### 8.1 统一资源模型（替代“按资源分家”）
+
+**口径**：告警、处理（Run）、审批都只有一套列表，资源类型是单据字段，不是入口。
+
+| 要求 | 说明 |
+|---|---|
+| FR-8.1.1 | 告警/处理/审批列表统一展示 `resource_type`（k8s/docker/vm/db）+ 资源对象 + 项目 |
+| FR-8.1.2 | 不再保留“K8s 诊断 / 数据库诊断 / 主机诊断”独立入口；诊断均为 Run 详情内的能力 |
+| FR-8.1.3 | 能力按资源类型收敛（K8s delete/restart/rollback；Docker restart/stop；VM systemctl；DB 只读查询/审批写） |
+| FR-8.1.4 | 权限仍按项目 + 资源范围校验，不因合并列表而放宽 |
+
+**AC**：同一故障在告警、处理、审批三处都能按 `resource_id` 互跳；列表可按资源类型筛选；不存在按资源类型分裂的重复列表页。
+
+### 8.2 DB 双账号设计
+
+**模型**：一个 `db_connections` 资源，两套凭据（复用现有字段）：
+
+| 角色 | 字段 | 用途 |
+|---|---|---|
+| collector（只读） | `readonly_username` / `readonly_password_encrypted` | 采集、慢 SQL、诊断、EXPLAIN、锁等待 |
+| executor（执行） | `username` / `password_encrypted` | 仅审批通过后的写/DDL 执行 |
+
+**关键规则**：
+
+- FR-8.2.1：采集/诊断路径**只能**取 collector；连接建立后设置会话只读（MySQL: `SET SESSION TRANSACTION READ ONLY`）
+- FR-8.2.2：审批执行路径**只能**取 executor；执行前校验审批状态 + `params_hash`
+- FR-8.2.3：采集/诊断路径永远不允许回退到 executor
+- FR-8.2.4：**生产环境**（`env_tag` 为 prod/production/生产）必须配置两套账号；缺 executor 时：DB 写审批**创建即拒绝**，只允许出「变更建议单」
+- FR-8.2.5：**测试/UAT 环境**允许单账号：未配置 executor 时，审批执行可回退到 collector 账号（需显式允许，默认允许）
+- FR-8.2.6：非生产环境回退必须写审计（`db.execute.fallback`），并在审批结果里标注“使用单账号执行”
+- FR-8.2.7：executor 账号最小权限：只给目标库/表 DML，DDL 单独授权；禁止 GRANT/FILE/`*.*`
+- FR-8.2.8：两套密码均 AES-GCM 加密、永不下发前端；只回显用户名和 `has_password`
+- FR-8.2.9：数据库详情页分别提供「采集账号 / 执行账号」的测试连接与轮换
+- FR-8.2.10：executor 认证失败 → 审批 failed，不自动重试、不回退 collector（生产）；测试环境也不得静默回退，需显式开关
+
+**环境判定**：以连接 `env_tag` 为准；为空时按“非生产”处理但需在 UI 提示补全。
+
+**AC**：
+
+1. 生产连接只配一个账号时，DB 写审批创建失败并提示“生产需配置执行账号”
+2. 测试连接只配一个账号时，审批可执行，审计记录 `fallback`
+3. 采集/诊断全部走 collector；即使 executor 有写权限也碰不到采集路径
+4. 审批执行走 executor；executor 失败时审批 failed，数据无变更
+5. 两套凭据可独立测试、独立轮换
+
+### 8.3 现状与改造点
+
+- 现状：模型已有 `readonly_username/password`；`db_collector`、`db_slow_event_service`、MySQL/PG/Oracle 方言已按 `readonly` 参数取账号；缺“生产强制分离 + 审批执行显式取 executor + 测试回退开关 + 审计”
+- 改造：
+  1. 统一 `get_db_connection(conn_id, purpose)`（collect/diagnose/execute）
+  2. 生产校验：保存连接/创建 DB 审批时检查 executor 是否存在
+  3. 审批执行器改为 `purpose=execute`；测试环境按开关回退
+  4. 审计增加 `db.execute` / `db.execute.fallback`
+  5. 前端数据库详情页双账号区（状态/测试/轮换）
