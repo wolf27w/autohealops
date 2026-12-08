@@ -61,6 +61,8 @@ def _serialize(c: DBConnection, mask_secret: bool = True) -> dict:
         "oracle_role": getattr(c, "oracle_role", "") or "",
         "readonly_username": c.readonly_username or "",
         "has_readonly_password": bool(c.readonly_password_encrypted),
+        # B-5：采集/执行凭据状态（不暴露密码）
+        **__import__("app.services.db_access_service", fromlist=["describe"]).describe(c),
         "slow_sql_threshold": c.slow_sql_threshold, "collect_interval": c.collect_interval,
         "collect_enabled": bool(c.collect_enabled),
         "inspect_enabled": bool(c.inspect_enabled),

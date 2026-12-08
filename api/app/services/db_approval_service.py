@@ -108,6 +108,17 @@ async def create_request(session, *, conn_id: int, kind: str, payload: dict,
                          requested_by: str, execute_mode: str = "immediate",
                          scheduled_at=None, conn_name: str = "", db_name: str = "") -> DbApprovalRequest:
     """落库一张审核单。payload 存 JSON 字符串（query/write/ddl 存 sql，export 存导出参数）。"""
+    # DB-01：生产环境未配置执行账号时，DB 写审批创建即拒绝
+    if kind in ("write", "ddl") or (payload.get("action") in ("import", "create_db", "drop_db")):
+        from app.services import db_access_service
+        async with async_session() as _s:
+            _c = await _s.get(DBConnection, conn_id)
+        if _c is None:
+            raise ValueError("数据库连接不存在")
+        err = db_access_service.validate_write_allowed(_c)
+        if err:
+            raise ValueError(err)
+
     req = DbApprovalRequest(
         conn_id=conn_id,
         conn_name=conn_name or "",
@@ -148,6 +159,31 @@ async def execute_request(req: DbApprovalRequest) -> None:
             payload = json.loads(_req.payload or "{}")
         except (TypeError, ValueError):
             payload = {}
+
+        # DB-01：执行前再校验一次（防止保存后凭据被改）；非生产回退需审计
+        from app.services import db_access_service
+        write_like = _req.kind in ("write", "ddl") or (payload.get("action") in ("import", "create_db", "drop_db"))
+        if write_like:
+            err = db_access_service.validate_write_allowed(c)
+            if err:
+                _req.status = "failed"
+                _req.result_summary = err
+                await session.commit()
+                return
+            if db_access_service.execution_uses_fallback(c):
+                try:
+                    from app.core.security import generate_trace_id
+                    from app.services import audit_service
+                    await audit_service.create_audit_record(
+                        generate_trace_id(),
+                        execution_detail=json.dumps({
+                            "action": "db.execute.fallback",
+                            "approval_request_id": _req.id, "conn_id": _req.conn_id,
+                            "env_tag": getattr(c, "env_tag", ""),
+                        }, ensure_ascii=False),
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
 
         try:
             action = (payload.get("action") or "sql").lower()
