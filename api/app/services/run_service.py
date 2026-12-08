@@ -217,6 +217,9 @@ async def append_step(run_id: int, agent: str, action: str, status: str = "runni
                       call_no: int = 1, depth: int = 0, tool: str | None = None) -> dict:
     if status not in STEP_STATUSES:
         raise ValueError(f"status 仅支持 {', '.join(STEP_STATUSES)}")
+    # P2 护栏：深度 + 调用次数（超限抛 AgentBudgetExceeded，由 API 转 429 并降级）
+    from app.services.agent_protocol import consume_call
+    await consume_call(run_id, depth=depth)
     async with async_session() as session:
         r = await session.get(DiagnosisRun, run_id)
         if r is None:
@@ -238,13 +241,24 @@ async def append_step(run_id: int, agent: str, action: str, status: str = "runni
         return step_to_dict(s)
 
 
-async def finish_step(step_id: int, status: str = "done", result_summary: str | None = None) -> dict | None:
+async def finish_step(step_id: int, status: str = "done", result_summary: str | None = None,
+                      tokens: int | None = None) -> dict | None:
     if status not in STEP_STATUSES:
         raise ValueError(f"status 仅支持 {', '.join(STEP_STATUSES)}")
+    from app.services.agent_protocol import consume_tokens
     async with async_session() as session:
         s = await session.get(AgentStep, step_id)
         if s is None:
             return None
+        if tokens:
+            try:
+                await consume_tokens(s.run_id, int(tokens))
+            except Exception as e:  # noqa: BLE001
+                s.status = "blocked"
+                s.result_summary = f"Token 预算超限：{e}"
+                s.finished_at = datetime.now()
+                await session.commit()
+                raise
         s.status = status
         if result_summary is not None:
             s.result_summary = result_summary

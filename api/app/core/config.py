@@ -82,6 +82,14 @@ class Settings(BaseSettings):
     #   ⚠️ 目标集群出不了外网时，把这里指向内网制品库/对象存储里的同名 jar。
     CODE_DECOMPILER_URL: str = "https://repo1.maven.org/maven2/org/benf/cfr/0.152/cfr-0.152.jar"
 
+    # Agent 互调护栏（P2，2026-12-08）：单故障预算
+    AGENT_RUN_MAX_DEPTH: int = 2          # 最大互调深度
+    AGENT_RUN_MAX_CALLS: int = 10         # 单故障最多调用次数
+    AGENT_RUN_MAX_SECONDS: int = 300      # 单故障最长耗时（5 分钟）
+    AGENT_RUN_MAX_TOKENS: int = 80000     # 单故障 Token 预算
+    AGENT_CALL_TIMEOUT_SECONDS: int = 60  # 单次 Agent 调用超时
+    AGENT_CALL_RETRIES: int = 1           # 单次调用重试次数
+
     # Agent 接入（M3 / P3）：镜像、镜像拉取凭据、网关对外地址
     #   AGENT_IMAGE：目标集群能拉到的镜像（构建见 agent/Dockerfile）
     AGENT_IMAGE: str = "harbor.efreight.cn/ops/autohealops-agent:0.2.21"
