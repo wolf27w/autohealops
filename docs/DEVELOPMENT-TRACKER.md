@@ -39,7 +39,7 @@
 | A2 | 统一审批引擎 | in_progress | 85% | A3/A4 | 泛化创建/decide/cancel/execute + 审批中心 UI；K8s/VM/发布执行器已接（2026-12-08），真实环境执行联调待做 |
 | A2-1 | approvals 泛化模型/迁移 | done | 100% | — | 迁移 `p1a2b2c3d4e5` + 回填 |
 | A2-2 | 状态机/四眼/参数哈希 | in_progress | 85% | A2-1 | 统一 decide + 自审批拦截 + params_hash 重算 |
-| A2-3 | 执行分发（db/k8s/vm/ticket/release） | in_progress | 55% | A2-2 | db/ticket/alert_repair 已接；k8s/vm/release 占位 |
+| A2-3 | 执行分发（db/k8s/vm/ticket/release） | in_progress | 90% | A2-2 | 五类执行器全接（2026-12-08）；真实环境执行联调待做 |
 | A2-4 | 审批中心 UI | done | 90% | A2-2 | 页面已完成；加签/转办沿用旧页 |
 | A3 | 项目权限 PDP | in_progress | 80% | C1 | hosts/db/apps 已接；resources 集群侧沿用原逻辑 |
 | A3-1 | `project_hosts`/`project_app_env` | done | 100% | — | 迁移 + 模型 + 绑定 API |
@@ -61,7 +61,7 @@
 | A1-1 | 生成脚本/静态加载 | done | 100% | — | `scripts/gen_gateway_routes.py` + `edge/routes.json` |
 | A1-2 | strict/fail-closed | done | 100% | A1-1 | `GATEWAY_ROUTE_STRICT` 启动即校验 |
 | B1 | AgentEndpoint 模型 | in_progress | 70% | A3 | 表/API/K8s 同步已落地；B2 安装向导待做 |
-| B2 | 接入向导 | in_progress | 90% | B1/B3 | 命令 API + 向导页面完成；真实 agent 联调待做 |
+| B2 | 接入向导 | in_progress | 75% | B1/B3 | 向导页面完成；K8s/Host 安装地址 404，需合并到集群/节点接入接口 |
 | B3 | Agent runtime 抽象 | pending | 15% | B1 | `internal/runtime` + 适配器 |
 | E1 | Docker adapter | pending | 0% | B3/C1 | 容器列表/启停/日志/stats |
 | E2 | Host/JAR adapter | pending | 30% | B3/C1 | systemd/JAR 生命周期 |
