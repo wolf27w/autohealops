@@ -39,6 +39,8 @@ async def list_runs(status: str = "", source: str = "", resource_type: str = "",
 
 @router.post("")
 async def create_run(payload: dict, user=Depends(require_any_user)):
+    # R3：允许只传 description（resource_type=auto 时自动识别），统一归一化后再校验
+    payload = svc.normalize_payload(payload)
     err = svc.validate_create(payload)
     if err:
         return _err(400, err)
