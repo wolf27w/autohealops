@@ -73,6 +73,15 @@ async def migrate_sessions(payload: dict | None = None, user=Depends(require_any
     return _ok(result, "迁移完成")
 
 
+@router.get("/{run_id}/trace")
+async def get_trace(run_id: int, user=Depends(require_any_user)):
+    """P5：全链路调用树（parent_step_id）+ 参数/返回/耗时/Token 汇总。"""
+    data = await svc.get_trace(run_id)
+    if data is None:
+        return _err(404, "Run 不存在")
+    return _ok(data)
+
+
 @router.get("/{run_id}/context")
 async def get_context(run_id: int, user=Depends(require_any_user)):
     """P3：Agent 共享 IncidentContext（只读）。"""
@@ -178,6 +187,8 @@ async def append_step(run_id: int, payload: dict, user=Depends(require_operator)
             call_no=int(payload.get("call_no") or 1),
             depth=int(payload.get("depth") or 0),
             tool=payload.get("tool"),
+            parent_step_id=payload.get("parent_step_id"),
+            params=payload.get("params") if isinstance(payload.get("params"), dict) else None,
         )
     except KeyError:
         return _err(404, "Run 不存在")
@@ -212,6 +223,8 @@ async def agent_call(run_id: int, payload: dict, user=Depends(require_operator))
         step = await svc.append_step(
             run_id=run_id, agent=call.from_agent, action=call.intent,
             status="running", call_no=call.call_no, depth=call.depth, tool=call.to_agent,
+            parent_step_id=payload.get("parent_step_id"),
+            params=call.payload if call.payload else None,
         )
     except KeyError:
         return _err(404, "Run 不存在")
@@ -232,6 +245,7 @@ async def finish_step(run_id: int, step_id: int, payload: dict, user=Depends(req
             step_id, status=payload.get("status", "done"),
             result_summary=payload.get("result_summary"),
             tokens=payload.get("tokens"),
+            result=payload.get("result") if isinstance(payload.get("result"), dict) else None,
         )
     except AgentBudgetExceeded as e:
         return _err(429, f"预算超限（{e.limit}）：{e.reason}")

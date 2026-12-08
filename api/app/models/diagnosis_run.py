@@ -61,6 +61,8 @@ class AgentStep(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     run_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    # P5：调用树父步骤（根步骤为空）
+    parent_step_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # coord / app / metric / log / db / kb / exec / synth ...
     agent: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
@@ -69,6 +71,10 @@ class AgentStep(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="running", server_default="running", index=True)
     action: Mapped[str] = mapped_column(Text, nullable=False)
     tool: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # P5：调用参数 / 返回 / Token 消耗
+    params_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     result_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

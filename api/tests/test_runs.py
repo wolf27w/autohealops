@@ -108,3 +108,21 @@ class TestNormalizePayload(unittest.TestCase):
     def test_explicit_title_kept(self):
         p = svc.normalize_payload({"title": "自定义", "description": "数据库死锁"})
         self.assertEqual(p["title"], "自定义")
+
+
+class TestTraceTree(unittest.TestCase):
+    def test_build_tree(self):
+        steps = [
+            {"id": 1, "seq": 1, "parent_step_id": None},
+            {"id": 2, "seq": 2, "parent_step_id": 1},
+            {"id": 3, "seq": 3, "parent_step_id": 2},
+            {"id": 4, "seq": 4, "parent_step_id": None},
+        ]
+        roots = svc.build_trace_tree(steps)
+        self.assertEqual([r["id"] for r in roots], [1, 4])
+        self.assertEqual(roots[0]["children"][0]["id"], 2)
+        self.assertEqual(roots[0]["children"][0]["children"][0]["id"], 3)
+
+    def test_orphan_becomes_root(self):
+        roots = svc.build_trace_tree([{"id": 5, "seq": 1, "parent_step_id": 99}])
+        self.assertEqual(roots[0]["id"], 5)
