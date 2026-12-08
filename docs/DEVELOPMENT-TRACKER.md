@@ -72,8 +72,8 @@
 
 | ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
 |---|---|---|---|---|---|
-| D1 | Orchestrator | pending | 35% | D2/D3 | 调度/合并未做；P1 消息协议 + P2 预算护栏已完成（2026-12-08） |
-| D2 | Evidence Bus | in_progress | 85% | A2 | 表/API/聚合/保留期完成；Agent 写入待接 |
+| D1 | Orchestrator | pending | 50% | D2/D3 | 调度/合并未做；P1 协议 + P2 护栏 + P3 Context/证据 + P4 收敛已完成（2026-12-08） |
+| D2 | Evidence Bus | in_progress | 90% | A2 | 表/API/聚合/保留期 + 去重完成；Agent 实际写入待接 |
 | D3 | App/DB Agent | pending | 40% | D2 | 封装现有工具 |
 | D4 | 深度诊断报告 | pending | 45% | D1/D3 | 判定 + 补采清单 |
 | F2 | 工单审批打通 | in_progress | 85% | A2 | 发起审批/回调/列表已接；关闭联动复用旧闭环 |
