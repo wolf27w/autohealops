@@ -243,7 +243,7 @@ R17 库 CDC、R41 vm-app 方向、R49/A6/P4 部署窗口、Oracle 无实机验�
 | RUN-04 | P5 全链路 trace（调用树/参数/耗时/Token） | P1 | done | `GET /runs/{id}/trace`：parent_step_id 树 + 参数/返回/耗时/Token 汇总（2026-12-08） |
 | RUN-05 | P6 类型驱动能力路由（k8s/docker/journalctl/JDBC/SSH） | P1 | done | `/runs/{id}/capabilities` + `check`；docker 标 unavailable（等 E1）（2026-12-08） |
 | RUN-06 | D3 App/DB Agent 封装 | P1 | done | `POST /runs/{id}/agents/{app|db}/collect`：只读工具→Step+findings（2026-12-08） |
-| RUN-07 | D4 深度诊断报告（根因/证据/回滚） | P1 | pending | 报告含证据引用与回滚建议 |
+| RUN-07 | D4 深度诊断报告（根因/证据/回滚） | P1 | done | `GET /runs/{id}/report`：根因/证据/时间线/缺口/回滚 + Markdown（2026-12-08） |
 
 ### 9.3 审批与数据库
 
