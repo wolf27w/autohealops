@@ -50,15 +50,13 @@ const LogSources = lazy(() => import('./pages/LogSources'))
 // 诊断与自愈
 const Runs = lazy(() => import('./pages/Runs'))
 const RunDetail = lazy(() => import('./pages/RunDetail'))
-const DiagnoseStrategy = lazy(() => import('./pages/DiagnoseStrategy'))
-const ApprovalCenter = lazy(() => import('./pages/ApprovalCenter'))
+const ApprovalHub = lazy(() => import('./pages/ApprovalHub'))
 const AutomationPolicy = lazy(() => import('./pages/AutomationPolicy'))
 const CustomTasks = lazy(() => import('./pages/CustomTasks'))
 const ReleaseHistory = lazy(() => import('./pages/ReleaseHistory'))
 const AgentTrace = lazy(() => import('./pages/AgentTrace'))
 const TimelinePage = lazy(() => import('./pages/TimelinePage'))
 const AgentEval = lazy(() => import('./pages/AgentEval'))
-const ExecutionsPage = lazy(() => import('./pages/ExecutionsPage'))       // H9/D5：执行与审批记录 → 只展示执行明细
 const ExecutionDetail = lazy(() => import('./pages/ExecutionDetail'))
 // 平台
 const ProjectResources = lazy(() => import('./pages/ProjectResources'))
@@ -180,15 +178,16 @@ export default function App() {
         <Route path="runs/:id" element={<RunDetail />} />
         {/* R7：应用诊断助手已下线，旧入口重定向到故障处理 */}
         <Route path="diagnose/agent" element={<Navigate to="/runs" replace />} />
-        <Route path="diagnose/strategy" element={guard('/diagnose/strategy', <DiagnoseStrategy />)} />
-        <Route path="diagnose/approvals" element={<ApprovalCenter />} />
+        <Route path="approvals" element={<ApprovalHub />} />
+        <Route path="diagnose/strategy" element={<Navigate to="/approvals?tab=rules" replace />} />
+        <Route path="diagnose/approvals" element={<Navigate to="/approvals?tab=center" replace />} />
         <Route path="diagnose/automation" element={guard('/diagnose/automation', <AutomationPolicy />)} />
         <Route path="diagnose/tasks" element={guard('/diagnose/tasks', <CustomTasks />)} />
         <Route path="diagnose/release" element={<ReleaseHistory />} />
         <Route path="diagnose/traces" element={guard('/diagnose/traces', <AgentTrace />)} />
         <Route path="diagnose/timeline" element={<TimelinePage />} />
         <Route path="diagnose/eval" element={guard('/diagnose/eval', <AgentEval />)} />
-        <Route path="diagnose/executions" element={<ExecutionsPage />} />
+        <Route path="diagnose/executions" element={<Navigate to="/approvals?tab=executions" replace />} />
         <Route path="diagnose/executions/:planId" element={<ExecutionDetail />} />
 
         {/* ===== 平台 ===== */}
