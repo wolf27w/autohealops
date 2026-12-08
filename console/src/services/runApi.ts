@@ -46,6 +46,19 @@ export interface Run {
   /** 详情接口返回的步骤列表 */
   steps?: AgentStep[]
   agent_steps?: AgentStep[]
+  /** R5：当前用户在该 Run 上的追问会话 id */
+  session_id?: number | null
+}
+
+/** 诊断会话消息（追问抽屉复用现有诊断助手消息结构） */
+export interface RunMessage {
+  id: number
+  role: 'user' | 'assistant' | 'tool' | string
+  content?: string
+  tool_name?: string
+  tool_args?: string
+  tool_output?: string
+  created_at?: string
 }
 
 export interface RunListResult {
@@ -95,3 +108,14 @@ export const updateRunStep = (runId: number | string, stepId: number | string, d
 
 export const resolveRun = (runId: number | string, data: ResolveRunPayload) =>
   unwrap<Run>(api.post(`/runs/${runId}/resolve`, data))
+
+// ===== R5：报告内追问（复用诊断助手会话） =====
+
+export const openRunSession = (runId: number | string) =>
+  unwrap<{ session_id: number; reused: boolean }>(api.post(`/runs/${runId}/session`))
+
+export const listSessionMessages = (sessionId: number | string) =>
+  unwrap<RunMessage[]>(api.get(`/agent/sessions/${sessionId}/messages`))
+
+export const sendSessionMessage = (sessionId: number | string, content: string) =>
+  unwrap<{ diagnosing: boolean }>(api.post(`/agent/sessions/${sessionId}/messages`, { content }))
