@@ -64,7 +64,14 @@ echo "== 3) 重启 api-server（只杀监听） =="
 pids=$(lsof -tiTCP:8080 -sTCP:LISTEN -n -P 2>/dev/null)
 if [ -n "$pids" ]; then kill $pids 2>/dev/null; echo "  停 api-server ($pids)"; fi
 wait_port_free 8080 || { echo "  ✗ 8080 未释放"; exit 1; }
-( cd "$ROOT/api-server" && nohup ./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080 --timeout-graceful-shutdown 8 >> "$LOG_DIR/api-server.log" 2>&1 & )
+# Agent 网关模式：本地有独立 agent-tunnel（9096 在听）时必须用 remote，
+# 否则 api-server 会在本进程再起一个 9095 网关，agent 连到旧 hub、接口全部隧道超时。
+GW_MODE="${AGENT_GATEWAY_MODE:-}"
+if [ -z "$GW_MODE" ]; then
+  if port_listening 9096; then GW_MODE=remote; else GW_MODE=inproc; fi
+fi
+echo "  agent gateway mode: $GW_MODE"
+( cd "$ROOT/api-server" && AGENT_GATEWAY_MODE="$GW_MODE" AGENT_GATEWAY_INTERNAL_ADDR="${AGENT_GATEWAY_INTERNAL_ADDR:-127.0.0.1:9096}" nohup ./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080 --timeout-graceful-shutdown 8 >> "$LOG_DIR/api-server.log" 2>&1 & )
 wait_port_up 8080 && echo "  ✓ api-server :8080 UP" || { echo "  ✗ api-server 启动失败（见 logs/api-server.log）"; exit 1; }
 
 if [ "$DO_FE" = 1 ]; then
