@@ -26,6 +26,8 @@ class Finding(Base):
     query_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     result_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     result_ref: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # P3：证据去重键（同一故障同一取证不重复入库）
+    dedup_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     confidence: Mapped[float] = mapped_column(Numeric(4, 3), default=0, server_default="0")
     hypothesis: Mapped[str | None] = mapped_column(Text, nullable=True)
     next_queries_json: Mapped[str | None] = mapped_column(Text, nullable=True)

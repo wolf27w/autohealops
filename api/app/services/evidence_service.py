@@ -3,6 +3,7 @@
 
 所有写库文本先过 `mask_sensitive`（密码/token/secret/Bearer），避免凭据进证据库。
 """
+import hashlib
 import json
 import re
 from datetime import datetime, timedelta
@@ -46,18 +47,41 @@ def _confidence(value) -> float:
     return min(1.0, max(0.0, v))
 
 
+def compute_dedup_key(incident_id: str, agent: str, source: str, query_text=None,
+                      target=None) -> str:
+    """证据去重键：同一故障 + 同一 Agent + 同源 + 同一查询/目标 → 视为重复。纯函数。"""
+    raw = "|".join([
+        (incident_id or "").strip(),
+        (agent or "").strip(),
+        (source or "").strip(),
+        json.dumps(query_text, ensure_ascii=False, sort_keys=True, default=str) if query_text else "",
+        json.dumps(target, ensure_ascii=False, sort_keys=True, default=str) if target else "",
+    ])
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+
+
 async def create_finding(incident_id: str, trace_id: str, agent: str, source: str,
                          target=None, query_text: str | None = None,
                          result_summary: str | None = None, result_ref: str | None = None,
                          confidence: float = 0, hypothesis: str | None = None,
-                         next_queries=None, risk: str = "low") -> int:
+                         next_queries=None, risk: str = "low", dedup: bool = True) -> int:
     if not incident_id or not trace_id:
         raise ValueError("incident_id/trace_id 必填")
     if agent not in AGENTS:
         raise ValueError(f"agent 必须是 {'/'.join(AGENTS)}")
     if risk not in RISK_LEVELS:
         risk = "low"
+    dk = compute_dedup_key(incident_id, agent, source, query_text, target)
     async with async_session() as session:
+        if dedup:
+            existing = (await session.execute(
+                select(Finding.id).where(
+                    Finding.incident_id == incident_id.strip(),
+                    Finding.dedup_key == dk,
+                ).order_by(Finding.id.desc()).limit(1)
+            )).scalar_one_or_none()
+            if existing:
+                return int(existing)
         row = Finding(
             incident_id=incident_id.strip(),
             trace_id=trace_id.strip(),
@@ -71,6 +95,7 @@ async def create_finding(incident_id: str, trace_id: str, agent: str, source: st
             hypothesis=_dump(hypothesis, 4000),
             next_queries_json=_dump(next_queries, 4000),
             risk=risk,
+            dedup_key=dk,
         )
         session.add(row)
         await session.commit()
