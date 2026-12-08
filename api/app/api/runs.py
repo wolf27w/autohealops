@@ -97,6 +97,30 @@ async def check_capability(run_id: int, payload: dict, user=Depends(require_oper
     return _ok({"allowed": True, "capability": cap, "resource_type": data["resource_type"]})
 
 
+@router.post("/{run_id}/agents/{agent}/collect")
+async def agent_collect(run_id: int, agent: str, payload: dict | None = None,
+                        user=Depends(require_operator)):
+    """D3：执行一次 App/DB Agent 取证（只读工具），结果写 trace + findings。"""
+    if agent not in ("app", "db"):
+        return _err(400, "agent 仅支持 app / db")
+    from app.services import agent_runner_service
+
+    body = payload or {}
+    tools = None
+    if isinstance(body.get("tools"), list) and body["tools"]:
+        tools = []
+        for item in body["tools"]:
+            if isinstance(item, str):
+                tools.append((item, {}))
+            elif isinstance(item, dict) and item.get("name"):
+                tools.append((str(item["name"]), item.get("args") if isinstance(item.get("args"), dict) else {}))
+    try:
+        data = await agent_runner_service.run_agent(run_id, agent, tools)
+    except KeyError:
+        return _err(404, "Run 不存在")
+    return _ok(data)
+
+
 @router.get("/{run_id}/trace")
 async def get_trace(run_id: int, user=Depends(require_any_user)):
     """P5：全链路调用树（parent_step_id）+ 参数/返回/耗时/Token 汇总。"""
