@@ -5,9 +5,10 @@ import { useNavigate, useParams } from 'react-router-dom'
 import {
   Button, Card, Descriptions, Empty, Progress, Space, Spin, Tag, Timeline, Typography, message,
 } from 'antd'
-import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, MessageOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { AgentStep, Run, RunResourceType, RunSource, RunStatus, StepStatus } from '../services/runApi'
 import { getRun } from '../services/runApi'
+import RunChatDrawer from '../components/RunChatDrawer'
 
 const { Paragraph } = Typography
 
@@ -94,6 +95,7 @@ export default function RunDetail() {
   const navigate = useNavigate()
   const [run, setRun] = useState<Run | null>(null)
   const [loading, setLoading] = useState(true)
+  const [chatOpen, setChatOpen] = useState(false)
 
   const load = useCallback((silent = false) => {
     if (!id) return
@@ -160,6 +162,7 @@ export default function RunDetail() {
         extra={
           <Space>
             <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/runs')}>返回列表</Button>
+            {run ? <Button icon={<MessageOutlined />} onClick={() => setChatOpen(true)}>追问</Button> : null}
             <Button icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>
           </Space>
         }
@@ -223,6 +226,8 @@ export default function RunDetail() {
           </Card>
         </>
       ) : null}
+
+      <RunChatDrawer open={chatOpen} run={run} onClose={() => setChatOpen(false)} />
     </div>
   )
 }

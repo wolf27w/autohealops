@@ -27,6 +27,8 @@ class DiagnosisSession(Base):
     # 类别（2026-11-11 老板口径）：app=应用 / node=节点 / db=数据库 / cluster=集群；
     # 会话标题带类别前缀，让「应用诊断助手」里的条目一眼能分清是哪类问题
     category: Mapped[str] = mapped_column(String(20), default="app", server_default="app", index=True)
+    # R5：绑定故障处理 Run（报告内追问；会话 ↔ Run 可互相跳转）
+    run_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     # 由告警转来时记下告警 id（闭环：会话 ↔ 告警互相可跳转）
     alert_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     # active=进行中 / closed=已闭环（处理完成，落盘知识库）

@@ -10,8 +10,11 @@
 - POST   /api/v1/runs/{id}/fail     失败
 """
 from fastapi import APIRouter, Depends
+from sqlalchemy import select
 
+from app.core.database import async_session
 from app.middleware.permission import require_any_user, require_operator
+from app.models import DiagnosisSession
 from app.services import run_service as svc
 
 router = APIRouter(prefix="/api/v1/runs")
@@ -56,7 +59,64 @@ async def get_run(run_id: int, user=Depends(require_any_user)):
     run = await svc.get_run(run_id)
     if run is None:
         return _err(404, "Run 不存在")
+    # R5：附带当前用户在该 Run 上的追问会话（没有则为 None）
+    async with async_session() as session:
+        sess = (await session.execute(
+            select(DiagnosisSession)
+            .where(DiagnosisSession.run_id == run_id, DiagnosisSession.user_id == user.id)
+            .order_by(DiagnosisSession.id.desc())
+            .limit(1)
+        )).scalar_one_or_none()
+    run["session_id"] = sess.id if sess else None
     return _ok(run)
+
+
+_RUN_CATEGORY = {"k8s": "app", "docker": "app", "jar": "app", "db": "db", "node": "node"}
+
+
+@router.post("/{run_id}/session")
+async def open_run_session(run_id: int, user=Depends(require_any_user)):
+    """R5：打开（或复用）该 Run 的追问会话。
+
+    会话绑定 run_id，复用现有诊断助手多轮对话能力；前端随后走
+    /api/v1/agent/sessions/{id}/messages 收发消息。
+    """
+    run = await svc.get_run(run_id, include_steps=False)
+    if run is None:
+        return _err(404, "Run 不存在")
+    async with async_session() as session:
+        existing = (await session.execute(
+            select(DiagnosisSession)
+            .where(DiagnosisSession.run_id == run_id, DiagnosisSession.user_id == user.id)
+            .order_by(DiagnosisSession.id.desc())
+            .limit(1)
+        )).scalar_one_or_none()
+        if existing is not None:
+            return _ok({"session_id": existing.id, "reused": True})
+
+        target = run.get("target") or {}
+        try:
+            cluster_id = int(target.get("cluster_id") or 0)
+        except (TypeError, ValueError):
+            cluster_id = 0
+        sess = DiagnosisSession(
+            user_id=user.id,
+            cluster_id=cluster_id,
+            namespace=str(target.get("namespace") or ""),
+            pod_name=str(target.get("name") or run.get("object_name") or ""),
+            service=str(target.get("deployment") or target.get("name") or ""),
+            container=str(target.get("container") or ""),
+            title=f"Run #{run_id} 追问：{run.get('title') or ''}"[:200],
+            status="active",
+            category=_RUN_CATEGORY.get(str(run.get("resource_type") or ""), "app"),
+            alert_id=run.get("alert_id"),
+            run_id=run_id,
+            source="agent",
+        )
+        session.add(sess)
+        await session.commit()
+        await session.refresh(sess)
+        return _ok({"session_id": sess.id, "reused": False})
 
 
 @router.post("/{run_id}/steps")
