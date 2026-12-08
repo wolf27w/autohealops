@@ -29,7 +29,7 @@ def agent_image() -> str:
 
 def build_install(runtime_type: str, token: str | None = None,
                   platform: str | None = None, https_base: str | None = None,
-                  image: str | None = None) -> dict:
+                  image: str | None = None, cluster_id: int | None = None) -> dict:
     """返回 {runtime_type, platform, token, command, notes}。"""
     tunnel = platform or platform_tunnel()
     base = (https_base or platform_https()).rstrip("/")
@@ -37,7 +37,12 @@ def build_install(runtime_type: str, token: str | None = None,
     tk = token or "<token>"
 
     if runtime_type == "k8s":
-        command = f"kubectl apply -f {base}/install/agent.yaml?token={tk}&runtime=k8s"
+        # A-4：不新增 /install 根路径；K8s 安装清单统一由集群接入接口签发
+        if not cluster_id:
+            raise ValueError(
+                "K8s 接入请使用「集群管理 → 添加集群 → Agent 接入」；"
+                "当前 endpoint 未关联集群，无法生成安装清单")
+        command = f"kubectl apply -f {base}/api/v1/clusters/{int(cluster_id)}/agent/install.yaml?token={tk}"
         notes = [
             "需要集群出站访问 agent 隧道（默认 9095）",
             "安装清单由 api-server 按接入令牌签发，令牌可吊销",
@@ -69,20 +74,10 @@ def build_install(runtime_type: str, token: str | None = None,
             "需要开放出站 9095 到平台",
         ]
     elif runtime_type == "host":
-        command = (
-            f"curl -fsSL {base}/install/agent.sh | sudo bash -s -- \\\n"
-            f"  --runtime host --platform {tunnel} --token {tk}"
-        )
-        notes = [
-            "安装后注册 systemd 服务 autohealops-agent",
-            "需要开放出站 9095 到平台",
-            "systemd unit:\n"
-            "[Unit]\nDescription=AutoHealOps Agent\nAfter=network.target\n\n"
-            "[Service]\nEnvironment=AGENT_RUNTIME=host\n"
-            f"Environment=AGENT_PLATFORM={tunnel}\nEnvironment=AGENT_TOKEN={tk}\n"
-            "ExecStart=/usr/local/bin/autohealops-agent\nRestart=always\n\n"
-            "[Install]\nWantedBy=multi-user.target",
-        ]
+        # A-4：/install/agent.sh 尚未提供，先不返回不可执行命令
+        raise ValueError(
+            "Host 接入脚本尚未提供，请使用「节点管理 → 接入主机」；"
+            "或先用 Docker runtime 部署 agent")
     else:
         raise ValueError(f"不支持的 runtime_type：{runtime_type}")
 
