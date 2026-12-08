@@ -12,10 +12,12 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.database import async_session
 from app.middleware.permission import require_any_user, require_operator
 from app.models import DiagnosisSession
 from app.services import run_service as svc
+from app.services.agent_protocol import AgentBudgetExceeded, AgentCall, snapshot as budget_snapshot, validate_call
 
 router = APIRouter(prefix="/api/v1/runs")
 
@@ -151,9 +153,48 @@ async def append_step(run_id: int, payload: dict, user=Depends(require_operator)
         )
     except KeyError:
         return _err(404, "Run 不存在")
+    except AgentBudgetExceeded as e:
+        return _err(429, f"预算超限（{e.limit}）：{e.reason}")
     except ValueError as e:
         return _err(400, str(e))
     return _ok(step)
+
+
+@router.post("/{run_id}/agent-calls")
+async def agent_call(run_id: int, payload: dict, user=Depends(require_operator)):
+    """P1/P2：Agent 互调统一入口（记录步骤 + 预算校验）。
+
+    body: {from_agent, to_agent, intent, payload?, depth?, call_no?, timeout_s?, retries?}
+    """
+    call = AgentCall(
+        run_id=run_id,
+        from_agent=str(payload.get("from_agent") or ""),
+        to_agent=str(payload.get("to_agent") or ""),
+        intent=str(payload.get("intent") or ""),
+        payload=payload.get("payload") if isinstance(payload.get("payload"), dict) else {},
+        depth=int(payload.get("depth") or 0),
+        call_no=int(payload.get("call_no") or 1),
+        timeout_s=payload.get("timeout_s"),
+        retries=payload.get("retries"),
+    )
+    err = validate_call(call)
+    if err:
+        return _err(400, err)
+    try:
+        step = await svc.append_step(
+            run_id=run_id, agent=call.from_agent, action=call.intent,
+            status="running", call_no=call.call_no, depth=call.depth, tool=call.to_agent,
+        )
+    except KeyError:
+        return _err(404, "Run 不存在")
+    except AgentBudgetExceeded as e:
+        return _err(429, f"预算超限（{e.limit}）：{e.reason}")
+    except ValueError as e:
+        return _err(400, str(e))
+    return _ok({"step": step, "budget": await budget_snapshot(run_id), "protocol": {
+        "timeout_s": call.timeout_s or getattr(settings, "AGENT_CALL_TIMEOUT_SECONDS", 60),
+        "retries": call.retries if call.retries is not None else getattr(settings, "AGENT_CALL_RETRIES", 1),
+    }})
 
 
 @router.patch("/{run_id}/steps/{step_id}")
@@ -162,7 +203,10 @@ async def finish_step(run_id: int, step_id: int, payload: dict, user=Depends(req
         step = await svc.finish_step(
             step_id, status=payload.get("status", "done"),
             result_summary=payload.get("result_summary"),
+            tokens=payload.get("tokens"),
         )
+    except AgentBudgetExceeded as e:
+        return _err(429, f"预算超限（{e.limit}）：{e.reason}")
     except ValueError as e:
         return _err(400, str(e))
     if step is None:
