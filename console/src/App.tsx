@@ -49,6 +49,8 @@ const OnDuty = lazy(() => import('./pages/OnDuty'))
 const LogSources = lazy(() => import('./pages/LogSources'))
 // 诊断与自愈
 const AgentChat = lazy(() => import('./pages/AgentChat'))
+const Runs = lazy(() => import('./pages/Runs'))
+const RunDetail = lazy(() => import('./pages/RunDetail'))
 const DiagnoseStrategy = lazy(() => import('./pages/DiagnoseStrategy'))
 const ApprovalCenter = lazy(() => import('./pages/ApprovalCenter'))
 const AutomationPolicy = lazy(() => import('./pages/AutomationPolicy'))
@@ -175,6 +177,8 @@ export default function App() {
         <Route path="alerts/sources" element={guard('/alerts/sources', <LogSources />)} />
 
         {/* ===== 诊断与自愈 ===== */}
+        <Route path="runs" element={<Runs />} />
+        <Route path="runs/:id" element={<RunDetail />} />
         <Route path="diagnose/agent" element={<AgentChat />} />
         <Route path="diagnose/strategy" element={guard('/diagnose/strategy', <DiagnoseStrategy />)} />
         <Route path="diagnose/approvals" element={<ApprovalCenter />} />
