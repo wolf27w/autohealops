@@ -121,6 +121,16 @@ async def agent_collect(run_id: int, agent: str, payload: dict | None = None,
     return _ok(data)
 
 
+@router.get("/{run_id}/report")
+async def get_report(run_id: int, user=Depends(require_any_user)):
+    """D4：深度诊断报告（根因/证据/时间线/缺口/回滚建议）。"""
+    from app.services.diagnosis_report_service import build_report
+    data = await build_report(run_id)
+    if data is None:
+        return _err(404, "Run 不存在")
+    return _ok(data)
+
+
 @router.get("/{run_id}/trace")
 async def get_trace(run_id: int, user=Depends(require_any_user)):
     """P5：全链路调用树（parent_step_id）+ 参数/返回/耗时/Token 汇总。"""
