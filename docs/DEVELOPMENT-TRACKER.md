@@ -36,7 +36,7 @@
 
 | ID | 任务 | 状态 | 进度 | 依赖 | 下一步 |
 |---|---|---|---|---|---|
-| A2 | 统一审批引擎 | in_progress | 65% | A3/A4 | 泛化创建/decide/cancel/execute 已落地；K8s/VM/发布执行器待接 |
+| A2 | 统一审批引擎 | in_progress | 85% | A3/A4 | 泛化创建/decide/cancel/execute + 审批中心 UI；K8s/VM/发布执行器已接（2026-12-08），真实环境执行联调待做 |
 | A2-1 | approvals 泛化模型/迁移 | done | 100% | — | 迁移 `p1a2b2c3d4e5` + 回填 |
 | A2-2 | 状态机/四眼/参数哈希 | in_progress | 85% | A2-1 | 统一 decide + 自审批拦截 + params_hash 重算 |
 | A2-3 | 执行分发（db/k8s/vm/ticket/release） | in_progress | 55% | A2-2 | db/ticket/alert_repair 已接；k8s/vm/release 占位 |
@@ -94,7 +94,7 @@
 | G1 | Code Agent | pending | 0% | D2 | 仓库索引/堆栈映射 |
 | G2 | Security Agent | pending | 0% | D2 | SAST/SCA/镜像 |
 | G3 | 跨域闭环 | pending | 0% | G1/G2 | 统一 trace |
-| F3 | 发布审批 | pending | 55% | A2 | `app_release` 审批 |
+| F3 | 发布审批 | pending | 70% | A2 | `app_release` 执行器已接 Jenkins（2026-12-08）；发布前检查/回滚联动待做 |
 
 ### 持续
 

@@ -393,14 +393,17 @@ async def _run_manual_assist(approval: Approval) -> str:
 
 @register("k8s_change")
 async def _run_k8s_change(approval: Approval) -> str:
-    raise NotImplementedError("k8s_change 执行器待接入（Phase 2）")
+    from app.services import k8s_change_service
+    return await k8s_change_service.execute(approval)
 
 
 @register("vm_change")
 async def _run_vm_change(approval: Approval) -> str:
-    raise NotImplementedError("vm_change 执行器待接入（Phase 2 E2）")
+    from app.services import vm_change_service
+    return await vm_change_service.execute(approval)
 
 
 @register("app_release")
 async def _run_app_release(approval: Approval) -> str:
-    raise NotImplementedError("app_release 执行器待接入（Phase 5 F3）")
+    from app.services import app_release_service
+    return await app_release_service.execute(approval)
