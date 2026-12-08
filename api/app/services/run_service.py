@@ -186,6 +186,7 @@ async def get_run(run_id: int, include_steps: bool = True) -> dict | None:
 
 async def list_runs(status: str | None = None, source: str | None = None,
                     resource_type: str | None = None, project_id: int | None = None,
+                    include_archived: bool = False,
                     page: int = 1, page_size: int = 20) -> dict:
     page = max(1, page)
     page_size = max(1, min(page_size, 100))
@@ -199,6 +200,14 @@ async def list_runs(status: str | None = None, source: str | None = None,
             stmt = stmt.where(DiagnosisRun.resource_type == resource_type)
         if project_id is not None:
             stmt = stmt.where(DiagnosisRun.project_id == project_id)
+        if not include_archived:
+            # R7 迁移进来的历史诊断会话（target 带 session_id、已归档）默认不展示，
+            # 避免把旧的「巡检」会话当成新故障刷屏；需要看历史时显式打开。
+            from sqlalchemy import and_, not_
+            stmt = stmt.where(not_(and_(
+                DiagnosisRun.status == "resolved",
+                DiagnosisRun.target_json.like('%"session_id"%'),
+            )))
         total = (await session.execute(
             select(func.count()).select_from(stmt.subquery())
         )).scalar() or 0

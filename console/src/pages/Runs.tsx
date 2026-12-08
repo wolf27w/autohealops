@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ColumnsType } from 'antd/es/table'
 import {
-  Button, Card, Form, Input, Modal, Progress, Select, Space, Table, Tag, message,
+  Button, Card, Checkbox, Form, Input, Modal, Progress, Select, Space, Table, Tag, message,
 } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { CreateRunPayload, Run, RunResourceType, RunSource, RunStatus } from '../services/runApi'
@@ -63,6 +63,7 @@ export default function Runs() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined)
   const [sourceFilter, setSourceFilter] = useState<string | undefined>(undefined)
   const [resourceFilter, setResourceFilter] = useState<string | undefined>(undefined)
+  const [showArchived, setShowArchived] = useState(false)
 
   const [modalOpen, setModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -74,6 +75,7 @@ export default function Runs() {
       status: statusFilter,
       source: sourceFilter,
       resource_type: resourceFilter,
+      include_archived: showArchived,
       page,
       page_size: pageSize,
     })
@@ -85,7 +87,7 @@ export default function Runs() {
       .finally(() => {
         if (!silent) setLoading(false)
       })
-  }, [statusFilter, sourceFilter, resourceFilter, page, pageSize])
+  }, [statusFilter, sourceFilter, resourceFilter, showArchived, page, pageSize])
 
   useEffect(() => { load() }, [load])
 
@@ -227,6 +229,9 @@ export default function Runs() {
             options={RESOURCE_TYPE_OPTIONS}
             onChange={(v) => { setResourceFilter(v); setPage(1) }}
           />
+          <Checkbox checked={showArchived} onChange={(e) => { setShowArchived(e.target.checked); setPage(1) }}>
+            显示历史归档
+          </Checkbox>
           <Button onClick={resetFilters}>重置</Button>
         </Space>
 
