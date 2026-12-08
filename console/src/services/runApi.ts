@@ -20,6 +20,10 @@ export interface AgentStep {
   action?: string
   tool?: string
   result_summary?: string
+  params?: unknown
+  result?: unknown
+  tokens?: number
+  duration_ms?: number | null
   started_at?: string
   finished_at?: string
 }
@@ -126,3 +130,34 @@ export const rerunRun = (runId: number | string) =>
 
 export const rebuildRun = (runId: number | string, action: 'rolling_restart' | 'delete_pod') =>
   unwrap<{ approval_id: number; existed: boolean }>(api.post(`/runs/${runId}/rebuild`, { action }))
+
+// ===== P5 / D4：调用树与诊断报告 =====
+
+export interface TraceNode extends AgentStep {
+  children: TraceNode[]
+}
+
+export interface RunTrace {
+  run_id: number
+  status: string
+  summary: { steps: number; tokens: number; duration_ms: number }
+  tree: TraceNode[]
+}
+
+export interface RunReport {
+  run_id: number
+  title: string
+  resource_type: string
+  object_name?: string
+  status: string
+  confidence: number
+  root_cause: string
+  evidence: { id: number; agent: string; source: string; summary: string; confidence: number; risk?: string }[]
+  timeline: { seq: number; agent: string; action: string; status: string; duration_ms?: number; tokens?: number }[]
+  gaps: { missing: string[]; score: number; recommendations: string[] }
+  rollback: string[]
+  markdown: string
+}
+
+export const getRunTrace = (id: number | string) => unwrap<RunTrace>(api.get(`/runs/${id}/trace`))
+export const getRunReport = (id: number | string) => unwrap<RunReport>(api.get(`/runs/${id}/report`))
