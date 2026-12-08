@@ -53,9 +53,7 @@ export const NAV: NavGroup[] = [
       { key: '/diagnose/automation', label: '自动化策略', icon: 'ControlOutlined', minRole: 'admin' },
       { key: '/diagnose/tasks', label: '定时与批量任务', icon: 'ClockCircleOutlined', minRole: 'admin' },
       { key: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined' },
-      { key: '/diagnose/traces', label: 'Agent 运行轨迹', icon: 'NodeIndexOutlined' },
-      { key: '/diagnose/timeline', label: '对象时间线', icon: 'NodeIndexOutlined' },
-      { key: '/diagnose/eval', label: '诊断质量评估', icon: 'AuditOutlined' },
+      { key: '/diagnose/insights', label: '诊断分析', icon: 'NodeIndexOutlined' },
     ],
   },
   {
