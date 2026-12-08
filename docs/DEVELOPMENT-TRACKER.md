@@ -51,7 +51,7 @@
 | A4-3 | outbox 重试 | in_progress | 70% | — | 表 + 消费者已建；待业务接入 topic |
 | C1 | Application 模型 | in_progress | 80% | A3 | 后端 + 前端应用中心完成；运行时探测待接 |
 | C1-1 | applications 表/模型 | done | 100% | — | 迁移 + 模型 |
-| C1-2 | 应用 API/UI | in_progress | 80% | C1-1 | CRUD + 4 runtime 表单完成；健康探测占位 |
+| C1-2 | 应用 API/UI | in_progress | 90% | C1-1 | CRUD + 4 runtime 表单；K8s/JAR 真实健康探测已接（2026-12-08），docker/swarm 待 adapter |
 
 ### Phase 2
 
