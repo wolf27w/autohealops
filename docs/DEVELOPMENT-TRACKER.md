@@ -48,7 +48,7 @@
 | A4 | 一致性与幂等 | in_progress | 60% | — | 工单/审批创建已接 Idempotency-Key；执行幂等已由条件更新保证 |
 | A4-1 | 告警 active key | done | 100% | — | 复用 `alerts.dedup_key` 生成列（实现偏差已记录） |
 | A4-2 | 工单/审批/执行幂等 | in_progress | 65% | A2 | 工单/外部建单/审批创建已接幂等键 |
-| A4-3 | outbox 重试 | in_progress | 70% | — | 表 + 消费者已建；待业务接入 topic |
+| A4-3 | outbox 重试 | in_progress | 90% | — | 首个真实 topic `approval.finished` → 站内通知发起人（2026-12-08）；更多 topic 待接 |
 | C1 | Application 模型 | in_progress | 80% | A3 | 后端 + 前端应用中心完成；运行时探测待接 |
 | C1-1 | applications 表/模型 | done | 100% | — | 迁移 + 模型 |
 | C1-2 | 应用 API/UI | in_progress | 90% | C1-1 | CRUD + 4 runtime 表单；K8s/JAR 真实健康探测已接（2026-12-08），docker/swarm 待 adapter |

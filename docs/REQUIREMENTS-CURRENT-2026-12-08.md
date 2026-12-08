@@ -269,7 +269,7 @@ R17 库 CDC、R41 vm-app 方向、R49/A6/P4 部署窗口、Oracle 无实机验�
 | RT-05 | E4 应用生命周期 | P1 | pending | 跨 runtime 启停/发布/回滚 |
 | RT-06 | B4 证书 90 天续期 + CRL | P1 | pending | 到期前自动续期，可吊销 |
 | RT-07 | H1 TCP 隧道 hub/API 侧 | P2 | partial | 平台侧可发起隧道连接 |
-| INF-01 | A4-3 outbox 接真实 topic | P0 | pending | ticket_created → 通知可重试 |
+| INF-01 | A4-3 outbox 接真实 topic | P0 | done | `approval.finished` → 站内通知发起人，已冒烟（sent=1） |
 | INF-02 | A1 网关 strict 上线验证 | P0 | pending | 缺路由拒绝启动 |
 | INF-03 | A5 凭据轮换/镜像扫描/SBOM/签名 | P1 | partial | 供应链检查接入 CI |
 | INF-04 | A6 SLO/OTel/平台自告警 | P1 | pending | SLO 看板与自监控 |
