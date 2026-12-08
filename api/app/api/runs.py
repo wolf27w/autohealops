@@ -73,6 +73,30 @@ async def migrate_sessions(payload: dict | None = None, user=Depends(require_any
     return _ok(result, "迁移完成")
 
 
+@router.get("/{run_id}/capabilities")
+async def get_capabilities(run_id: int, user=Depends(require_any_user)):
+    """P6：当前 Run 资源类型允许的能力清单。"""
+    from app.services import capability_router_service as router
+    data = await router.for_run(run_id)
+    if data is None:
+        return _err(404, "Run 不存在")
+    return _ok(data)
+
+
+@router.post("/{run_id}/capabilities/check")
+async def check_capability(run_id: int, payload: dict, user=Depends(require_operator)):
+    """P6：校验某能力是否允许（不允许返回 403）。"""
+    from app.services import capability_router_service as router
+    data = await router.for_run(run_id)
+    if data is None:
+        return _err(404, "Run 不存在")
+    cap = str(payload.get("capability") or "").strip()
+    decision = router.check(data["resource_type"], cap)
+    if not decision.allowed:
+        return _err(403, decision.reason)
+    return _ok({"allowed": True, "capability": cap, "resource_type": data["resource_type"]})
+
+
 @router.get("/{run_id}/trace")
 async def get_trace(run_id: int, user=Depends(require_any_user)):
     """P5：全链路调用树（parent_step_id）+ 参数/返回/耗时/Token 汇总。"""
