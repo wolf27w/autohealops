@@ -166,12 +166,15 @@ async def create_db_approval(payload: dict, user=Depends(require_operator)):
         c = await session.get(DBConnection, conn_id)
         if not c:
             return {"code": 404, "message": "连接不存在", "data": None}
-        req = await db_approval_service.create_request(
-            session, conn_id=conn_id, kind=kind, payload=stored,
-            requested_by=getattr(user, "username", "") or "",
-            execute_mode=execute_mode, scheduled_at=payload.get("scheduled_at"),
-            conn_name=c.name or "", db_name=c.database or "",
-        )
+        try:
+            req = await db_approval_service.create_request(
+                session, conn_id=conn_id, kind=kind, payload=stored,
+                requested_by=getattr(user, "username", "") or "",
+                execute_mode=execute_mode, scheduled_at=payload.get("scheduled_at"),
+                conn_name=c.name or "", db_name=c.database or "",
+            )
+        except ValueError as e:
+            return {"code": 400, "message": str(e), "data": None}
     return {"code": 200, "message": "success", "data": {"id": req.id}}
 
 
