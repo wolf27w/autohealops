@@ -72,6 +72,33 @@ async def migrate_sessions(payload: dict | None = None, user=Depends(require_any
     return _ok(result, "迁移完成")
 
 
+@router.get("/{run_id}/context")
+async def get_context(run_id: int, user=Depends(require_any_user)):
+    """P3：Agent 共享 IncidentContext（只读）。"""
+    from app.services.incident_context_service import get_context as _ctx
+
+    data = await _ctx(run_id)
+    if data is None:
+        return _err(404, "Run 不存在")
+    return _ok(data)
+
+
+@router.post("/{run_id}/converge")
+async def converge(run_id: int, payload: dict | None = None, user=Depends(require_operator)):
+    """P4：Lead 收敛判定（默认只评估；apply=true 时充分则写结论、不足则记录缺口）。"""
+    from app.services.convergence_service import converge as _converge
+
+    body = payload or {}
+    try:
+        threshold = float(body.get("threshold") or 80)
+    except (TypeError, ValueError):
+        threshold = 80.0
+    data = await _converge(run_id, threshold=max(0.0, min(threshold, 100.0)), apply=bool(body.get("apply")))
+    if data is None:
+        return _err(404, "Run 不存在")
+    return _ok(data)
+
+
 @router.get("/{run_id}")
 async def get_run(run_id: int, user=Depends(require_any_user)):
     run = await svc.get_run(run_id)
