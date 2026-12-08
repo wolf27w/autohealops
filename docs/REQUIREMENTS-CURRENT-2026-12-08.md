@@ -210,3 +210,82 @@ R17 库 CDC、R41 vm-app 方向、R49/A6/P4 部署窗口、Oracle 无实机验�
   3. 审批执行器改为 `purpose=execute`；测试环境按开关回退
   4. 审计增加 `db.execute` / `db.execute.fallback`
   5. 前端数据库详情页双账号区（状态/测试/轮换）
+
+
+---
+
+## 九、需求台账（按域，2026-12-08 整理）
+
+状态：done / partial / pending / 挂账。
+优先级：P0 影响可用性；P1 核心能力；P2 完善；P3 远期。
+
+### 9.1 资源与入口
+
+| ID | 需求 | 优先级 | 状态 | 验收 |
+|---|---|---|---|---|
+| RES-01 | 告警/处理/审批统一列表，`resource_type` 为字段 | P0 | pending | 三处可按资源类型筛选、可按 resource_id 互跳 |
+| RES-02 | 审批三入口合并（自愈规则审批/审批中心/执行明细） | P1 | pending | 只剩一个「审批」入口 + Tab |
+| RES-03 | 项目资源只做授权绑定，不重复列表 | P1 | pending | 平台→项目资源无重复资源列表 |
+| RES-04 | 诊断质量评估/Agent 轨迹收进详情或报表 | P2 | pending | 导航无独立入口 |
+| RES-05 | 应用健康探测（K8s/docker/systemd） | P0 | pending | 应用中心状态不再恒为 unknown |
+| RES-06 | 资源中心/应用中心 CRUD、时间线 | P1 | done | 已有页面与 API |
+
+### 9.2 告警与处理
+
+| ID | 需求 | 优先级 | 状态 | 验收 |
+|---|---|---|---|---|
+| ALR-01 | 告警去重/合并/冷却/恢复收敛 | P0 | done | 同故障不刷屏，恢复自动关闭 |
+| ALR-02 | 告警自动建 Run（dedup_key + 冷却 + 收口） | P0 | done | 告警进入后生成 Run，恢复后 Run resolved |
+| ALR-03 | 日志告警扫描与规则优先级 | P1 | done | 日志命中可建告警/工单 |
+| RUN-01 | Run/Step 模型与状态机 | P0 | done | diagnosis_runs/agent_steps |
+| RUN-02 | 手动 Run + 资源类型识别 | P1 | done | 描述可自动识别并解析对象 |
+| RUN-03 | Run 列表/详情/追问/重跑/重建 | P1 | done | 页面与接口可用 |
+| RUN-04 | P5 全链路 trace（调用树/参数/耗时/Token） | P1 | pending | 一次 Run 可看到完整调用树 |
+| RUN-05 | P6 类型驱动能力路由（k8s/docker/journalctl/JDBC/SSH） | P1 | pending | 按 resource_type 选工具，越权拒绝 |
+| RUN-06 | D3 App/DB Agent 封装 | P1 | pending | Agent 可独立调用并写 findings |
+| RUN-07 | D4 深度诊断报告（根因/证据/回滚） | P1 | pending | 报告含证据引用与回滚建议 |
+
+### 9.3 审批与数据库
+
+| ID | 需求 | 优先级 | 状态 | 验收 |
+|---|---|---|---|---|
+| APR-01 | 统一审批引擎（biz_type/四眼/params_hash/执行分发） | P0 | done | 七类 biz_type 全注册 |
+| APR-02 | k8s/vm/release 执行器 | P0 | done | 三类动作可执行 |
+| APR-03 | 执行器真机联调（各一单） | P0 | pending | 审批通过后真实执行成功 + 审计 |
+| APR-04 | F3 发布前检查 + 回滚联动 | P1 | partial | 发布审批含检查项与回滚 |
+| DB-01 | 采集/执行双账号按环境分流 | P0 | pending | 生产强制分离；测试可单账号；见第八节 |
+| DB-02 | DB 只读模式下出「变更建议单」 | P1 | pending | 无执行账号时不产生可执行审批 |
+| DB-03 | 慢 SQL / 巡检 / 诊断 | P1 | done | 采集、报告、逐条优化可用 |
+| DB-04 | Oracle 全链路验证 | P2 | 挂账 | 需实机 |
+
+### 9.4 Agent 运行时与基础设施
+
+| ID | 需求 | 优先级 | 状态 | 验收 |
+|---|---|---|---|---|
+| RT-01 | B3 Agent runtime 抽象 | P1 | pending | `internal/runtime` 可切 k8s/docker/host |
+| RT-02 | E1 Docker adapter | P1 | pending | 容器列表/启停/日志/stats/exec |
+| RT-03 | E2 Host/JAR adapter | P1 | pending | systemd/JAR 生命周期 |
+| RT-04 | E3 Swarm adapter | P2 | pending | service/task/node |
+| RT-05 | E4 应用生命周期 | P1 | pending | 跨 runtime 启停/发布/回滚 |
+| RT-06 | B4 证书 90 天续期 + CRL | P1 | pending | 到期前自动续期，可吊销 |
+| RT-07 | H1 TCP 隧道 hub/API 侧 | P2 | partial | 平台侧可发起隧道连接 |
+| INF-01 | A4-3 outbox 接真实 topic | P0 | pending | ticket_created → 通知可重试 |
+| INF-02 | A1 网关 strict 上线验证 | P0 | pending | 缺路由拒绝启动 |
+| INF-03 | A5 凭据轮换/镜像扫描/SBOM/签名 | P1 | partial | 供应链检查接入 CI |
+| INF-04 | A6 SLO/OTel/平台自告警 | P1 | pending | SLO 看板与自监控 |
+| INF-05 | I2 CI lint/依赖漏洞扫描 | P2 | partial | CI 有 eslint/漏洞扫描 |
+| INF-06 | I3 Runbook 补全 | P2 | partial | 升级/回滚/故障手册齐全 |
+
+### 9.5 远期
+
+| ID | 需求 | 优先级 | 状态 |
+|---|---|---|---|
+| FAR-01 | D5/D6 Host/Docker/Log/Code/Security Agent | P2 | pending |
+| FAR-02 | G1–G3 代码/安全/跨域闭环 | P2 | pending |
+| FAR-03 | H2 北京/上海跨地域验证 | P2 | 挂账 |
+| FAR-04 | I1 e2e/混沌/压测 | P2 | pending |
+| FAR-05 | F1 日志模式挖掘/异常聚类 | P2 | pending |
+
+### 9.6 挂账（不排期）
+
+R17 库 CDC、R41 vm-app 方向、R49/A6/P4 部署窗口、Oracle 实机、真实 agent 联调环境。
