@@ -224,7 +224,7 @@ R17 库 CDC、R41 vm-app 方向、R49/A6/P4 部署窗口、Oracle 无实机验�
 | ID | 需求 | 优先级 | 状态 | 验收 |
 |---|---|---|---|---|
 | RES-01 | 告警/处理/审批统一列表，`resource_type` 为字段 | P0 | pending | 三处可按资源类型筛选、可按 resource_id 互跳 |
-| RES-02 | 审批三入口合并（自愈规则审批/审批中心/执行明细） | P1 | pending | 只剩一个「审批」入口 + Tab |
+| RES-02 | 审批三入口合并（自愈规则审批/审批中心/执行明细） | P1 | done | 只剩一个「审批」入口 + Tab（2026-12-08） |
 | RES-03 | 项目资源只做授权绑定，不重复列表 | P1 | pending | 平台→项目资源无重复资源列表 |
 | RES-04 | 诊断质量评估/Agent 轨迹收进详情或报表 | P2 | pending | 导航无独立入口 |
 | RES-05 | 应用健康探测（K8s/docker/systemd） | P0 | partial | K8s（Deployment/Pod）与 JAR（systemd）已接；docker/swarm 待 adapter |
