@@ -1,0 +1,97 @@
+// 故障处理 Run（R4）：接口层
+// 注意：src/services/api.ts 的响应拦截器已把 AxiosResponse 解包为 body.data，
+// 因此这里直接把返回值断言成业务类型，不再取 res.data.data。
+import api from './api'
+
+export type RunStatus = 'pending' | 'running' | 'resolved' | 'failed'
+export type RunSource = 'alert' | 'manual'
+export type RunResourceType = 'auto' | 'k8s' | 'docker' | 'jar' | 'db' | 'node'
+export type StepStatus = 'running' | 'done' | 'failed' | 'blocked'
+
+/** Run 的处理步骤（后端可能放在 steps / agent_steps 两个字段名下） */
+export interface AgentStep {
+  id: number
+  run_id: number
+  seq: number
+  agent?: string
+  call_no?: number
+  depth?: number
+  status: StepStatus
+  action?: string
+  tool?: string
+  result_summary?: string
+  started_at?: string
+  finished_at?: string
+}
+
+export interface Run {
+  id: number
+  title: string
+  source: RunSource
+  resource_type: RunResourceType | string
+  object_name?: string
+  target?: unknown
+  status: RunStatus
+  progress?: number
+  confidence?: number
+  conclusion?: string
+  result?: unknown
+  cause?: unknown
+  action?: unknown
+  alert_id?: number
+  created_by?: string
+  started_at?: string
+  resolved_at?: string
+  created_at: string
+  /** 详情接口返回的步骤列表 */
+  steps?: AgentStep[]
+  agent_steps?: AgentStep[]
+}
+
+export interface RunListResult {
+  items: Run[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface RunListParams {
+  status?: string
+  source?: string
+  resource_type?: string
+  page?: number
+  page_size?: number
+}
+
+export interface CreateRunPayload {
+  description: string
+  resource_type: RunResourceType
+  title?: string
+  target?: string
+}
+
+export interface ResolveRunPayload {
+  conclusion: string
+  confidence?: number
+  result?: unknown
+  cause?: unknown
+  action?: unknown
+}
+
+/** 拦截器已解包 data，这里统一做类型收敛 */
+const unwrap = <T>(p: Promise<unknown>): Promise<T> => p as Promise<T>
+
+export const listRuns = (params?: RunListParams) =>
+  unwrap<RunListResult>(api.get('/runs', { params }))
+
+export const getRun = (id: number | string) =>
+  unwrap<Run>(api.get(`/runs/${id}`))
+
+export const createRun = (data: CreateRunPayload) =>
+  unwrap<Run>(api.post('/runs', data))
+
+export const updateRunStep = (runId: number | string, stepId: number | string, data: { status: StepStatus; result_summary?: string }) =>
+  unwrap<AgentStep>(api.patch(`/runs/${runId}/steps/${stepId}`, data))
+
+export const resolveRun = (runId: number | string, data: ResolveRunPayload) =>
+  unwrap<Run>(api.post(`/runs/${runId}/resolve`, data))

@@ -1,0 +1,228 @@
+// 故障处理 Run（R4）：详情页
+// 基本信息 + 进度 + 处理过程时间线 + 结论区；pending/running 时 5 秒轮询
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import {
+  Button, Card, Descriptions, Empty, Progress, Space, Spin, Tag, Timeline, Typography, message,
+} from 'antd'
+import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
+import type { AgentStep, Run, RunResourceType, RunSource, RunStatus, StepStatus } from '../services/runApi'
+import { getRun } from '../services/runApi'
+
+const { Paragraph } = Typography
+
+const STATUS_META: Record<RunStatus, { label: string; color: string }> = {
+  pending: { label: '待处理', color: 'default' },
+  running: { label: '处理中', color: 'processing' },
+  resolved: { label: '已解决', color: 'success' },
+  failed: { label: '失败', color: 'error' },
+}
+
+const SOURCE_META: Record<RunSource, { label: string; color: string }> = {
+  alert: { label: '告警', color: 'volcano' },
+  manual: { label: '手动', color: 'blue' },
+}
+
+const RESOURCE_META: Record<RunResourceType, { label: string; color: string }> = {
+  auto: { label: '自动识别', color: 'default' },
+  k8s: { label: 'K8s', color: 'blue' },
+  docker: { label: 'Docker', color: 'geekblue' },
+  jar: { label: 'JAR', color: 'cyan' },
+  db: { label: '数据库', color: 'purple' },
+  node: { label: '主机', color: 'gold' },
+}
+
+const STEP_META: Record<StepStatus, { label: string; color: string; dot: string }> = {
+  running: { label: '执行中', color: 'blue', dot: 'blue' },
+  done: { label: '完成', color: 'green', dot: 'green' },
+  failed: { label: '失败', color: 'red', dot: 'red' },
+  blocked: { label: '阻塞', color: 'gray', dot: 'gray' },
+}
+
+/** 时间字符串转本地可读；非法值原样返回 */
+function fmtTime(s?: string): string {
+  if (!s) return '-'
+  const d = new Date(s.replace(' ', 'T'))
+  if (Number.isNaN(d.getTime())) return s
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
+/** 步骤耗时：finished - started，秒级 */
+function fmtDuration(step: AgentStep): string {
+  if (!step.started_at || !step.finished_at) return step.status === 'running' ? '进行中' : '-'
+  const start = new Date(step.started_at.replace(' ', 'T')).getTime()
+  const end = new Date(step.finished_at.replace(' ', 'T')).getTime()
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return '-'
+  const sec = (end - start) / 1000
+  if (sec < 60) return `${sec.toFixed(sec < 10 ? 1 : 0)}s`
+  const m = Math.floor(sec / 60)
+  const s = Math.round(sec % 60)
+  return `${m}m${s}s`
+}
+
+/** 结果字段：对象/JSON 字符串用 pre 展示，纯文本直接渲染 */
+function renderMaybeJson(value: unknown) {
+  if (value === null || value === undefined || value === '') return <span>-</span>
+  if (typeof value === 'object') {
+    return (
+      <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 320, overflow: 'auto' }}>
+        {JSON.stringify(value, null, 2)}
+      </pre>
+    )
+  }
+  if (typeof value === 'string') {
+    const t = value.trim()
+    if ((t.startsWith('{') && t.endsWith('}')) || (t.startsWith('[') && t.endsWith(']'))) {
+      try {
+        return (
+          <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 320, overflow: 'auto' }}>
+            {JSON.stringify(JSON.parse(t), null, 2)}
+          </pre>
+        )
+      } catch {
+        // 不是合法 JSON，按普通文本展示
+      }
+    }
+    return <span style={{ whiteSpace: 'pre-wrap' }}>{value}</span>
+  }
+  return <span>{String(value)}</span>
+}
+
+export default function RunDetail() {
+  const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const [run, setRun] = useState<Run | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback((silent = false) => {
+    if (!id) return
+    if (!silent) setLoading(true)
+    getRun(id)
+      .then((d) => setRun(d || null))
+      .catch((err) => {
+        if (!silent) message.error(err instanceof Error ? err.message : '加载失败')
+      })
+      .finally(() => {
+        if (!silent) setLoading(false)
+      })
+  }, [id])
+
+  useEffect(() => { load() }, [load])
+
+  const active = !!run && (run.status === 'pending' || run.status === 'running')
+  useEffect(() => {
+    if (!active) return
+    const timer = window.setInterval(() => {
+      if (document.hidden) return
+      load(true)
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [active, load])
+
+  const steps = (run?.steps || run?.agent_steps || []).slice().sort((a, b) => a.seq - b.seq)
+
+  const timelineItems = steps.map((s) => {
+    const meta = STEP_META[s.status] || STEP_META.blocked
+    const title = [s.agent ? `[${s.agent}]` : '', s.action || s.tool || '步骤'].filter(Boolean).join(' ')
+    return {
+      color: meta.dot,
+      children: (
+        <div>
+          <Space size="small" wrap>
+            <span style={{ fontWeight: 500 }}>#{s.seq} {title}</span>
+            <Tag color={meta.color}>{meta.label}</Tag>
+            <span style={{ color: 'rgba(0,0,0,0.45)', fontSize: 12 }}>耗时 {fmtDuration(s)}</span>
+            {typeof s.depth === 'number' && s.depth > 0 ? (
+              <span style={{ color: 'rgba(0,0,0,0.45)', fontSize: 12 }}>深度 {s.depth}</span>
+            ) : null}
+          </Space>
+          {s.tool ? <div style={{ color: 'rgba(0,0,0,0.45)', fontSize: 12, marginTop: 2 }}>工具：{s.tool}</div> : null}
+          {s.result_summary ? (
+            <Paragraph style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{s.result_summary}</Paragraph>
+          ) : null}
+          <div style={{ color: 'rgba(0,0,0,0.35)', fontSize: 12, marginTop: 2 }}>
+            {fmtTime(s.started_at)}{s.finished_at ? ` → ${fmtTime(s.finished_at)}` : ''}
+          </div>
+        </div>
+      ),
+    }
+  })
+
+  const statusMeta = run ? STATUS_META[run.status] : undefined
+  const sourceMeta = run ? SOURCE_META[run.source] : undefined
+  const resourceMeta = run ? RESOURCE_META[run.resource_type as RunResourceType] : undefined
+
+  return (
+    <div>
+      <Card
+        title={`故障处理 #${id ?? ''}`}
+        extra={
+          <Space>
+            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/runs')}>返回列表</Button>
+            <Button icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>
+          </Space>
+        }
+      >
+        {loading && !run ? (
+          <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>
+        ) : !run ? (
+          <Empty description="未找到该处理记录" />
+        ) : (
+          <>
+            <Descriptions
+              bordered
+              size="small"
+              column={{ xs: 1, sm: 2, md: 3 }}
+              items={[
+                { key: 'status', label: '状态', children: statusMeta ? <Tag color={statusMeta.color}>{statusMeta.label}</Tag> : (run.status || '-') },
+                { key: 'resource', label: '资源类型', children: resourceMeta ? <Tag color={resourceMeta.color}>{resourceMeta.label}</Tag> : (run.resource_type || '-') },
+                { key: 'object', label: '对象', children: run.object_name || '-' },
+                { key: 'source', label: '来源', children: sourceMeta ? <Tag color={sourceMeta.color}>{sourceMeta.label}</Tag> : (run.source || '-') },
+                { key: 'confidence', label: '置信度', children: typeof run.confidence === 'number' ? `${Math.round(run.confidence * 100)}%` : '-' },
+                { key: 'creator', label: '发起人', children: run.created_by || '-' },
+                { key: 'started', label: '开始时间', children: fmtTime(run.started_at) },
+                { key: 'resolved', label: '结束时间', children: fmtTime(run.resolved_at) },
+                { key: 'created', label: '创建时间', children: fmtTime(run.created_at) },
+                { key: 'title', label: '标题', span: 3, children: run.title || '-' },
+              ]}
+            />
+
+            <div style={{ margin: '16px 0 4px' }}>处理进度</div>
+            <Progress percent={Math.max(0, Math.min(100, run.progress ?? 0))} status={run.status === 'failed' ? 'exception' : undefined} />
+          </>
+        )}
+      </Card>
+
+      {run ? (
+        <>
+          <Card title="处理过程" style={{ marginTop: 16 }}>
+            {timelineItems.length ? (
+              <Timeline items={timelineItems} />
+            ) : (
+              <Empty description="暂无处理步骤" />
+            )}
+          </Card>
+
+          <Card title="结论" style={{ marginTop: 16 }}>
+            <Descriptions
+              bordered
+              size="small"
+              column={1}
+              items={[
+                {
+                  key: 'conclusion',
+                  label: '结论',
+                  children: run.conclusion ? <span style={{ whiteSpace: 'pre-wrap' }}>{run.conclusion}</span> : '-',
+                },
+                { key: 'cause', label: '原因', children: renderMaybeJson(run.cause) },
+                { key: 'action', label: '处置动作', children: renderMaybeJson(run.action) },
+                { key: 'result', label: '结果', children: renderMaybeJson(run.result) },
+              ]}
+            />
+          </Card>
+        </>
+      ) : null}
+    </div>
+  )
+}

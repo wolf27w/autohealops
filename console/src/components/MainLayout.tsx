@@ -12,7 +12,7 @@ import {
   MenuFoldOutlined, MenuUnfoldOutlined, DatabaseOutlined, MessageOutlined,
   ControlOutlined, SunOutlined, MoonOutlined, StopOutlined, DesktopOutlined, CalendarOutlined,
   CodeOutlined, RocketOutlined, AuditOutlined, NodeIndexOutlined,
-  AppstoreOutlined,
+  AppstoreOutlined, ThunderboltOutlined,
   SearchOutlined, ReloadOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
@@ -58,6 +58,7 @@ const ICONS: Record<string, ReactNode> = {
   RocketOutlined: <RocketOutlined />,
   AuditOutlined: <AuditOutlined />,
   NodeIndexOutlined: <NodeIndexOutlined />,
+  ThunderboltOutlined: <ThunderboltOutlined />,
   UserOutlined: <UserOutlined />,
   RobotOutlined: <RobotOutlined />,
   BarChartOutlined: <BarChartOutlined />,
