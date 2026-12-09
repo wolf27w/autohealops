@@ -11,6 +11,8 @@ service AgentGatewayInternal {
   rpc TunnelCall(TunnelCallRequest) returns (TunnelCallResponse);
   // 服务端流式：等价 hub.stream_call（ExecutePlan / BatchExecute 等逐条回传）
   rpc TunnelStreamCall(TunnelCallRequest) returns (stream TunnelStreamChunk);
+  // 双向流：等价 hub.bidi_call（ExecPodStream / HostTerminalStream 交互终端）
+  rpc TunnelBidiCall(stream TunnelBidiRequest) returns (stream TunnelStreamChunk);
   // 在线判断：该集群 agent 是否在线（在线=走反向隧道）
   rpc IsConnected(IsConnectedRequest) returns (IsConnectedResponse);
   // 签发 agent 客户端证书（CA 私钥只在网关侧，签发须经网关）
@@ -28,6 +30,13 @@ message TunnelCallResponse {
   bool ok = 1;
   bytes payload = 2;
   string error = 3;
+}
+
+message TunnelBidiRequest {
+  int64 cluster_id = 1;   // 首帧必填
+  string method = 2;      // 首帧必填
+  bytes open_payload = 3; // 首帧会话参数（主机 key/窗口大小等）
+  bytes payload = 4;      // 后续输入帧
 }
 
 message TunnelStreamChunk {

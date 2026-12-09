@@ -66,6 +66,23 @@ class AgentGatewayInternalServicer(pb_grpc.AgentGatewayInternalServicer):
             )
             yield pb.TunnelStreamChunk(error=str(e))
 
+    def TunnelBidiCall(self, request_iterator, context):  # noqa: N802 (grpc 命名)
+        """双向流：等价 hub.bidi_call（ExecPodStream / HostTerminalStream）。"""
+        _require_internal_token(context)
+        try:
+            first = next(request_iterator)
+            def payloads():
+                for req in request_iterator:
+                    yield req.payload
+            for chunk in hub.bidi_call(
+                first.cluster_id, first.method, payloads(),
+                open_payload=first.open_payload,
+            ):
+                yield pb.TunnelStreamChunk(payload=chunk)
+        except Exception as e:  # noqa: BLE001 流式异常以 error 帧终止
+            logger.warning("TunnelBidiCall 失败: %s", e)
+            yield pb.TunnelStreamChunk(error=str(e))
+
     def IsConnected(self, request, context):  # noqa: N802 (grpc 命名)
         """在线判断：该集群 agent 是否在线（在线=走反向隧道）。"""
         _require_internal_token(context)
