@@ -217,3 +217,9 @@ D5/D6 → G1/G2/G3 → H2。
   - 单测：`tests/test_es_agent_proxy.py`、`tests/test_prom_agent_query.py` 全过。
 - **待真机验收**：agent `0.2.22` 镜像需构建/推送并升级测试集群 999025；完成前 R2/R5 只算代码完成。
 - **未开工**：R3（主机非交互命令）、R4（主机交互式终端）、R6（安全收口）。
+
+### 2026-12-09 12:20 追加进展
+
+- **R3 主机非交互命令代理已落地**：agent 新增 `ExecHostCommand`（hosts.json + 挂载私钥在 agent 侧 SSH 执行），平台新增 `host_exec_service`，主机监控、应用 JAR 健康探测、vm_change systemctl 均按 `host.source` 分流。
+- 单测：`tests/test_host_exec_agent.py` 3/3；`tests.test_host_monitor` / `tests.test_host_r8` 14/14 回归通过；Go `hostagent` 测试通过。
+- **R4（主机交互式终端）/ R6（安全收口）仍未开工**；R4 需决定采用「agent 原始 TCP 转发 + 本地端口」还是「直接流式帧」。
