@@ -1,9 +1,9 @@
 // 日志源管理：自定义 ES 多实例（列表 + 新增/编辑弹窗 + 测试连通性 + 删除）
 import { useEffect, useState } from 'react'
-import { Card, Table, Button, Modal, Form, Input, Switch, Space, Tag, Popconfirm, message, Drawer } from 'antd'
+import { Card, Table, Button, Modal, Form, Input, Switch, Space, Tag, Popconfirm, message, Drawer, Select } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
-import { getLogSources, createLogSource, updateLogSource, deleteLogSource, testLogSource, testLogSourceById } from '../services/api'
-import type { LogSource } from '../types'
+import { getLogSources, createLogSource, updateLogSource, deleteLogSource, testLogSource, testLogSourceById, getClusters } from '../services/api'
+import type { LogSource, Cluster } from '../types'
 import LogAlertRulesPanel from '../components/LogAlertRulesPanel'
 
 export default function LogSources() {
@@ -13,10 +13,18 @@ export default function LogSources() {
   const [testing, setTesting] = useState(false)
   const [rowTesting, setRowTesting] = useState<number | null>(null)
   const [ruleDrawerFor, setRuleDrawerFor] = useState<LogSource | null>(null)
+  const [clusters, setClusters] = useState<Cluster[]>([])
   const [form] = Form.useForm()
+  const source = Form.useWatch('source', form)
 
   const load = () => getLogSources().then((d) => setData(d || []))
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+    getClusters().then((d) => setClusters(d || [])).catch(() => {})
+  }, [])
+
+  const clusterName = (id?: number | null) =>
+    clusters.find((c) => c.id === id)?.name || (id ? `#${id}` : '-')
 
   const save = async () => {
     const v = await form.validateFields()
@@ -27,7 +35,7 @@ export default function LogSources() {
 
   const openEdit = (r: LogSource) => {
     setEditing(r)
-    form.setFieldsValue({ ...r, password: '' })
+    form.setFieldsValue({ ...r, password: '', source: r.source || 'direct' })
     setOpen(true)
   }
 
@@ -70,11 +78,12 @@ export default function LogSources() {
         非 k8s 结构的 ES：按实际索引填「时间字段 / 搜索字段」（Pod、命名空间字段可留空）。
       </div>
       <Button type="primary" icon={<PlusOutlined />} style={{ marginBottom: 16 }}
-        onClick={() => { setEditing(null); form.resetFields(); form.setFieldsValue({ index_pattern: 'k8s-*', is_default: false, enabled: true, time_field: '@timestamp', pod_field: 'kubernetes.pod_name', namespace_field: 'kubernetes.namespace_name', message_field: '' }); setOpen(true) }}>
+        onClick={() => { setEditing(null); form.resetFields(); form.setFieldsValue({ source: 'direct', cluster_id: undefined, index_pattern: 'k8s-*', is_default: false, enabled: true, time_field: '@timestamp', pod_field: 'kubernetes.pod_name', namespace_field: 'kubernetes.namespace_name', message_field: '' }); setOpen(true) }}>
         新增日志源
       </Button>
       <Table rowKey="id" dataSource={data} columns={[
         { title: '名称', dataIndex: 'name', width: 140 },
+        { title: '接入方式', dataIndex: 'source', width: 170, render: (v, r) => (v === 'agent' ? <Tag color="purple">Agent · {clusterName(r.cluster_id)}</Tag> : <Tag>直连</Tag>) },
         { title: 'ES 地址', dataIndex: 'es_url', ellipsis: true },
         { title: '索引模式', dataIndex: 'index_pattern', width: 120 },
         { title: '账号', dataIndex: 'username', width: 100, render: (v) => v || '-' },
@@ -95,7 +104,26 @@ export default function LogSources() {
       <Modal title={editing ? '编辑日志源' : '新增日志源'} open={open} onOk={save} onCancel={() => setOpen(false)} width={560}>
         <Form form={form} layout="vertical">
           <Form.Item name="name" label="名称" rules={[{ required: true }]}><Input placeholder="如 生产 ES / 测试环境 ES" /></Form.Item>
-          <Form.Item name="es_url" label="ES 地址" rules={[{ required: true }]}><Input placeholder="http://192.168.6.99:9200" /></Form.Item>
+          <Form.Item name="source" label="接入方式" initialValue="direct">
+            <Select
+              options={[
+                { value: 'direct', label: '直连（平台直接访问 ES）' },
+                { value: 'agent', label: 'Agent（由集群内 agent 代查）' },
+              ]}
+              onChange={(v) => { if (v === 'direct') form.setFieldValue('cluster_id', undefined) }}
+            />
+          </Form.Item>
+          {source === 'agent' && (
+            <Form.Item name="cluster_id" label="所属集群" rules={[{ required: true, message: '请选择 agent 集群' }]}>
+              <Select
+                showSearch
+                optionFilterProp="label"
+                placeholder="选择已接入的 agent 集群"
+                options={clusters.map((c) => ({ value: c.id, label: `${c.name} (#${c.id})` }))}
+              />
+            </Form.Item>
+          )}
+          <Form.Item name="es_url" label={source === 'agent' ? 'ES 地址（agent 集群内可达）' : 'ES 地址'} rules={[{ required: true }]}><Input placeholder="http://192.168.6.99:9200" /></Form.Item>
           <Form.Item name="index_pattern" label="索引 / 索引模式" rules={[{ required: true }]}><Input placeholder="k8s-*" /></Form.Item>
           <Form.Item name="username" label="账号（可选）"><Input autoComplete="off" /></Form.Item>
           <Form.Item name="password" label="密码（可选；留空不修改）"><Input.Password autoComplete="new-password" /></Form.Item>

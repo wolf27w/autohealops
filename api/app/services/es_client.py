@@ -9,7 +9,10 @@
 
 配置按源缓存（60s TTL）；全局兜底沿用「空配置不缓存」语义，便于配置即时生效。
 """
+import asyncio
+import json
 import time
+from typing import Any
 
 import httpx
 
@@ -26,6 +29,24 @@ logger = get_logger("api-server.es_client")
 
 # 配置缓存 TTL（秒）
 CONFIG_TTL = 60
+
+
+class AgentHTTPResponse:
+    """agent 隧道返回的轻量 HTTP 响应，接口与 httpx.Response 用到的那部分保持一致。"""
+
+    def __init__(self, status_code: int, body: Any, url: str):
+        self.status_code = status_code
+        self._body = body
+        self.url = url
+
+    def json(self):
+        return self._body
+
+    def raise_for_status(self) -> None:
+        if self.status_code >= 400:
+            req = httpx.Request("GET", self.url)
+            resp = httpx.Response(self.status_code, json=self._body, request=req)
+            raise httpx.HTTPStatusError(f"ES HTTP {self.status_code}", request=req, response=resp)
 
 
 class ESClient:
@@ -49,6 +70,7 @@ class ESClient:
         username = (await get_setting("es_username", "")).strip()
         password = (await get_setting("es_password", "")).strip()
         cfg = {"base_url": base_url, "index": index, "username": username, "password": password,
+               "source": "direct", "cluster_id": None,
                "time_field": "@timestamp", "namespace_field": "kubernetes.namespace_name",
                "pod_field": "kubernetes.pod_name", "message_field": "", "search_field": ""}
         if base_url:
@@ -69,6 +91,9 @@ class ESClient:
             "index": (src.index_pattern or "").strip() or "k8s-*",
             "username": (src.username or "").strip(),
             "password": password,
+            # 接入方式：direct=平台直连；agent=经被管集群 agent 代查
+            "source": (getattr(src, "source", "direct") or "direct").strip() or "direct",
+            "cluster_id": getattr(src, "cluster_id", None),
             # 字段映射（空值走默认：时间 @timestamp；pod/namespace 留空=该 ES 无此维度）
             "time_field": (getattr(src, "time_field", "") or "@timestamp").strip() or "@timestamp",
             "namespace_field": (getattr(src, "namespace_field", "") or "").strip(),
@@ -136,6 +161,47 @@ class ESClient:
     def _headers(self, trace_id: str = "") -> dict:
         return {"X-Trace-Id": trace_id} if trace_id else {}
 
+    async def _request(self, cfg: dict, method: str, url: str, *,
+                       json_body: Any = None, params: dict | None = None,
+                       timeout: float = 10.0):
+        """统一 HTTP 入口：direct 走平台直连，agent 走隧道由集群内 agent 代查。"""
+        if (cfg.get("source") or "direct") == "agent":
+            if params:
+                url = str(httpx.URL(url, params=params))
+            cluster_id = cfg.get("cluster_id")
+            if not cluster_id:
+                raise RuntimeError("日志源未绑定 agent 集群")
+            # 能力协商：老 agent 没有 ESRequest 方法时给明确升级提示
+            from app.clients.executor_client import check_agent_feature
+            err = check_agent_feature(int(cluster_id), "es_agent")
+            if err:
+                raise RuntimeError(err)
+            payload: dict[str, Any] = {
+                "url": url,
+                "method": method.upper(),
+                "username": cfg.get("username") or "",
+                "password": cfg.get("password") or "",
+                "timeout_sec": int(timeout),
+            }
+            if json_body is not None:
+                payload["body"] = json_body
+            from app import hub
+            raw = await asyncio.to_thread(
+                hub.call, int(cluster_id), "ESRequest",
+                json.dumps(payload, ensure_ascii=False).encode(), float(timeout) + 5.0,
+            )
+            data = json.loads(raw)
+            if data.get("error"):
+                raise RuntimeError(str(data["error"]))
+            body = data.get("body")
+            if body is None and data.get("body_text") is not None:
+                body = data["body_text"]
+            return AgentHTTPResponse(int(data.get("status") or 0), body, url)
+
+        client = get_http_client(trust_env=False)
+        return await client.request(method.upper(), url, json=json_body, params=params,
+                                    auth=self._auth(cfg), timeout=timeout)
+
     # ---------- 查询 ----------
 
     async def count_log_matches(
@@ -198,8 +264,7 @@ class ESClient:
 
         url = f"{cfg['base_url']}/{eff_index}/_search"
         try:
-            client = get_http_client(trust_env=False)
-            resp = await client.post(url, json=body, auth=self._auth(cfg), timeout=10)
+            resp = await self._request(cfg, "POST", url, json_body=body, timeout=10)
             resp.raise_for_status()
             data = resp.json()
         except Exception as e:  # noqa: BLE001
@@ -237,9 +302,8 @@ class ESClient:
             "size": tail,
         }
         try:
-            client = get_http_client(trust_env=False)
-            resp = await client.post(f"{cfg['base_url']}/{cfg['index']}/_search", json=body,
-                                     auth=self._auth(cfg), timeout=8)
+            resp = await self._request(cfg, "POST", f"{cfg['base_url']}/{cfg['index']}/_search",
+                                       json_body=body, timeout=8)
             resp.raise_for_status()
             hits = resp.json().get("hits", {}).get("hits", [])
         except httpx.HTTPStatusError as e:
@@ -272,10 +336,8 @@ class ESClient:
         if not cfg["base_url"]:
             return None
         url = f"{cfg['base_url']}/{cfg['index']}/_search"
-        auth = (cfg["username"], cfg["password"]) if cfg["username"] and cfg["password"] else None
         try:
-            client = get_http_client(trust_env=False)
-            resp = await client.post(url, json=body, auth=auth, timeout=20)
+            resp = await self._request(cfg, "POST", url, json_body=body, timeout=20)
             resp.raise_for_status()
             data = resp.json()
             return [h.get("_source") or {} for h in (data.get("hits", {}).get("hits") or [])]
@@ -283,19 +345,22 @@ class ESClient:
             logger.warning("ES search_docs 失败: %s", e)
             return None
 
-    async def test_connection(self, base_url: str, index_pattern: str = "", username: str = "", password: str = "") -> dict:
+    async def test_connection(self, base_url: str, index_pattern: str = "", username: str = "", password: str = "",
+                              source: str = "direct", cluster_id: int | None = None) -> dict:
         """测试 ES 连通性，返回 {success, message, status_code}。
 
         先探活（GET {base_url}/），再校验索引匹配（存在性；404 视为连接成功但索引无匹配）。
+        source=agent 时由指定集群的 agent 在集群内发起请求。
         """
         base_url = (base_url or "").strip().rstrip("/")
         if not base_url:
             return {"success": False, "message": "ES 地址为空", "status_code": 0}
-        auth = (username, password) if (username and password) else None
-        client = get_http_client(trust_env=False)
+        cfg = {"base_url": base_url, "index": (index_pattern or "").strip() or "k8s-*",
+               "username": username, "password": password,
+               "source": (source or "direct").strip() or "direct", "cluster_id": cluster_id}
         # 1. 集群连通 + 认证
         try:
-            resp = await client.get(f"{base_url}/", auth=auth, timeout=8)
+            resp = await self._request(cfg, "GET", f"{base_url}/", timeout=8)
         except Exception as e:  # noqa: BLE001
             return {"success": False, "message": f"连接失败: {e}", "status_code": 0}
         if resp.status_code in (401, 403):
@@ -305,7 +370,7 @@ class ESClient:
         # 2. 索引匹配校验（可选）
         index = (index_pattern or "").strip() or "k8s-*"
         try:
-            r2 = await client.get(f"{base_url}/{index}/_search", params={"size": 0}, auth=auth, timeout=8)
+            r2 = await self._request(cfg, "GET", f"{base_url}/{index}/_search", params={"size": 0}, timeout=8)
             if r2.status_code == 404:
                 return {"success": True, "message": "连接成功，但索引模式暂无匹配索引", "status_code": 404}
             if r2.status_code >= 400:

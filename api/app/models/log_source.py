@@ -20,6 +20,9 @@ class LogSource(Base):
     username: Mapped[str] = mapped_column(String(100), default="")
     # 密码 AES-256-GCM 加密（复用 ENCRYPTION_KEY，见 app/core/security.py）
     password_encrypted: Mapped[str] = mapped_column(String(500), default="")
+    # 接入方式：direct=平台直连 ES；agent=经被管集群 agent 代查（ES 只需集群内可达）
+    source: Mapped[str] = mapped_column(String(10), default="direct", server_default="direct")
+    cluster_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     # ---- 字段映射（支持不同 ES 的日志结构；不只 k8s 格式）----
     # 时间字段：范围过滤与排序用（k8s/filebeat 常见 @timestamp；应用日志可能是 finishTime/@timestamp）
     time_field: Mapped[str] = mapped_column(String(100), default="@timestamp")
