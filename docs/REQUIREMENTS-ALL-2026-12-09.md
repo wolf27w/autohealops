@@ -204,3 +204,16 @@ D5/D6 → G1/G2/G3 → H2。
 2. 生产上线优先级：先做 Agent-only 代理（阶段 A），还是先把 P0 可用性（阶段 B）补完。
 3. RES-01 统一资源列表是否本轮做（改动面较大，涉及告警/处理/审批三处列表）。
 4. 9095 公网暴露方式与源 IP 白名单范围。
+
+---
+
+## 八、进展（2026-12-09 12:15）
+
+- **R1 / R2 / R5 代码已落地**：
+  - agent 新增 `ESRequest`、`PromQuery` 扩展方法，能力上报包含这两个标记；
+  - `log_sources` 增加 `source`/`cluster_id`（迁移 `p9es1a2b3c4d` 已执行）；
+  - `es_client` 统一 `_request`（direct/agent 双路径）；`prometheus_service.query` 在 hub 已连接时走 `PromQuery`；
+  - 日志源页面增加接入方式/集群选择；
+  - 单测：`tests/test_es_agent_proxy.py`、`tests/test_prom_agent_query.py` 全过。
+- **待真机验收**：agent `0.2.22` 镜像需构建/推送并升级测试集群 999025；完成前 R2/R5 只算代码完成。
+- **未开工**：R3（主机非交互命令）、R4（主机交互式终端）、R6（安全收口）。
