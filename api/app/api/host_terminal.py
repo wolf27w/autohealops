@@ -189,8 +189,10 @@ async def ws_host_terminal(websocket: WebSocket, host_id: int):
     status, reason = "closed", ""
     try:
         if is_agent:
-            from app.clients.executor_client import check_agent_feature
+            from app.clients.executor_client import _gw_mode, check_agent_feature
             from app.services.host_terminal_agent import AgentConn, AgentHostProcess
+            if _gw_mode() == "remote":
+                raise RuntimeError("AGENT_GATEWAY_MODE=remote 暂不支持主机交互终端，请使用 inproc 网关")
             err = check_agent_feature(int(host.cluster_id), "host_terminal")
             if err:
                 raise RuntimeError(err)

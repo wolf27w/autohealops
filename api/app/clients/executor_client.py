@@ -176,13 +176,15 @@ def _gateway_stream_call(cluster_id: int, method: str, payload: bytes, timeout: 
     yield from hub.stream_call(cluster_id, method, payload, timeout=timeout)
 
 
-def _gateway_bidi_call(cluster_id: int, method: str, request_iterator, timeout: float | None = None):
+def _gateway_bidi_call(cluster_id: int, method: str, request_iterator, timeout: float | None = None,
+                       open_payload: bytes = b""):
     if _gw_mode() == "remote":
         raise RuntimeError(
             f"AGENT_GATEWAY_MODE=remote 暂不支持双向流（{method} 交互终端），R2 阶段 1 未实现"
         )
     from app import hub
-    yield from hub.bidi_call(cluster_id, method, request_iterator, timeout=timeout)
+    yield from hub.bidi_call(cluster_id, method, request_iterator, timeout=timeout,
+                             open_payload=open_payload)
 
 
 # ==================== R59：Agent 能力协商 ====================
