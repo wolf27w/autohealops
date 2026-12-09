@@ -4,7 +4,7 @@ export const ALERT_STATUS_LABEL: Record<string, string> = {
   awaiting_approval: '审批中',
   ticketed: '已转工单',
   resolved: '已解决',
-  self_healed: '已自愈',
+  self_healed: '已治愈',
 }
 
 export const SEVERITY_LABEL: Record<string, string> = {

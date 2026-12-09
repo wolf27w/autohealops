@@ -81,7 +81,7 @@ _UNSET = object()
 
 # 任务记忆：历史告警状态 → 结果标签（7.3 注入结论性摘要用）
 _STATUS_LABELS = {
-    "self_healed": "已自愈",
+    "self_healed": "已治愈",
     "resolved": "已恢复",
     "ticketed": "转工单",
     "awaiting_approval": "转审批",

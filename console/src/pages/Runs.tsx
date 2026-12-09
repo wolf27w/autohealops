@@ -1,4 +1,4 @@
-// 诊断结果 Run（R4）：列表页
+// 诊断过程 Run（R4）：列表页
 // 所有诊断任务（告警自动/巡检/手动）+ 手动发起诊断；存在 pending/running 时 5 秒静默轮询（页面隐藏时跳过）
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -196,7 +196,7 @@ export default function Runs() {
   return (
     <div>
       <Card
-        title="诊断结果"
+        title="诊断过程"
         extra={
           <Space>
             <Button icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>

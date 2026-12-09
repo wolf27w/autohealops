@@ -13,7 +13,7 @@ const JUDGMENT_META: Record<string, { label: string; color: string }> = {
 }
 
 const RESULT_META: Record<string, { label: string; color: string }> = {
-  ok: { label: '已自愈', color: 'green' },
+  ok: { label: '已治愈', color: 'green' },
   partial: { label: '部分完成', color: 'orange' },
   failed: { label: '失败', color: 'red' },
   ticket: { label: '转工单', color: 'red' },
