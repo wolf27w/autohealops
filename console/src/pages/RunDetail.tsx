@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  Button, Card, Descriptions, Empty, Modal, Popconfirm, Progress, Select, Space, Spin, Tag, Timeline, Typography, message,
+  Alert, Button, Card, Descriptions, Empty, Modal, Popconfirm, Progress, Select, Space, Spin, Tag, Timeline, Typography, message,
 } from 'antd'
 import { ArrowLeftOutlined, MessageOutlined, ReloadOutlined, SyncOutlined, ToolOutlined } from '@ant-design/icons'
 import type { AgentStep, Run, RunResourceType, RunSource, RunStatus, StepStatus } from '../services/runApi'
@@ -168,6 +168,10 @@ export default function RunDetail() {
     }
   })
 
+  const degraded = !!run && /降级|所有模型调用失败|402 Payment Required|decide_error|模型返回内容为空/.test(
+    `${run.conclusion || ''} ${report?.markdown || ''}`,
+  )
+
   const statusMeta = run ? STATUS_META[run.status] : undefined
   const sourceMeta = run ? SOURCE_META[run.source] : undefined
   const resourceMeta = run ? RESOURCE_META[run.resource_type as RunResourceType] : undefined
@@ -175,10 +179,10 @@ export default function RunDetail() {
   return (
     <div>
       <Card
-        title={`故障处理 #${id ?? ''}`}
+        title={`诊断分析 #${id ?? ''}`}
         extra={
           <Space>
-            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/runs')}>返回列表</Button>
+            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/diagnose/insights?tab=runs')}>返回列表</Button>
             {run ? <Button icon={<MessageOutlined />} onClick={() => setChatOpen(true)}>追问</Button> : null}
             {run ? (
               <Popconfirm
@@ -207,7 +211,7 @@ export default function RunDetail() {
         {loading && !run ? (
           <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>
         ) : !run ? (
-          <Empty description="未找到该处理记录" />
+          <Empty description="未找到该诊断记录" />
         ) : (
           <>
             <Descriptions
@@ -228,7 +232,7 @@ export default function RunDetail() {
               ]}
             />
 
-            <div style={{ margin: '16px 0 4px' }}>处理进度</div>
+            <div style={{ margin: '16px 0 4px' }}>诊断进度</div>
             <Progress percent={Math.max(0, Math.min(100, run.progress ?? 0))} status={run.status === 'failed' ? 'exception' : undefined} />
           </>
         )}
@@ -236,19 +240,17 @@ export default function RunDetail() {
 
       {run ? (
         <>
-          <Card title="处理过程" style={{ marginTop: 16 }}>
-            {timelineItems.length ? (
-              <Timeline items={timelineItems} />
-            ) : (
-              <Empty description="暂无处理步骤" />
-            )}
-          </Card>
+          {degraded ? (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginTop: 16 }}
+              message="本次诊断未完成（模型调用失败/降级），以下结论不可作为根因"
+              description="请先检查平台 AI 模型余额与配置，然后点击「重跑取证」重新诊断。"
+            />
+          ) : null}
 
-          <Card title="调用树" style={{ marginTop: 16 }}>
-            {trace?.tree?.length ? <TraceTree nodes={trace.tree} /> : <Empty description="暂无调用树" />}
-          </Card>
-
-          <Card title="诊断报告" style={{ marginTop: 16 }}>
+          <Card title="诊断结论" style={{ marginTop: 16 }}>
             {report?.markdown ? (
               <>
                 <Markdown text={report.markdown} />
@@ -261,10 +263,10 @@ export default function RunDetail() {
                   </div>
                 ) : null}
               </>
-            ) : <Empty description="暂无报告" />}
+            ) : <Empty description="暂无诊断报告" />}
           </Card>
 
-          <Card title="结论" style={{ marginTop: 16 }}>
+          <Card title="结构化结论" style={{ marginTop: 16 }}>
             <Descriptions
               bordered
               size="small"
@@ -275,11 +277,23 @@ export default function RunDetail() {
                   label: '结论',
                   children: run.conclusion ? <span style={{ whiteSpace: 'pre-wrap' }}>{run.conclusion}</span> : '-',
                 },
-                { key: 'cause', label: '原因', children: renderMaybeJson(run.cause) },
+                { key: 'cause', label: '根因', children: renderMaybeJson(run.cause) },
                 { key: 'action', label: '处置动作', children: renderMaybeJson(run.action) },
-                { key: 'result', label: '结果', children: renderMaybeJson(run.result) },
+                { key: 'result', label: '验证结果', children: renderMaybeJson(run.result) },
               ]}
             />
+          </Card>
+
+          <Card title="诊断过程（工具调用）" style={{ marginTop: 16 }}>
+            {timelineItems.length ? (
+              <Timeline items={timelineItems} />
+            ) : (
+              <Empty description="暂无诊断步骤" />
+            )}
+          </Card>
+
+          <Card title="调用链" style={{ marginTop: 16 }}>
+            {trace?.tree?.length ? <TraceTree nodes={trace.tree} /> : <Empty description="暂无调用链" />}
           </Card>
         </>
       ) : null}

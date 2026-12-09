@@ -5,7 +5,6 @@ import AlertList from './AlertList'
 import ApprovalList from './ApprovalList'
 import ProcessingRecords from './ProcessingRecords'
 import BatchOperation from './BatchOperation'
-import Runs from './Runs'
 
 export default function AlertHandling() {
   return (
@@ -15,7 +14,6 @@ export default function AlertHandling() {
       items={[
         { key: 'alerts', label: '告警列表', children: <AlertList /> },
         { key: 'approvals', label: '审批列表', children: <ApprovalList /> },
-        { key: 'runs', label: '故障处理', children: <Runs /> },
         { key: 'records', label: '处理记录', children: <ProcessingRecords /> },
         { key: 'batch', label: '批量处理', children: <BatchOperation /> },
       ]}
