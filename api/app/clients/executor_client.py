@@ -202,6 +202,8 @@ _FEATURE_REQUIRED: dict[str, frozenset] = {
     "prom_query": frozenset({"PromQuery"}),
     # 主机非交互命令：agent 需实现 ExecHostCommand 扩展方法
     "host_exec": frozenset({"ExecHostCommand"}),
+    # 主机交互式终端：agent 需实现 HostTerminalStream 扩展方法
+    "host_terminal": frozenset({"HostTerminalStream"}),
 }
 # 特性 → 展示名（友好文案）
 _FEATURE_LABEL: dict[str, str] = {
@@ -210,6 +212,7 @@ _FEATURE_LABEL: dict[str, str] = {
     "es_agent": "Agent 日志源",
     "prom_query": "Agent 即时监控",
     "host_exec": "Agent 主机命令",
+    "host_terminal": "Agent 主机终端",
     "rollback": "版本回滚",
 }
 # 方法名 → 特性（错误转义时按方法名反查特性）
@@ -218,6 +221,7 @@ _METHOD_TO_FEATURE: dict[str, str] = {
     "ESRequest": "es_agent",
     "PromQuery": "prom_query",
     "ExecHostCommand": "host_exec",
+    "HostTerminalStream": "host_terminal",
     "RollbackWorkload": "rollback",  # 2026-11-23 R70：老 agent 缺该 RPC 时给友好升级提示
 }
 # gRPC「方法不存在」错误特征串（大小写不敏感匹配）
