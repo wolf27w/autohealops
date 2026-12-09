@@ -132,8 +132,13 @@ def agent_version(cluster_id: int) -> str:
     return a.version or ""
 
 
+MAX_TUNNEL_PAYLOAD = 32 * 1024 * 1024  # 32MB：防止单次隧道请求过大拖垮网关
+
+
 def call(cluster_id: int, method: str, payload: bytes, timeout: float = 30.0) -> bytes:
     """经隧道下发一个 executor 调用，返回响应 payload 字节（同步阻塞）。"""
+    if len(payload) > MAX_TUNNEL_PAYLOAD:
+        raise ValueError(f"隧道请求过大（{len(payload)} 字节，上限 {MAX_TUNNEL_PAYLOAD}）")
     with _agents_lock:
         a = _agents.get(int(cluster_id))
     if not a:
@@ -374,6 +379,9 @@ def start_server(addr: str) -> None:
     )
     agent_pb2_grpc.add_AgentServiceServicer_to_server(_Servicer(), _server)
     tls_enabled = bool(getattr(settings, "AGENT_TLS_ENABLED", True))
+    env = (getattr(settings, "ENVIRONMENT", "development") or "").lower()
+    if env in ("production", "prod") and not tls_enabled:
+        raise RuntimeError("生产环境禁止明文 agent 网关：请设置 AGENT_TLS_ENABLED=true")
     if tls_enabled:
         # 平台自建 CA 签发服务端证书；要求 agent 出示客户端证书（mTLS）
         from urllib.parse import urlparse
