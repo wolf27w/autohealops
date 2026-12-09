@@ -88,7 +88,7 @@ export default function Login() {
           <div style={{ textAlign: 'center', color: '#999', fontSize: 13, marginBottom: 24 }}>
             请输入账号信息登录
           </div>
-          <Form onFinish={onFinish} size="large" autoComplete="on">
+          <Form form={form} onFinish={onFinish} size="large" autoComplete="on">
             <Form.Item name="username" rules={[{ required: true, message: '请输入用户名' }]}>
               <Input name="username" autoComplete="username" prefix={<UserOutlined style={{ color: '#bfbfbf' }} />} placeholder="用户名" />
             </Form.Item>
