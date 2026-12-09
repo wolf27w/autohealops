@@ -63,37 +63,42 @@ func TestPodEvictedEndToEnd(t *testing.T) {
 		clusterID: 990001, ctx: context.Background(), logger: zap.NewNop(),
 		observed: map[string]*observedFault{}, policies: map[string]*policyConfig{},
 		evictedSeen: map[string]time.Time{}, evictedThrottle: map[string]time.Time{},
+		podPhases: map[string]podPhaseEntry{},
 	}
 
 	now := time.Now()
+	// 长跑 Pod（3 天前创建）——旧逻辑会被 24h 年龄过滤静默跳过，新逻辑应按状态跃迁上报
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
 			UID: types.UID("u-1"), Name: "app-abc-1-2", Namespace: "prod-eft",
-			CreationTimestamp: metav1.NewTime(now.Add(-time.Minute)),
+			CreationTimestamp: metav1.NewTime(now.Add(-72 * time.Hour)),
 		},
-		Status: corev1.PodStatus{
-			Phase: corev1.PodFailed, Reason: "Evicted",
-			Message: "Pod was rejected: The node had condition: [DiskPressure].",
-		},
+		Status: corev1.PodStatus{Phase: corev1.PodRunning},
 	}
 	w.handlePodEvent(watch.Event{Type: watch.Added, Object: pod})
+
+	evicted := pod.DeepCopy()
+	evicted.Status = corev1.PodStatus{
+		Phase: corev1.PodFailed, Reason: "Evicted",
+		Message: "Pod was rejected: The node had condition: [DiskPressure].",
+	}
+	w.handlePodEvent(watch.Event{Type: watch.Modified, Object: evicted})
 	if len(cap.events) != 1 || cap.events[0].FaultType != "PodEvicted" {
-		t.Fatalf("最近驱逐应上报 PodEvicted，实际 %+v", cap.events)
+		t.Fatalf("运行中被驱逐应上报 PodEvicted，实际 %+v", cap.events)
 	}
 
 	// 同一 Pod 再来事件 → 不重复
-	w.handlePodEvent(watch.Event{Type: watch.Modified, Object: pod})
+	w.handlePodEvent(watch.Event{Type: watch.Modified, Object: evicted})
 	if len(cap.events) != 1 {
 		t.Fatalf("同一 Pod 不应重复上报，实际 %d 条", len(cap.events))
 	}
 
-	// 历史遗留（3 天前创建）→ 不上报
-	old := pod.DeepCopy()
+	// 历史遗留：首次观察到就已经是 Failed/Evicted（启动对账/错过事件）→ 不告警
+	old := evicted.DeepCopy()
 	old.UID = types.UID("u-2")
 	old.Name = "old-abc-1-2"
-	old.CreationTimestamp = metav1.NewTime(now.Add(-72 * time.Hour))
 	w.handlePodEvent(watch.Event{Type: watch.Added, Object: old})
 	if len(cap.events) != 1 {
-		t.Fatalf("历史 Evicted 不应上报，实际 %d 条", len(cap.events))
+		t.Fatalf("首次观察即为 Evicted 的存量对象不应上报，实际 %d 条", len(cap.events))
 	}
 }
