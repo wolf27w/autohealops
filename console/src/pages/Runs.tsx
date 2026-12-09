@@ -1,5 +1,5 @@
-// 故障处理 Run（R4）：列表页
-// 筛选 + 分页 + 发起处理；存在 pending/running 时 5 秒静默轮询（页面隐藏时跳过）
+// 诊断结果 Run（R4）：列表页
+// 所有诊断任务（告警自动/巡检/手动）+ 手动发起诊断；存在 pending/running 时 5 秒静默轮询（页面隐藏时跳过）
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ColumnsType } from 'antd/es/table'
@@ -123,7 +123,7 @@ export default function Runs() {
     setSubmitting(true)
     try {
       await createRun(payload)
-      message.success('已发起处理')
+      message.success('已发起诊断')
       setModalOpen(false)
       setPage(1)
       load()
@@ -196,11 +196,11 @@ export default function Runs() {
   return (
     <div>
       <Card
-        title="故障处理"
+        title="诊断结果"
         extra={
           <Space>
             <Button icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>发起处理</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>发起诊断</Button>
           </Space>
         }
       >
@@ -254,7 +254,7 @@ export default function Runs() {
       </Card>
 
       <Modal
-        title="发起故障处理"
+        title="发起诊断"
         open={modalOpen}
         onOk={submit}
         okText="提交"
