@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x12hub_internal.proto\x12\x16\x61gent_gateway_internal\"Y\n\x11TunnelCallRequest\x12\x12\n\ncluster_id\x18\x01 \x01(\x03\x12\x0e\n\x06method\x18\x02 \x01(\t\x12\x0f\n\x07payload\x18\x03 \x01(\x0c\x12\x0f\n\x07timeout\x18\x04 \x01(\x01\"@\n\x12TunnelCallResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\x0f\n\x07payload\x18\x02 \x01(\x0c\x12\r\n\x05\x65rror\x18\x03 \x01(\t\"3\n\x11TunnelStreamChunk\x12\x0f\n\x07payload\x18\x01 \x01(\x0c\x12\r\n\x05\x65rror\x18\x02 \x01(\t\"(\n\x12IsConnectedRequest\x12\x12\n\ncluster_id\x18\x01 \x01(\x03\"(\n\x13IsConnectedResponse\x12\x11\n\tconnected\x18\x01 \x01(\x08\":\n\x16IssueClientCertRequest\x12\x12\n\ncluster_id\x18\x01 \x01(\x03\x12\x0c\n\x04\x64\x61ys\x18\x02 \x01(\x05\"g\n\x17IssueClientCertResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\x10\n\x08\x63\x65rt_pem\x18\x02 \x01(\t\x12\x0f\n\x07key_pem\x18\x03 \x01(\t\x12\x0e\n\x06\x63\x61_pem\x18\x04 \x01(\t\x12\r\n\x05\x65rror\x18\x05 \x01(\t2\xc3\x03\n\x14\x41gentGatewayInternal\x12\x63\n\nTunnelCall\x12).agent_gateway_internal.TunnelCallRequest\x1a*.agent_gateway_internal.TunnelCallResponse\x12j\n\x10TunnelStreamCall\x12).agent_gateway_internal.TunnelCallRequest\x1a).agent_gateway_internal.TunnelStreamChunk0\x01\x12\x66\n\x0bIsConnected\x12*.agent_gateway_internal.IsConnectedRequest\x1a+.agent_gateway_internal.IsConnectedResponse\x12r\n\x0fIssueClientCert\x12..agent_gateway_internal.IssueClientCertRequest\x1a/.agent_gateway_internal.IssueClientCertResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x12hub_internal.proto\x12\x16\x61gent_gateway_internal\"Y\n\x11TunnelCallRequest\x12\x12\n\ncluster_id\x18\x01 \x01(\x03\x12\x0e\n\x06method\x18\x02 \x01(\t\x12\x0f\n\x07payload\x18\x03 \x01(\x0c\x12\x0f\n\x07timeout\x18\x04 \x01(\x01\"@\n\x12TunnelCallResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\x0f\n\x07payload\x18\x02 \x01(\x0c\x12\r\n\x05\x65rror\x18\x03 \x01(\t\"^\n\x11TunnelBidiRequest\x12\x12\n\ncluster_id\x18\x01 \x01(\x03\x12\x0e\n\x06method\x18\x02 \x01(\t\x12\x14\n\x0copen_payload\x18\x03 \x01(\x0c\x12\x0f\n\x07payload\x18\x04 \x01(\x0c\"3\n\x11TunnelStreamChunk\x12\x0f\n\x07payload\x18\x01 \x01(\x0c\x12\r\n\x05\x65rror\x18\x02 \x01(\t\"(\n\x12IsConnectedRequest\x12\x12\n\ncluster_id\x18\x01 \x01(\x03\"(\n\x13IsConnectedResponse\x12\x11\n\tconnected\x18\x01 \x01(\x08\":\n\x16IssueClientCertRequest\x12\x12\n\ncluster_id\x18\x01 \x01(\x03\x12\x0c\n\x04\x64\x61ys\x18\x02 \x01(\x05\"g\n\x17IssueClientCertResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\x10\n\x08\x63\x65rt_pem\x18\x02 \x01(\t\x12\x0f\n\x07key_pem\x18\x03 \x01(\t\x12\x0e\n\x06\x63\x61_pem\x18\x04 \x01(\t\x12\r\n\x05\x65rror\x18\x05 \x01(\t2\xaf\x04\n\x14\x41gentGatewayInternal\x12\x63\n\nTunnelCall\x12).agent_gateway_internal.TunnelCallRequest\x1a*.agent_gateway_internal.TunnelCallResponse\x12j\n\x10TunnelStreamCall\x12).agent_gateway_internal.TunnelCallRequest\x1a).agent_gateway_internal.TunnelStreamChunk0\x01\x12j\n\x0eTunnelBidiCall\x12).agent_gateway_internal.TunnelBidiRequest\x1a).agent_gateway_internal.TunnelStreamChunk(\x01\x30\x01\x12\x66\n\x0bIsConnected\x12*.agent_gateway_internal.IsConnectedRequest\x1a+.agent_gateway_internal.IsConnectedResponse\x12r\n\x0fIssueClientCert\x12..agent_gateway_internal.IssueClientCertRequest\x1a/.agent_gateway_internal.IssueClientCertResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -35,16 +35,18 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_TUNNELCALLREQUEST']._serialized_end=135
   _globals['_TUNNELCALLRESPONSE']._serialized_start=137
   _globals['_TUNNELCALLRESPONSE']._serialized_end=201
-  _globals['_TUNNELSTREAMCHUNK']._serialized_start=203
-  _globals['_TUNNELSTREAMCHUNK']._serialized_end=254
-  _globals['_ISCONNECTEDREQUEST']._serialized_start=256
-  _globals['_ISCONNECTEDREQUEST']._serialized_end=296
-  _globals['_ISCONNECTEDRESPONSE']._serialized_start=298
-  _globals['_ISCONNECTEDRESPONSE']._serialized_end=338
-  _globals['_ISSUECLIENTCERTREQUEST']._serialized_start=340
-  _globals['_ISSUECLIENTCERTREQUEST']._serialized_end=398
-  _globals['_ISSUECLIENTCERTRESPONSE']._serialized_start=400
-  _globals['_ISSUECLIENTCERTRESPONSE']._serialized_end=503
-  _globals['_AGENTGATEWAYINTERNAL']._serialized_start=506
-  _globals['_AGENTGATEWAYINTERNAL']._serialized_end=957
+  _globals['_TUNNELBIDIREQUEST']._serialized_start=203
+  _globals['_TUNNELBIDIREQUEST']._serialized_end=297
+  _globals['_TUNNELSTREAMCHUNK']._serialized_start=299
+  _globals['_TUNNELSTREAMCHUNK']._serialized_end=350
+  _globals['_ISCONNECTEDREQUEST']._serialized_start=352
+  _globals['_ISCONNECTEDREQUEST']._serialized_end=392
+  _globals['_ISCONNECTEDRESPONSE']._serialized_start=394
+  _globals['_ISCONNECTEDRESPONSE']._serialized_end=434
+  _globals['_ISSUECLIENTCERTREQUEST']._serialized_start=436
+  _globals['_ISSUECLIENTCERTREQUEST']._serialized_end=494
+  _globals['_ISSUECLIENTCERTRESPONSE']._serialized_start=496
+  _globals['_ISSUECLIENTCERTRESPONSE']._serialized_end=599
+  _globals['_AGENTGATEWAYINTERNAL']._serialized_start=602
+  _globals['_AGENTGATEWAYINTERNAL']._serialized_end=1161
 # @@protoc_insertion_point(module_scope)

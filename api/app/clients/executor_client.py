@@ -176,12 +176,28 @@ def _gateway_stream_call(cluster_id: int, method: str, payload: bytes, timeout: 
     yield from hub.stream_call(cluster_id, method, payload, timeout=timeout)
 
 
+def _remote_bidi_call(cluster_id: int, method: str, request_iterator,
+                      timeout: float | None = None, open_payload: bytes = b""):
+    """remote 模式双向流：首帧带会话参数，后续帧为输入 payload。"""
+    def reqs():
+        yield hub_internal_pb2.TunnelBidiRequest(
+            cluster_id=int(cluster_id), method=method, open_payload=open_payload,
+        )
+        for item in request_iterator:
+            data = item if isinstance(item, (bytes, bytearray)) else item.SerializeToString()
+            yield hub_internal_pb2.TunnelBidiRequest(payload=bytes(data))
+    for chunk in _get_gw_stub().TunnelBidiCall(reqs(), timeout=timeout):
+        if chunk.error:
+            raise RuntimeError(chunk.error)
+        yield chunk.payload
+
+
 def _gateway_bidi_call(cluster_id: int, method: str, request_iterator, timeout: float | None = None,
                        open_payload: bytes = b""):
     if _gw_mode() == "remote":
-        raise RuntimeError(
-            f"AGENT_GATEWAY_MODE=remote 暂不支持双向流（{method} 交互终端），R2 阶段 1 未实现"
-        )
+        yield from _remote_bidi_call(cluster_id, method, request_iterator,
+                                     timeout=timeout, open_payload=open_payload)
+        return
     from app import hub
     yield from hub.bidi_call(cluster_id, method, request_iterator, timeout=timeout,
                              open_payload=open_payload)

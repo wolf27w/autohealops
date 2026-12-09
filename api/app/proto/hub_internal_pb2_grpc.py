@@ -45,6 +45,11 @@ class AgentGatewayInternalStub(object):
                 request_serializer=hub__internal__pb2.TunnelCallRequest.SerializeToString,
                 response_deserializer=hub__internal__pb2.TunnelStreamChunk.FromString,
                 _registered_method=True)
+        self.TunnelBidiCall = channel.stream_stream(
+                '/agent_gateway_internal.AgentGatewayInternal/TunnelBidiCall',
+                request_serializer=hub__internal__pb2.TunnelBidiRequest.SerializeToString,
+                response_deserializer=hub__internal__pb2.TunnelStreamChunk.FromString,
+                _registered_method=True)
         self.IsConnected = channel.unary_unary(
                 '/agent_gateway_internal.AgentGatewayInternal/IsConnected',
                 request_serializer=hub__internal__pb2.IsConnectedRequest.SerializeToString,
@@ -75,6 +80,13 @@ class AgentGatewayInternalServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def TunnelBidiCall(self, request_iterator, context):
+        """双向流：等价 hub.bidi_call（ExecPodStream / HostTerminalStream 交互终端）
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def IsConnected(self, request, context):
         """在线判断：该集群 agent 是否在线（在线=走反向隧道）
         """
@@ -100,6 +112,11 @@ def add_AgentGatewayInternalServicer_to_server(servicer, server):
             'TunnelStreamCall': grpc.unary_stream_rpc_method_handler(
                     servicer.TunnelStreamCall,
                     request_deserializer=hub__internal__pb2.TunnelCallRequest.FromString,
+                    response_serializer=hub__internal__pb2.TunnelStreamChunk.SerializeToString,
+            ),
+            'TunnelBidiCall': grpc.stream_stream_rpc_method_handler(
+                    servicer.TunnelBidiCall,
+                    request_deserializer=hub__internal__pb2.TunnelBidiRequest.FromString,
                     response_serializer=hub__internal__pb2.TunnelStreamChunk.SerializeToString,
             ),
             'IsConnected': grpc.unary_unary_rpc_method_handler(
@@ -167,6 +184,33 @@ class AgentGatewayInternal(object):
             target,
             '/agent_gateway_internal.AgentGatewayInternal/TunnelStreamCall',
             hub__internal__pb2.TunnelCallRequest.SerializeToString,
+            hub__internal__pb2.TunnelStreamChunk.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def TunnelBidiCall(request_iterator,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.stream_stream(
+            request_iterator,
+            target,
+            '/agent_gateway_internal.AgentGatewayInternal/TunnelBidiCall',
+            hub__internal__pb2.TunnelBidiRequest.SerializeToString,
             hub__internal__pb2.TunnelStreamChunk.FromString,
             options,
             channel_credentials,
