@@ -19,7 +19,7 @@ class TestValidateCreate(unittest.TestCase):
         self.assertEqual(svc.validate_create({"title": "  "}), "title 不能为空")
 
     def test_bad_source(self):
-        self.assertEqual(svc.validate_create({"title": "x", "source": "cron"}), "source 仅支持 alert / manual")
+        self.assertEqual(svc.validate_create({"title": "x", "source": "cron"}), "source 仅支持 alert / manual / proactive / inspection")
 
     def test_bad_resource_type(self):
         self.assertEqual(

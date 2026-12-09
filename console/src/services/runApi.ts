@@ -4,7 +4,8 @@
 import api from './api'
 
 export type RunStatus = 'pending' | 'running' | 'resolved' | 'failed'
-export type RunSource = 'alert' | 'manual'
+export type RunOutcome = 'in_progress' | 'healed' | 'recovered' | 'awaiting_approval' | 'ticketed' | 'manual_required' | 'diagnosis_failed'
+export type RunSource = 'alert' | 'manual' | 'proactive' | 'inspection'
 export type RunResourceType = 'auto' | 'k8s' | 'docker' | 'jar' | 'db' | 'node'
 export type StepStatus = 'running' | 'done' | 'failed' | 'blocked'
 
@@ -36,6 +37,8 @@ export interface Run {
   object_name?: string
   target?: unknown
   status: RunStatus
+  outcome?: RunOutcome
+  outcome_reason?: string
   progress?: number
   confidence?: number
   conclusion?: string
