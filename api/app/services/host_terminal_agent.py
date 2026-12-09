@@ -69,8 +69,8 @@ class AgentHostProcess:
 
     def _run(self) -> None:
         try:
-            from app import hub
-            for raw in hub.bidi_call(
+            from app.clients.executor_client import _gateway_bidi_call
+            for raw in _gateway_bidi_call(
                 self._cluster_id, "HostTerminalStream", self._requests(),
                 open_payload=self._open_payload,
             ):
