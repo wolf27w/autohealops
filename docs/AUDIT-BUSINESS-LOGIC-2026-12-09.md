@@ -222,3 +222,10 @@ DiagnosisRun
 - 主动巡检 `_diagnose` 改为创建 `DiagnosisRun`，并把 `agent_service` 的最终结论 + tool_steps 回写 Run/AgentStep；旧 `DiagnosisSession` 仍保留会话记录。
 - 前端 `Runs/RunDetail` 增加「业务结果」展示（已治愈/已恢复/待审批/已转工单/需人工/诊断失败），轮询按 outcome 判断。
 - 历史数据已 backfill：当前 healed=14、recovered=56、diagnosis_failed=14、manual_required=758。
+
+### 2026-12-09 13:30 补充
+
+- 告警列表/详情接口返回关联 `run_id` / `run_outcome`；告警诊断面板增加「查看完整诊断过程（异常→分析→结果）」跳转。
+- `run_bridge_service` 增加 `_apply_diag_to_run` / `_add_diag_step`：把 `ai_diagnosis_results` 的根因/证据/建议/置信度回填 Run，并补一条 `alert_diagnosis` AgentStep（旧服务没有 tool_steps 时至少保留一条分析步骤）。
+- 已对最近 1500 条告警关联 Run 做一次详情回填，41 条有诊断结果的可展示结论/步骤。
+- 仍是过渡态：资源阈值/Pod 重启旧诊断服务还没有把原始 tool_steps 写入 `agent_steps`；目前 Run 里是一条汇总步骤，后续可让旧服务直接写 Run。
