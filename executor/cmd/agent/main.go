@@ -48,7 +48,9 @@ var version = "dev"
 // featureCapabilities：agent 支持的「字段级特性」标记（R59 能力协商）。
 // 方法级能力（如 ListHPA）由 executor.proto 的服务描述自动派生（buildCapabilities）；
 // 这里维护的是「方法名没变、但入参语义扩展」的特性，例如：
-//   log_time_range = GetPodLogs 支持 timestamps/since_seconds 时间段过滤（R55）。
+//
+//	log_time_range = GetPodLogs 支持 timestamps/since_seconds 时间段过滤（R55）。
+//
 // 老 agent 二进制里没有这些标记 → 平台按能力缺失提示升级，不阻断现有功能。
 var featureCapabilities = []string{
 	"log_time_range",
@@ -60,6 +62,7 @@ var agentExtensionCapabilities = []string{
 	"ESRequest",
 	"PromQuery",
 	"ExecHostCommand",
+	"HostTerminalStream",
 }
 
 // buildCapabilities 汇总 agent 的能力列表：ExecutorService 全部方法名 + 字段级特性标记。
@@ -380,6 +383,17 @@ func runTunnel(ctx context.Context, conn *grpc.ClientConn, clusterID int64, toke
 			streamsMu.Lock()
 			streams[frame.ReqId] = st
 			streamsMu.Unlock()
+
+			if frame.Method == "HostTerminalStream" {
+				reqID := frame.ReqId
+				payload := append([]byte(nil), frame.Payload...)
+				go serveHostTerminal(stCtx, reqID, payload, st.in, send, hosts, sshKeyPath, cancel, func() {
+					streamsMu.Lock()
+					delete(streams, reqID)
+					streamsMu.Unlock()
+				})
+				continue
+			}
 
 			if frame.Method == "ExecPodStream" {
 				// 双向流（交互终端）：平台发的 stdin → 本地流；本地流响应 → 平台

@@ -183,8 +183,12 @@ def stream_call(cluster_id: int, method: str, payload: bytes, timeout: float | N
         a.streams.pop(req_id, None)
 
 
-def bidi_call(cluster_id: int, method: str, request_iterator, timeout: float | None = None):
-    """双向流调用（ExecPodStream 交互终端）：平台→agent 发消息由后台线程泵送"""
+def bidi_call(cluster_id: int, method: str, request_iterator, timeout: float | None = None,
+              open_payload: bytes = b""):
+    """双向流调用（ExecPodStream / HostTerminalStream）：平台→agent 发消息由后台线程泵送。
+
+    open_payload：随 stream_open 下发的会话参数（如主机 key/窗口大小）。
+    """
     with _agents_lock:
         a = _agents.get(int(cluster_id))
     if not a or not a.alive:
@@ -193,7 +197,7 @@ def bidi_call(cluster_id: int, method: str, request_iterator, timeout: float | N
     q: "queue.Queue" = queue.Queue()
     a.streams[req_id] = q
     logger.info("隧道双向流下发 cluster=%s method=%s", cluster_id, method)
-    a.out.put(agent_pb2.AgentFrame(type="stream_open", req_id=req_id, method=method))
+    a.out.put(agent_pb2.AgentFrame(type="stream_open", req_id=req_id, method=method, payload=open_payload))
 
     def pump():
         try:

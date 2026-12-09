@@ -151,9 +151,7 @@ async def ws_host_terminal(websocket: WebSocket, host_id: int):
     if not await hgs.host_access(user, host, "operate"):
         await websocket.close(code=4003, reason="无该主机操作权限")
         return
-    if (host.source or "direct") == "agent":
-        await websocket.close(code=4003, reason="agent 接入的主机不支持平台直连终端（凭据在对方集群）")
-        return
+    is_agent = (host.source or "direct") == "agent"
 
     my_sessions = [s for s in ACTIVE.values() if s["user_id"] == user.id]
     if len(my_sessions) >= MAX_SESSIONS_PER_USER:
@@ -164,8 +162,11 @@ async def ws_host_terminal(websocket: WebSocket, host_id: int):
     rows = int(websocket.query_params.get("rows") or 32)
     recorded = websocket.query_params.get("record", "1") != "0"
 
-    # 临时凭据（可选）：先 accept 再等首帧
+    # 临时凭据（可选）：先 accept 再等首帧；agent 主机凭据在 agent 侧，不支持临时凭据
     temp_auth: dict | None = None
+    if is_agent and websocket.query_params.get("use_saved") == "0":
+        await websocket.close(code=4003, reason="agent 主机凭据在 agent 侧，不支持临时凭据")
+        return
     if websocket.query_params.get("use_saved") == "0":
         await websocket.accept()
         temp_auth = await _wait_auth_frame(websocket, AUTH_FRAME_TIMEOUT_SEC)
@@ -187,7 +188,15 @@ async def ws_host_terminal(websocket: WebSocket, host_id: int):
     proc = None
     status, reason = "closed", ""
     try:
-        if temp_auth:
+        if is_agent:
+            from app.clients.executor_client import check_agent_feature
+            from app.services.host_terminal_agent import AgentConn, AgentHostProcess
+            err = check_agent_feature(int(host.cluster_id), "host_terminal")
+            if err:
+                raise RuntimeError(err)
+            proc = AgentHostProcess(int(host.cluster_id), host.source_key or "", cols, rows)
+            conn = AgentConn(proc)
+        elif temp_auth:
             conn = await asyncio.wait_for(
                 asyncssh.connect(host.address, port=int(host.ssh_port or 22),
                                  username=(temp_auth.get("username") or host.ssh_user or "root"),
@@ -198,9 +207,10 @@ async def ws_host_terminal(websocket: WebSocket, host_id: int):
         else:
             conn = await asyncio.wait_for(host_ssh.connect(host, connect_timeout=8), timeout=15)
 
-        proc = await conn.create_process(term_type="xterm-256color", term_size=(rows, cols),
-                                         encoding=None, stdin=asyncssh.PIPE,
-                                         stdout=asyncssh.PIPE, stderr=asyncssh.PIPE)
+        if not is_agent:
+            proc = await conn.create_process(term_type="xterm-256color", term_size=(rows, cols),
+                                             encoding=None, stdin=asyncssh.PIPE,
+                                             stdout=asyncssh.PIPE, stderr=asyncssh.PIPE)
         await websocket.send_json({"type": "ready", "session_id": sess.id,
                                    "host": host.name, "user": host.ssh_user,
                                    "idle_timeout": IDLE_TIMEOUT_SEC})
