@@ -223,3 +223,13 @@ D5/D6 → G1/G2/G3 → H2。
 - **R3 主机非交互命令代理已落地**：agent 新增 `ExecHostCommand`（hosts.json + 挂载私钥在 agent 侧 SSH 执行），平台新增 `host_exec_service`，主机监控、应用 JAR 健康探测、vm_change systemctl 均按 `host.source` 分流。
 - 单测：`tests/test_host_exec_agent.py` 3/3；`tests.test_host_monitor` / `tests.test_host_r8` 14/14 回归通过；Go `hostagent` 测试通过。
 - **R4（主机交互式终端）/ R6（安全收口）仍未开工**；R4 需决定采用「agent 原始 TCP 转发 + 本地端口」还是「直接流式帧」。
+
+### 2026-12-09 12:30 追加进展
+
+- **R4 主机交互式终端代理已落地（代码）**：
+  - agent 侧 `HostTerminalStream`：按 hosts.json key 建 SSH PTY，输入/输出/窗口 resize 走隧道；
+  - 平台侧 `host_terminal_agent.AgentHostProcess` 包装成伪 asyncssh process，现有录屏、命令拦截、审计、空闲超时逻辑保持不变；
+  - 凭据仍只在 agent 侧，平台不下发。
+- **限制**：`AGENT_GATEWAY_MODE=remote` 下内部 gRPC 尚未支持双向流，交互终端会明确报错；当前只有 `inproc` 网关可用。若要生产多副本 + 主机终端，需要给 `hub_internal.proto` 增加 bidi RPC（后续项）。
+- **R6 部分落地**：生产环境（`ENVIRONMENT=production/prod`）禁止明文 agent 网关；隧道单次请求上限 32MB。9095 源 IP 白名单、限流仍属部署/网络层配置。
+- 验证：`tests/test_host_terminal_agent.py` 通过；Go `hostagent` / `cmd/agent` build 通过；api-server 已重启。
