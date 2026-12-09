@@ -58,6 +58,7 @@ var featureCapabilities = []string{
 // 平台据此判断能否下发这类隧道请求。
 var agentExtensionCapabilities = []string{
 	"ESRequest",
+	"PromQuery",
 }
 
 // buildCapabilities 汇总 agent 的能力列表：ExecutorService 全部方法名 + 字段级特性标记。
@@ -494,6 +495,27 @@ func handleRequest(ctx context.Context, bridge *agentbridge.Bridge, f *agentpb.A
 	// ESRequest：通用 ES HTTP 代理（平台经隧道让 agent 在集群内代查私有 ES）——2026-12-09 加
 	if f.Method == "ESRequest" {
 		out, err := esproxy.Handle(ctx, f.Payload)
+		if err != nil {
+			resp.Error = err.Error()
+			return resp
+		}
+		resp.Payload = out
+		return resp
+	}
+	// PromQuery：即时查询（range 走 PromRange，instant 走这里）——2026-12-09 加
+	if f.Method == "PromQuery" {
+		var req struct {
+			Query string `json:"query"`
+		}
+		if err := json.Unmarshal(f.Payload, &req); err != nil {
+			resp.Error = "解析 PromQuery 请求失败: " + err.Error()
+			return resp
+		}
+		if req.Query == "" {
+			resp.Error = "query 必填"
+			return resp
+		}
+		out, err := prometheus.Query(mc.Clientset, mc.RestConfig, req.Query)
 		if err != nil {
 			resp.Error = err.Error()
 			return resp

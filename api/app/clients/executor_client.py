@@ -198,18 +198,22 @@ _FEATURE_REQUIRED: dict[str, frozenset] = {
     "log_time_range": frozenset({"log_time_range"}),
     # 私有 ES 代查：agent 需实现 ESRequest 扩展方法
     "es_agent": frozenset({"ESRequest"}),
+    # Prometheus 即时查询：agent 需实现 PromQuery 扩展方法
+    "prom_query": frozenset({"PromQuery"}),
 }
 # 特性 → 展示名（友好文案）
 _FEATURE_LABEL: dict[str, str] = {
     "hpa": "HPA 管理",
     "log_time_range": "日志时间段下载",
     "es_agent": "Agent 日志源",
+    "prom_query": "Agent 即时监控",
     "rollback": "版本回滚",
 }
 # 方法名 → 特性（错误转义时按方法名反查特性）
 _METHOD_TO_FEATURE: dict[str, str] = {
     "ListHPA": "hpa", "GetHPA": "hpa", "ApplyHPA": "hpa", "DeleteHPA": "hpa",
     "ESRequest": "es_agent",
+    "PromQuery": "prom_query",
     "RollbackWorkload": "rollback",  # 2026-11-23 R70：老 agent 缺该 RPC 时给友好升级提示
 }
 # gRPC「方法不存在」错误特征串（大小写不敏感匹配）
