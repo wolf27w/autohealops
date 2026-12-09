@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  Alert, Button, Card, Descriptions, Empty, Modal, Popconfirm, Progress, Select, Space, Spin, Tag, Timeline, Typography, message,
+  Alert, Button, Card, Descriptions, Empty, Modal, Popconfirm, Progress, Select, Space, Spin, Steps, Tag, Timeline, Typography, message,
 } from 'antd'
 import { ArrowLeftOutlined, MessageOutlined, ReloadOutlined, SyncOutlined, ToolOutlined } from '@ant-design/icons'
 import type { AgentStep, Run, RunResourceType, RunSource, RunStatus, StepStatus } from '../services/runApi'
@@ -141,6 +141,44 @@ export default function RunDetail() {
 
   const steps = (run?.steps || run?.agent_steps || []).slice().sort((a, b) => a.seq - b.seq)
 
+  const tools = Array.from(new Set(steps.map((s) => s.tool).filter(Boolean))).slice(0, 8)
+  const resultLabel = run?.status === 'resolved' ? '已解决' : run?.status === 'failed' ? '诊断失败' : '处理中'
+  const mainSteps = run ? [
+    {
+      title: '异常',
+      description: (
+        <span>
+          {run.title}<br />
+          <span style={{ color: 'rgba(0,0,0,0.45)', fontSize: 12 }}>
+            {run.object_name || '-'} · {fmtTime(run.created_at)}
+          </span>
+        </span>
+      ),
+    },
+    {
+      title: '分析',
+      description: (
+        <span>
+          已执行 {steps.length} 步<br />
+          <span style={{ color: 'rgba(0,0,0,0.45)', fontSize: 12 }}>
+            {tools.length ? `工具：${tools.join(' / ')}` : '等待取证'}
+          </span>
+        </span>
+      ),
+    },
+    {
+      title: '结果',
+      description: (
+        <span>
+          {resultLabel}{typeof run.confidence === 'number' ? ` · 把握度 ${Math.round(run.confidence * 100)}%` : ''}<br />
+          <span style={{ color: 'rgba(0,0,0,0.45)', fontSize: 12 }}>
+            {(run.conclusion || '诊断进行中').slice(0, 100)}
+          </span>
+        </span>
+      ),
+    },
+  ] : []
+
   const timelineItems = steps.map((s) => {
     const meta = STEP_META[s.status] || STEP_META.blocked
     const title = [s.agent ? `[${s.agent}]` : '', s.action || s.tool || '步骤'].filter(Boolean).join(' ')
@@ -159,6 +197,22 @@ export default function RunDetail() {
           {s.tool ? <div style={{ color: 'rgba(0,0,0,0.45)', fontSize: 12, marginTop: 2 }}>工具：{s.tool}</div> : null}
           {s.result_summary ? (
             <Paragraph style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{s.result_summary}</Paragraph>
+          ) : null}
+          {s.params ? (
+            <details style={{ marginTop: 4 }}>
+              <summary style={{ cursor: 'pointer', color: 'rgba(0,0,0,0.45)', fontSize: 12 }}>调用参数</summary>
+              <pre style={{ margin: '4px 0 0', maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 12 }}>
+                {JSON.stringify(s.params, null, 2)}
+              </pre>
+            </details>
+          ) : null}
+          {s.result ? (
+            <details style={{ marginTop: 4 }}>
+              <summary style={{ cursor: 'pointer', color: 'rgba(0,0,0,0.45)', fontSize: 12 }}>详细结果</summary>
+              <pre style={{ margin: '4px 0 0', maxHeight: 260, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 12 }}>
+                {JSON.stringify(s.result, null, 2)}
+              </pre>
+            </details>
           ) : null}
           <div style={{ color: 'rgba(0,0,0,0.35)', fontSize: 12, marginTop: 2 }}>
             {fmtTime(s.started_at)}{s.finished_at ? ` → ${fmtTime(s.finished_at)}` : ''}
@@ -250,7 +304,19 @@ export default function RunDetail() {
             />
           ) : null}
 
-          <Card title="诊断结论" style={{ marginTop: 16 }}>
+          <Card title="诊断主流程" style={{ marginTop: 16 }}>
+            <Steps size="small" items={mainSteps} />
+          </Card>
+
+          <Card title="分析步骤与结果（详细）" style={{ marginTop: 16 }}>
+            {timelineItems.length ? (
+              <Timeline items={timelineItems} />
+            ) : (
+              <Empty description="暂无诊断步骤" />
+            )}
+          </Card>
+
+          <Card title="诊断报告" style={{ marginTop: 16 }}>
             {report?.markdown ? (
               <>
                 <Markdown text={report.markdown} />
@@ -282,14 +348,6 @@ export default function RunDetail() {
                 { key: 'result', label: '验证结果', children: renderMaybeJson(run.result) },
               ]}
             />
-          </Card>
-
-          <Card title="诊断过程（工具调用）" style={{ marginTop: 16 }}>
-            {timelineItems.length ? (
-              <Timeline items={timelineItems} />
-            ) : (
-              <Empty description="暂无诊断步骤" />
-            )}
           </Card>
 
           <Card title="调用链" style={{ marginTop: 16 }}>

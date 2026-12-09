@@ -18,7 +18,7 @@ const KIND_META: Record<string, { label: string; color: string; bg: string }> = 
 }
 
 const RESULT_META: Record<string, { label: string; color: string }> = {
-  ok: { label: '已自愈', color: 'green' },
+  ok: { label: '已治愈', color: 'green' },
   partial: { label: '部分完成', color: 'orange' },
   failed: { label: '失败', color: 'red' },
   ticket: { label: '转工单', color: 'red' },
@@ -148,7 +148,7 @@ export default function AgentTrace() {
           allowClear placeholder="结论" style={{ width: 110 }} value={result || undefined}
           onChange={(v) => { setResult(v || ''); setPage(1) }}
           options={[
-            { value: 'ok', label: '已自愈' }, { value: 'partial', label: '部分完成' },
+            { value: 'ok', label: '已治愈' }, { value: 'partial', label: '部分完成' },
             { value: 'failed', label: '失败' }, { value: 'ticket', label: '转工单' },
           ]}
         />

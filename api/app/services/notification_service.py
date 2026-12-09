@@ -691,7 +691,7 @@ def _first_occurrence(alert: Alert) -> str:
 
 # 告警状态 → 「已做处置」文案（R68 七字段之一）
 _HANDLING_STATUS_LABELS = {
-    "self_healed": "已自愈（AI 自动修复成功）",
+    "self_healed": "已治愈（AI 自动修复成功）",
     "ticketed": "已转工单（待人工处理）",
     "awaiting_approval": "已转审批（待人工放行）",
     "resolved": "已解决",

@@ -172,7 +172,7 @@ export default function AlertList() {
             { value: 'all', label: '全部状态' },
             { value: 'pending', label: '待处理' },
             { value: 'resolved', label: '已解决' },
-            { value: 'self_healed', label: '已自愈' },
+            { value: 'self_healed', label: '已治愈' },
             { value: 'awaiting_approval', label: '待审批' },
             { value: 'ticketed', label: '已转工单' },
           ]} />
@@ -354,7 +354,7 @@ interface DiagnosisData {
 
 // 告警状态 → 「已做处置」文案（与后端 _handling_status_label 对齐）
 const HANDLING_LABELS: Record<string, string> = {
-  self_healed: '已自愈（AI 自动修复成功）',
+  self_healed: '已治愈（AI 自动修复成功）',
   ticketed: '已转工单（待人工处理）',
   awaiting_approval: '已转审批（待人工放行）',
   resolved: '已解决',

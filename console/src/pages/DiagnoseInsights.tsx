@@ -19,7 +19,7 @@ export default function DiagnoseInsights() {
   const active: TabKey = raw && allowed.includes(raw) ? raw : 'runs'
 
   const items = [
-    { key: 'runs', label: '诊断结果', children: <Runs /> },
+    { key: 'runs', label: '诊断过程', children: <Runs /> },
     { key: 'traces', label: 'Agent 轨迹', children: <AgentTrace /> },
     ...(admin ? [{ key: 'eval', label: '诊断质量', children: <AgentEval /> }] : []),
     { key: 'timeline', label: '对象时间线', children: <TimelinePage /> },
@@ -27,7 +27,7 @@ export default function DiagnoseInsights() {
   return (
     <>
       <div style={{ marginBottom: 8, color: '#8c8c8c', fontSize: 12 }}>
-        <b>诊断结果</b>=所有诊断任务的分析结论与证据（可手动发起）；<b>Agent 轨迹</b>=工具调用链与耗时；
+        <b>诊断过程</b>=所有诊断任务从异常到分析结果的完整过程（可手动发起）；<b>Agent 轨迹</b>=工具调用链与耗时；
         <b>对象时间线</b>=告警→诊断→审批→执行的完整链路
         {admin ? <>；<b>诊断质量</b>=采纳率与有效性统计</> : null}
       </div>
