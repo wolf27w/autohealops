@@ -1,6 +1,10 @@
 package hostagent
 
-import "testing"
+import (
+	"context"
+	"testing"
+	"time"
+)
 
 func TestMatchProcesses(t *testing.T) {
 	psOut := "PID %CPU %MEM RSS ARGS\n" +
@@ -34,5 +38,18 @@ func TestMatchProcessesHeaderOnly(t *testing.T) {
 	res := matchProcesses("PID %CPU %MEM RSS ARGS\n", []HostProcess{{Name: "x", Path: "x"}})
 	if len(res) != 1 || res[0].Running {
 		t.Errorf("只有表头时不应命中，得到 %+v", res)
+	}
+}
+
+func TestRunCommandValidation(t *testing.T) {
+	if _, err := RunCommand(context.Background(), nil, "", "", "echo hi", time.Second); err == nil {
+		t.Error("空 hosts 应返回未找到主机")
+	}
+	hosts := []HostConfig{{Key: "h1", Address: "127.0.0.1"}}
+	if _, err := RunCommand(context.Background(), hosts, "", "h1", "echo hi", time.Second); err == nil {
+		t.Error("无私钥应报错")
+	}
+	if _, err := RunCommand(context.Background(), hosts, "", "h1", " ", time.Second); err == nil {
+		t.Error("空命令应报错")
 	}
 }

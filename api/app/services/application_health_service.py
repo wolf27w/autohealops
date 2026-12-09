@@ -69,7 +69,7 @@ async def _probe_k8s(target: dict) -> tuple[str, str]:
 async def _probe_jar(target: dict) -> tuple[str, str]:
     from app.core.database import async_session
     from app.models import Host
-    from app.services import host_ssh
+    from app.services import host_exec_service
 
     try:
         host_id = int(target.get("host_id"))
@@ -82,22 +82,11 @@ async def _probe_jar(target: dict) -> tuple[str, str]:
         host = await session.get(Host, host_id)
     if host is None:
         return "unreachable", f"主机 {host_id} 不存在"
-    conn = None
     try:
-        conn = await asyncio.wait_for(host_ssh.connect(host, connect_timeout=8), timeout=15)
-        result = await asyncio.wait_for(conn.run(f"systemctl is-active {unit}"), timeout=15)
-        return derive_systemd_status(result.stdout, unit)
-    except asyncio.TimeoutError:
-        return "unreachable", "SSH 连接或命令超时"
+        result = await host_exec_service.run_command(host, f"systemctl is-active {unit}", timeout=15)
+        return derive_systemd_status(result.get("stdout"), unit)
     except Exception as e:  # noqa: BLE001
-        return "unreachable", host_ssh.describe_error(e)[:200]
-    finally:
-        if conn is not None:
-            conn.close()
-            try:
-                await conn.wait_closed()
-            except Exception:  # noqa: BLE001
-                pass
+        return "unreachable", str(e)[:200]
 
 
 async def _probe_http(url: str) -> tuple[str, str]:

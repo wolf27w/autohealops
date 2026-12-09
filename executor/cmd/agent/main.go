@@ -59,6 +59,7 @@ var featureCapabilities = []string{
 var agentExtensionCapabilities = []string{
 	"ESRequest",
 	"PromQuery",
+	"ExecHostCommand",
 }
 
 // buildCapabilities 汇总 agent 的能力列表：ExecutorService 全部方法名 + 字段级特性标记。
@@ -369,7 +370,7 @@ func runTunnel(ctx context.Context, conn *grpc.ClientConn, clusterID int64, toke
 				startWatch(cfg.Policies)
 			}
 		case "request":
-			resp := handleRequest(ctx, bridge, frame, mc)
+			resp := handleRequest(ctx, bridge, frame, mc, hosts, sshKeyPath)
 			if err := send(resp); err != nil {
 				return err
 			}
@@ -462,7 +463,7 @@ func runTunnel(ctx context.Context, conn *grpc.ClientConn, clusterID int64, toke
 // handleRequest 把隧道请求转给进程内 ExecutorService（P1：全方法反向代理，不再逐方法 switch）；
 // QueryDatabase 例外：由 agent 在集群内直接连数据库执行（不经 executor）。
 func handleRequest(ctx context.Context, bridge *agentbridge.Bridge, f *agentpb.AgentFrame,
-	mc *k8sclient.ClusterClient) *agentpb.AgentFrame {
+	mc *k8sclient.ClusterClient, hosts []hostagent.HostConfig, sshKeyPath string) *agentpb.AgentFrame {
 	resp := &agentpb.AgentFrame{Type: "response", ReqId: f.ReqId, Method: f.Method}
 	// PromRange：Prometheus 区间查询（gRPC 侧只有即时查询；agent 集群没有 kubeconfig，
 	// 平台无法走 executor 的 /prom/range，必须由 agent 在集群内代查）——2026-11-06 加
@@ -490,6 +491,37 @@ func handleRequest(ctx context.Context, bridge *agentbridge.Bridge, f *agentpb.A
 			return resp
 		}
 		resp.Payload = out
+		return resp
+	}
+	// ExecHostCommand：主机非交互命令（健康检查/变更脚本）——2026-12-09 加
+	if f.Method == "ExecHostCommand" {
+		var req struct {
+			Key        string `json:"key"`
+			Command    string `json:"command"`
+			TimeoutSec int    `json:"timeout_sec"`
+		}
+		if err := json.Unmarshal(f.Payload, &req); err != nil {
+			resp.Error = "解析 ExecHostCommand 请求失败: " + err.Error()
+			return resp
+		}
+		timeout := time.Duration(req.TimeoutSec) * time.Second
+		if timeout <= 0 {
+			timeout = 30 * time.Second
+		}
+		if timeout > 120*time.Second {
+			timeout = 120 * time.Second
+		}
+		out, err := hostagent.RunCommand(ctx, hosts, sshKeyPath, req.Key, req.Command, timeout)
+		if err != nil {
+			resp.Error = err.Error()
+			return resp
+		}
+		payload, err := json.Marshal(out)
+		if err != nil {
+			resp.Error = "序列化命令结果失败: " + err.Error()
+			return resp
+		}
+		resp.Payload = payload
 		return resp
 	}
 	// ESRequest：通用 ES HTTP 代理（平台经隧道让 agent 在集群内代查私有 ES）——2026-12-09 加

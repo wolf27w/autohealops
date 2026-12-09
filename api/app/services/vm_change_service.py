@@ -8,7 +8,6 @@
 """
 from __future__ import annotations
 
-import asyncio
 import re
 
 from app.core.database import async_session
@@ -35,7 +34,7 @@ def build_systemctl_command(action: str, unit: str) -> tuple[str | None, str | N
 
 async def execute(approval) -> str:
     """执行审批单：SSH 到目标主机执行 systemctl。"""
-    from app.services import host_ssh
+    from app.services import host_exec_service
     from app.services.approval_engine_service import parse_target
 
     target, params = parse_target(approval.target_json)
@@ -54,29 +53,17 @@ async def execute(approval) -> str:
         host = await session.get(Host, host_id)
     if host is None:
         raise ValueError(f"主机 {host_id} 不存在")
-    if (host.source or "direct") == "agent":
-        raise ValueError("agent 主机不支持平台直连 systemctl（需 host runtime）")
 
-    conn = None
-    try:
-        conn = await asyncio.wait_for(host_ssh.connect(host, connect_timeout=8), timeout=15)
-        result = await asyncio.wait_for(conn.run(command), timeout=30)
-        if result.exit_status != 0:
-            stderr = (result.stderr or "").strip()
-            # 非 root 且已配置免密 sudo 时补一次，不交互、不等待密码
-            if "permission denied" in stderr.lower() or "access denied" in stderr.lower():
-                result = await asyncio.wait_for(conn.run(f"sudo -n {command}"), timeout=30)
-            if result.exit_status != 0:
-                raise RuntimeError(f"systemctl 失败(exit {result.exit_status}): {(result.stderr or '').strip()[:300]}")
-    except asyncio.TimeoutError:
-        raise RuntimeError("连接或执行超时")
-    finally:
-        if conn is not None:
-            conn.close()
-            try:
-                await conn.wait_closed()
-            except Exception:  # noqa: BLE001
-                pass
+    result = await host_exec_service.run_command(host, command, timeout=30)
+    if result["exit_code"] != 0:
+        stderr = (result.get("stderr") or "").strip()
+        # 非 root 且已配置免密 sudo 时补一次，不交互、不等待密码
+        if "permission denied" in stderr.lower() or "access denied" in stderr.lower():
+            result = await host_exec_service.run_command(host, f"sudo -n {command}", timeout=30)
+        if result["exit_code"] != 0:
+            raise RuntimeError(
+                f"systemctl 失败(exit {result['exit_code']}): {(result.get('stderr') or '').strip()[:300]}"
+            )
 
     logger.info("vm_change 审批 %s 执行成功：host=%s %s", approval.id, host_id, command)
     return f"已在主机 {host.name} 执行：{command}"
