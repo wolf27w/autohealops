@@ -38,6 +38,8 @@ def run_to_dict(r: DiagnosisRun, include_steps: bool = False) -> dict:
         "object_name": r.object_name or "",
         "target": _loads(r.target_json),
         "status": r.status,
+        "outcome": getattr(r, "outcome", "in_progress") or "in_progress",
+        "outcome_reason": getattr(r, "outcome_reason", "") or "",
         "progress": r.progress or 0,
         "confidence": float(r.confidence or 0),
         "conclusion": r.conclusion,
@@ -91,8 +93,8 @@ def validate_create(payload: dict) -> str | None:
     """返回错误信息；合法返回 None。纯函数，便于离线单测。"""
     if not payload.get("title", "").strip():
         return "title 不能为空"
-    if payload.get("source", "manual") not in ("alert", "manual"):
-        return "source 仅支持 alert / manual"
+    if payload.get("source", "manual") not in ("alert", "manual", "proactive", "inspection"):
+        return "source 仅支持 alert / manual / proactive / inspection"
     rt = payload.get("resource_type", "k8s")
     if rt not in RUN_TYPES:
         return f"resource_type 仅支持 {', '.join(RUN_TYPES)}"

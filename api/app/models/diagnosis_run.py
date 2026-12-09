@@ -36,6 +36,10 @@ class DiagnosisRun(Base):
     # 结构化对象引用，随类型不同：k8s {cluster_id,namespace,kind,name} / db {db_connection_id} / ...
     target_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", server_default="pending", index=True)
+    # 业务结果（2026-12-09 统一）：in_progress / healed / recovered / awaiting_approval /
+    # ticketed / manual_required / diagnosis_failed
+    outcome: Mapped[str] = mapped_column(String(24), nullable=False, default="in_progress", server_default="in_progress", index=True)
+    outcome_reason: Mapped[str] = mapped_column(Text, default="", server_default="")
     progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     confidence: Mapped[float] = mapped_column(Numeric(4, 3), nullable=False, default=0, server_default="0")
     conclusion: Mapped[str | None] = mapped_column(Text, nullable=True)

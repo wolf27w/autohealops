@@ -7,7 +7,7 @@ import {
   Button, Card, Checkbox, Form, Input, Modal, Progress, Select, Space, Table, Tag, message,
 } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import type { CreateRunPayload, Run, RunResourceType, RunSource, RunStatus } from '../services/runApi'
+import type { CreateRunPayload, Run, RunOutcome, RunResourceType, RunSource, RunStatus } from '../services/runApi'
 import { createRun, listRuns } from '../services/runApi'
 
 const STATUS_META: Record<RunStatus, { label: string; color: string }> = {
@@ -19,9 +19,21 @@ const STATUS_META: Record<RunStatus, { label: string; color: string }> = {
 
 const STATUS_OPTIONS = (Object.keys(STATUS_META) as RunStatus[]).map((v) => ({ value: v, label: STATUS_META[v].label }))
 
+const OUTCOME_META: Record<RunOutcome, { label: string; color: string }> = {
+  in_progress: { label: '诊断中', color: 'processing' },
+  healed: { label: '已治愈', color: 'success' },
+  recovered: { label: '已恢复', color: 'cyan' },
+  awaiting_approval: { label: '待审批', color: 'orange' },
+  ticketed: { label: '已转工单', color: 'volcano' },
+  manual_required: { label: '需人工处理', color: 'gold' },
+  diagnosis_failed: { label: '诊断失败', color: 'error' },
+}
+
 const SOURCE_META: Record<RunSource, { label: string; color: string }> = {
   alert: { label: '告警', color: 'volcano' },
   manual: { label: '手动', color: 'blue' },
+  proactive: { label: '巡检', color: 'green' },
+  inspection: { label: '巡检报告', color: 'cyan' },
 }
 
 const SOURCE_OPTIONS = (Object.keys(SOURCE_META) as RunSource[]).map((v) => ({ value: v, label: SOURCE_META[v].label }))
@@ -92,7 +104,9 @@ export default function Runs() {
   useEffect(() => { load() }, [load])
 
   // 有活跃 Run 时轮询；页面隐藏跳过，卸载/条件消失时清理
-  const hasActive = rows.some((r) => r.status === 'pending' || r.status === 'running')
+  const hasActive = rows.some((r) =>
+    (r.outcome ? r.outcome === 'in_progress' : (r.status === 'pending' || r.status === 'running')),
+  )
   useEffect(() => {
     if (!hasActive) return
     const timer = window.setInterval(() => {
@@ -160,10 +174,12 @@ export default function Runs() {
     },
     { title: '对象', dataIndex: 'object_name', ellipsis: true, render: (v?: string) => v || '-' },
     {
-      title: '状态', dataIndex: 'status', width: 100,
-      render: (v: RunStatus) => {
-        const meta = STATUS_META[v]
-        return meta ? <Tag color={meta.color}>{meta.label}</Tag> : <Tag>{v || '-'}</Tag>
+      title: '结果', dataIndex: 'outcome', width: 120,
+      render: (v: RunOutcome | undefined, r: Run) => {
+        const meta = OUTCOME_META[v as RunOutcome]
+        if (meta) return <Tag color={meta.color}>{meta.label}</Tag>
+        const sm = STATUS_META[r.status]
+        return sm ? <Tag color={sm.color}>{sm.label}</Tag> : <Tag>{r.status || '-'}</Tag>
       },
     },
     {

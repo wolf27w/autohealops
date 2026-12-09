@@ -401,6 +401,10 @@ async def startup_tasks() -> None:
     from app.services.run_bridge_service import sweep_closed_runs as _sweep_closed_runs
     _background_tasks.append(asyncio.create_task(
         _interval_worker("Run 收口扫描", 30, _sweep_closed_runs, 60.0)))
+    # 统一诊断口径：旁路告警（资源阈值/Pod 重启/巡检）也要有 Run，供诊断分析统一查看
+    from app.services.run_bridge_service import ensure_runs_for_recent_alerts as _ensure_recent_runs
+    _background_tasks.append(asyncio.create_task(
+        _interval_worker("告警诊断 Run 补建", 60, _ensure_recent_runs, 120.0)))
     # RES-05：应用健康探测（每 5 分钟；k8s/jar 真实探测，docker/swarm 待 adapter）
     from app.services.application_health_service import refresh_all as _refresh_app_health
     _background_tasks.append(asyncio.create_task(

@@ -21,7 +21,9 @@
 - proactive_restart_inc（默认 2）
 """
 import asyncio
+import json
 import re
+from datetime import datetime
 
 from sqlalchemy import select
 
@@ -29,7 +31,7 @@ from app.clients.executor_client import executor_client
 from app.core.database import async_session
 from app.core.logging import get_logger
 from app.core.redis_client import redis_pool
-from app.models import Alert, Cluster, DiagnosisSession
+from app.models import AgentStep, Alert, Cluster, DiagnosisRun, DiagnosisSession
 from app.services import agent_service, prometheus_service
 from app.services.system_setting_service import get_bool, get_float, get_int
 
@@ -188,6 +190,44 @@ async def _hpa_snapshot_text(cluster_id: int, namespace: str) -> str:
     return "HPA 快照:\n" + "\n".join(lines)
 
 
+async def _sync_run_from_result(run_id: int, res: dict) -> None:
+    """把巡检诊断结果回写 Run（统一诊断分析对象）。"""
+    fa = (res or {}).get("final_answer") or {}
+    root = str(fa.get("root_cause") or "")
+    failed = bool(fa.get("_fallback")) or any(
+        m in root for m in ("调用失败", "所有模型调用失败", "402 Payment Required", "降级", "decide_error")
+    )
+    outcome = "diagnosis_failed" if failed else "manual_required"
+    reason = "AI 模型不可用/诊断降级，未完成诊断" if failed else "巡检发现异常，需人工确认处理"
+    async with async_session() as s:
+        r = await s.get(DiagnosisRun, run_id)
+        if r is not None:
+            r.status = "failed" if failed else "resolved"
+            r.progress = 100
+            r.outcome = outcome
+            r.outcome_reason = reason
+            r.conclusion = root or fa.get("handling_advice") or "巡检诊断完成"
+            r.cause_json = json.dumps(fa.get("root_cause_chain") or {"root_cause": root}, ensure_ascii=False)
+            r.action_json = json.dumps(fa.get("suggestions_detail") or fa.get("suggestions") or [], ensure_ascii=False)
+            r.result_json = json.dumps(fa, ensure_ascii=False)
+            r.resolved_at = datetime.now()
+        for i, st in enumerate((res or {}).get("tool_steps") or [], start=1):
+            if not isinstance(st, dict):
+                continue
+            tool = str(st.get("tool") or st.get("name") or "tool")
+            params = st.get("args") or st.get("tool_args") or {}
+            result = st.get("output") or st.get("tool_output") or st.get("result") or ""
+            s.add(AgentStep(
+                run_id=run_id, seq=i, agent="proactive", status="done",
+                action=tool, tool=tool,
+                params_json=json.dumps(params, ensure_ascii=False) if not isinstance(params, str) else params,
+                result_json=json.dumps(result, ensure_ascii=False) if not isinstance(result, str) else result,
+                result_summary=str(result)[:500],
+                finished_at=datetime.now(),
+            ))
+        await s.commit()
+
+
 async def _diagnose(cluster: Cluster, namespace: str, pod: str, reason: str, user_id: int = 0) -> int:
     """建巡检会话 + 跑快速诊断（含容器日志/JVM/指标预采集），返回会话 id。
 
@@ -203,10 +243,19 @@ async def _diagnose(cluster: Cluster, namespace: str, pod: str, reason: str, use
         hpa_snap = await _hpa_snapshot_text(cluster.id, namespace)
         if hpa_snap:
             problem += f"\n\n{hpa_snap}"
+    from app.services import run_service
+    run = await run_service.create_run({
+        "title": title,
+        "source": "proactive",
+        "resource_type": "k8s",
+        "object_name": f"{namespace}/{pod}"[:255],
+        "target": {"cluster_id": cluster.id, "namespace": namespace, "pod": pod, "reason": reason},
+    }, created_by=user_id)
+    run_id = int(run["id"])
     async with async_session() as s:
         sess = DiagnosisSession(
             user_id=user_id, cluster_id=cluster.id, namespace=namespace, pod_name=pod,
-            title=title, status="active", source="proactive",
+            title=title, status="active", source="proactive", run_id=run_id,
         )
         s.add(sess)
         await s.commit()
@@ -215,7 +264,12 @@ async def _diagnose(cluster: Cluster, namespace: str, pod: str, reason: str, use
 
     async with async_session() as s:
         sess = await s.get(DiagnosisSession, sid)
-    await agent_service.run_agent_turn(sess, problem, cluster.name, deep=False)
+    try:
+        res = await agent_service.run_agent_turn(sess, problem, cluster.name, deep=False)
+        await _sync_run_from_result(run_id, res)
+    except Exception as e:  # noqa: BLE001
+        await _sync_run_from_result(run_id, {"final_answer": {"root_cause": f"巡检诊断失败：{e}", "_fallback": True}})
+        raise
     return sid
 
 

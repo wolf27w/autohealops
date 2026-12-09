@@ -6,7 +6,7 @@ import {
   Alert, Button, Card, Descriptions, Empty, Modal, Popconfirm, Progress, Select, Space, Spin, Steps, Tag, Timeline, Typography, message,
 } from 'antd'
 import { ArrowLeftOutlined, MessageOutlined, ReloadOutlined, SyncOutlined, ToolOutlined } from '@ant-design/icons'
-import type { AgentStep, Run, RunResourceType, RunSource, RunStatus, StepStatus } from '../services/runApi'
+import type { AgentStep, Run, RunOutcome, RunResourceType, RunSource, RunStatus, StepStatus } from '../services/runApi'
 import { getRun, getRunReport, getRunTrace, rebuildRun, rerunRun } from '../services/runApi'
 import type { RunReport, RunTrace, TraceNode } from '../services/runApi'
 import Markdown from '../components/Markdown'
@@ -24,6 +24,18 @@ const STATUS_META: Record<RunStatus, { label: string; color: string }> = {
 const SOURCE_META: Record<RunSource, { label: string; color: string }> = {
   alert: { label: '告警', color: 'volcano' },
   manual: { label: '手动', color: 'blue' },
+  proactive: { label: '巡检', color: 'green' },
+  inspection: { label: '巡检报告', color: 'cyan' },
+}
+
+const OUTCOME_META: Record<RunOutcome, { label: string; color: string }> = {
+  in_progress: { label: '诊断中', color: 'processing' },
+  healed: { label: '已治愈', color: 'success' },
+  recovered: { label: '已恢复', color: 'cyan' },
+  awaiting_approval: { label: '待审批', color: 'orange' },
+  ticketed: { label: '已转工单', color: 'volcano' },
+  manual_required: { label: '需人工处理', color: 'gold' },
+  diagnosis_failed: { label: '诊断失败', color: 'error' },
 }
 
 const RESOURCE_META: Record<RunResourceType, { label: string; color: string }> = {
@@ -119,7 +131,8 @@ export default function RunDetail() {
 
   useEffect(() => { load() }, [load])
 
-  const active = !!run && (run.status === 'pending' || run.status === 'running')
+  const active = !!run &&
+    (run.outcome ? run.outcome === 'in_progress' : (run.status === 'pending' || run.status === 'running'))
   useEffect(() => {
     if (!active) return
     const timer = window.setInterval(() => {
@@ -228,6 +241,7 @@ export default function RunDetail() {
 
   const statusMeta = run ? STATUS_META[run.status] : undefined
   const sourceMeta = run ? SOURCE_META[run.source] : undefined
+  const outcomeMeta = run?.outcome ? OUTCOME_META[run.outcome] : undefined
   const resourceMeta = run ? RESOURCE_META[run.resource_type as RunResourceType] : undefined
 
   return (
@@ -274,6 +288,8 @@ export default function RunDetail() {
               column={{ xs: 1, sm: 2, md: 3 }}
               items={[
                 { key: 'status', label: '状态', children: statusMeta ? <Tag color={statusMeta.color}>{statusMeta.label}</Tag> : (run.status || '-') },
+                { key: 'outcome', label: '业务结果', children: outcomeMeta ? <Tag color={outcomeMeta.color}>{outcomeMeta.label}</Tag> : (run.outcome || '-') },
+                { key: 'outcome_reason', label: '结果说明', children: run.outcome_reason || '-' },
                 { key: 'resource', label: '资源类型', children: resourceMeta ? <Tag color={resourceMeta.color}>{resourceMeta.label}</Tag> : (run.resource_type || '-') },
                 { key: 'object', label: '对象', children: run.object_name || '-' },
                 { key: 'source', label: '来源', children: sourceMeta ? <Tag color={sourceMeta.color}>{sourceMeta.label}</Tag> : (run.source || '-') },

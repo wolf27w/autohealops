@@ -9,11 +9,12 @@
 
 说明：
 - 本模块只做「建单 + 收口」，诊断步骤（AgentStep）由后续 Agent 执行时写入；
-- 资源阈值类、Pod 重启诊断类告警已有独立闭环，不再建 Run（避免重复诊断）。
+- 2026-12-09 统一口径：资源阈值 / Pod 重启告警也建 Run，诊断过程统一进「诊断分析」，
+  避免告警页与诊断页两套结论。
 """
 import hashlib
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
@@ -21,7 +22,7 @@ from app.core.config import settings
 from app.core.database import async_session
 from app.core.logging import get_logger
 from app.core.redis_client import redis_pool
-from app.models import Alert, DiagnosisRun
+from app.models import AIDiagnosisResult, Alert, DiagnosisRun
 
 logger = get_logger("api-server.run_bridge")
 
@@ -104,12 +105,46 @@ def should_create_run(existing_open_id, cooldown_hit: bool) -> bool:
     return existing_open_id is None and not cooldown_hit
 
 
-def _skip_fault_types() -> set:
-    """已有独立诊断闭环、不建 Run 的故障类型（延迟导入，避免循环依赖）。"""
-    from app.services.pod_restart_service import POD_RESTART_FAULT_TYPES
-    from app.services.resource_alert_service import RESOURCE_ALERT_FAULT_TYPES
+OUTCOME_HEALED = "healed"
+OUTCOME_RECOVERED = "recovered"
+OUTCOME_AWAITING = "awaiting_approval"
+OUTCOME_TICKETED = "ticketed"
+OUTCOME_MANUAL = "manual_required"
+OUTCOME_DIAG_FAILED = "diagnosis_failed"
+OUTCOME_IN_PROGRESS = "in_progress"
 
-    return set(POD_RESTART_FAULT_TYPES) | set(RESOURCE_ALERT_FAULT_TYPES)
+
+def _diagnosis_degraded(diag) -> bool:
+    """诊断结果是否降级/模型失败（402、空返回、ReAct decide_error）。"""
+    if diag is None:
+        return False
+    try:
+        data = json.loads(getattr(diag, "diagnosis_json", "") or "{}")
+    except (TypeError, ValueError):
+        return False
+    if data.get("degraded"):
+        return True
+    text = str(data.get("root_cause") or "") + str(data.get("handling_advice") or "")
+    markers = ("降级", "所有模型调用失败", "402 Payment Required", "decide_error", "模型返回内容为空")
+    return any(m in text for m in markers)
+
+
+def outcome_from_alert(alert, diagnosis=None) -> tuple[str, str]:
+    """告警状态 + 诊断结果 → Run 业务结果（纯函数）。"""
+    if _diagnosis_degraded(diagnosis):
+        return OUTCOME_DIAG_FAILED, "AI 模型不可用/返回降级，未完成诊断"
+    status = (getattr(alert, "status", "") or "").strip()
+    if status == "self_healed":
+        return OUTCOME_HEALED, "平台自动修复并验证成功"
+    if status == "resolved":
+        return OUTCOME_RECOVERED, "故障自行恢复（平台未执行修复）"
+    if status == "awaiting_approval":
+        return OUTCOME_AWAITING, "等待人工审批"
+    if status == "ticketed":
+        return OUTCOME_TICKETED, "已转工单，等待人工处理"
+    if getattr(alert, "manual_required", False):
+        return OUTCOME_MANUAL, "平台无可用自动方案，需人工处理"
+    return OUTCOME_IN_PROGRESS, ""
 
 
 async def ensure_run_for_alert(alert: Alert) -> dict | None:
@@ -122,9 +157,6 @@ async def ensure_run_for_alert(alert: Alert) -> dict | None:
         return None
     if (alert.status or "") not in _ACTIVE_ALERT_STATUSES:
         return None
-    if alert.fault_type in _skip_fault_types():
-        return None
-
     dedup_key = compute_dedup_key(alert)
     cooldown_s = max(0, int(float(getattr(settings, "RUN_ALERT_DEDUP_MINUTES", 30) or 30) * 60))
 
@@ -158,6 +190,7 @@ async def ensure_run_for_alert(alert: Alert) -> dict | None:
             object_name=(alert.deployment_name or alert.resource_name or "")[:255],
             target_json=json.dumps(ctx, ensure_ascii=False),
             status="pending",
+            outcome="in_progress",
             dedup_key=dedup_key,
             alert_id=alert.id,
             project_id=None,
@@ -207,12 +240,21 @@ async def sweep_closed_runs(limit: int = 200) -> int:
         if not runs:
             return 0
 
+        alert_ids = {r.alert_id for r in runs if r.alert_id}
         alerts = {
             a.id: a
             for a in (await session.execute(
-                select(Alert).where(Alert.id.in_({r.alert_id for r in runs}))
+                select(Alert).where(Alert.id.in_(alert_ids))
             )).scalars()
-        }
+        } if alert_ids else {}
+        diag_rows = (await session.execute(
+            select(AIDiagnosisResult)
+            .where(AIDiagnosisResult.alert_id.in_(alert_ids))
+            .order_by(AIDiagnosisResult.id.desc())
+        )).scalars() if alert_ids else []
+        latest_diag: dict[int, AIDiagnosisResult] = {}
+        for d in diag_rows:
+            latest_diag.setdefault(int(d.alert_id), d)
 
         closed = 0
         now = datetime.now()
@@ -220,17 +262,129 @@ async def sweep_closed_runs(limit: int = 200) -> int:
             alert = alerts.get(r.alert_id)
             if alert is None:
                 r.status = "failed"
+                r.outcome = OUTCOME_DIAG_FAILED
+                r.outcome_reason = "关联告警记录已删除"
                 r.conclusion = "关联告警记录已删除，Run 自动终止"
-            elif (alert.status or "") in ("resolved", "self_healed"):
+                closed += 1
+                continue
+
+            outcome, reason = outcome_from_alert(alert, latest_diag.get(int(alert.id)))
+            r.outcome = outcome
+            r.outcome_reason = reason
+            if outcome in (OUTCOME_HEALED, OUTCOME_RECOVERED):
                 r.status = "resolved"
                 r.progress = 100
-                r.conclusion = r.conclusion or "关联告警已恢复，Run 自动收口"
+                if not r.conclusion:
+                    r.conclusion = "平台已治愈" if outcome == OUTCOME_HEALED else "故障已恢复"
                 r.resolved_at = r.resolved_at or now
-            else:
-                continue
-            closed += 1
+            elif outcome == OUTCOME_DIAG_FAILED:
+                r.status = "failed"
+                if not r.conclusion:
+                    r.conclusion = "AI 模型不可用，诊断未完成（不是已治愈）"
+            # awaiting_approval / ticketed / manual_required：保持 status，UI 按 outcome 展示
+            if outcome != OUTCOME_IN_PROGRESS:
+                r.progress = 100
+                closed += 1
         if closed:
             await session.commit()
     if closed:
         logger.info("Run 收口扫描：本轮关闭 %d 条", closed)
     return closed
+
+
+async def backfill_outcomes(limit: int = 5000) -> int:
+    """一次性回填历史 Run 的 outcome（升级后旧数据默认 in_progress）。"""
+    async with async_session() as session:
+        runs = list((await session.execute(
+            select(DiagnosisRun)
+            .where((DiagnosisRun.outcome == "in_progress") | (DiagnosisRun.outcome.is_(None)))
+            .order_by(DiagnosisRun.id.asc())
+            .limit(limit)
+        )).scalars())
+        if not runs:
+            return 0
+        alert_ids = {r.alert_id for r in runs if r.alert_id}
+        alerts = {
+            a.id: a for a in (await session.execute(
+                select(Alert).where(Alert.id.in_(alert_ids))
+            )).scalars()
+        } if alert_ids else {}
+        latest_diag: dict[int, AIDiagnosisResult] = {}
+        if alert_ids:
+            for d in (await session.execute(
+                select(AIDiagnosisResult)
+                .where(AIDiagnosisResult.alert_id.in_(alert_ids))
+                .order_by(AIDiagnosisResult.id.desc())
+            )).scalars():
+                latest_diag.setdefault(int(d.alert_id), d)
+        n = 0
+        for r in runs:
+            if r.alert_id and r.alert_id in alerts:
+                outcome, reason = outcome_from_alert(alerts[r.alert_id], latest_diag.get(int(r.alert_id)))
+            elif r.status == "failed":
+                outcome, reason = OUTCOME_DIAG_FAILED, "历史 Run 失败"
+            elif r.status == "resolved":
+                outcome, reason = OUTCOME_MANUAL, "历史诊断已结束"
+            else:
+                continue
+            r.outcome = outcome
+            r.outcome_reason = reason
+            if outcome == OUTCOME_DIAG_FAILED:
+                r.status = "failed"
+                if (r.conclusion or "").startswith("关联告警已恢复"):
+                    r.conclusion = "AI 模型不可用，诊断未完成（不是已治愈）"
+            elif outcome in (OUTCOME_HEALED, OUTCOME_RECOVERED):
+                r.status = "resolved"
+            n += 1
+        if n:
+            await session.commit()
+    return n
+
+
+async def ensure_runs_for_recent_alerts(limit: int = 100) -> int:
+    """补齐没有 Run 的告警（资源阈值/Pod 重启/巡检等旁路告警），保证诊断分析能看到全部异常。"""
+    async with async_session() as session:
+        existing = select(DiagnosisRun.alert_id).where(DiagnosisRun.alert_id.is_not(None))
+        alerts = list((await session.execute(
+            select(Alert)
+            .where(Alert.id.not_in(existing), Alert.detected_at >= datetime.now() - timedelta(days=7))
+            .order_by(Alert.id.desc())
+            .limit(limit)
+        )).scalars())
+        if not alerts:
+            return 0
+        alert_ids = {a.id for a in alerts}
+        latest_diag: dict[int, AIDiagnosisResult] = {}
+        for d in (await session.execute(
+            select(AIDiagnosisResult)
+            .where(AIDiagnosisResult.alert_id.in_(alert_ids))
+            .order_by(AIDiagnosisResult.id.desc())
+        )).scalars():
+            latest_diag.setdefault(int(d.alert_id), d)
+        n = 0
+        for a in alerts:
+            outcome, reason = outcome_from_alert(a, latest_diag.get(int(a.id)))
+            status = "resolved" if outcome in (OUTCOME_HEALED, OUTCOME_RECOVERED) else (
+                "failed" if outcome == OUTCOME_DIAG_FAILED else "pending"
+            )
+            ctx = build_incident_context(a)
+            session.add(DiagnosisRun(
+                title=build_run_title(a),
+                source="alert",
+                resource_type=map_resource_type(a),
+                object_name=(a.deployment_name or a.resource_name or "")[:255],
+                target_json=json.dumps(ctx, ensure_ascii=False),
+                status=status,
+                outcome=outcome,
+                outcome_reason=reason,
+                progress=100 if status in ("resolved", "failed") else 0,
+                dedup_key=compute_dedup_key(a),
+                alert_id=a.id,
+                created_by=0,
+            ))
+            n += 1
+        if n:
+            await session.commit()
+    if n:
+        logger.info("告警诊断 Run 补建：%d 条", n)
+    return n
