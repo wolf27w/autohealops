@@ -8,6 +8,7 @@
 package hostagent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -73,6 +74,88 @@ func LoadHosts(path string) ([]HostConfig, error) {
 		return nil, err
 	}
 	return hosts, nil
+}
+
+// CommandResult 一次远程命令执行结果。
+type CommandResult struct {
+	ExitCode int    `json:"exit_code"`
+	Stdout   string `json:"stdout"`
+	Stderr   string `json:"stderr"`
+}
+
+// RunCommand 按 key 找到 hosts.json 中的主机，用 agent 挂载的 SSH 私钥执行一条命令。
+// 仅用于非交互命令（健康检查/变更脚本）；交互式终端走 HostTerminalStream。
+func RunCommand(ctx context.Context, hosts []HostConfig, sshKeyPath, key, command string, timeout time.Duration) (CommandResult, error) {
+	if strings.TrimSpace(command) == "" {
+		return CommandResult{}, fmt.Errorf("command 必填")
+	}
+	if len(command) > 8192 {
+		return CommandResult{}, fmt.Errorf("command 过长（上限 8192 字节）")
+	}
+	var host *HostConfig
+	for i := range hosts {
+		if hosts[i].Key == key {
+			host = &hosts[i]
+			break
+		}
+	}
+	if host == nil {
+		return CommandResult{}, fmt.Errorf("未找到主机配置 key=%q（请检查 agent hosts.json）", key)
+	}
+	signer := loadSigner(sshKeyPath, zap.NewNop())
+	if signer == nil {
+		return CommandResult{}, fmt.Errorf("SSH 私钥未配置或无效")
+	}
+	port := host.Port
+	if port == 0 {
+		port = 22
+	}
+	user := host.User
+	if user == "" {
+		user = "root"
+	}
+	cfg := &ssh.ClientConfig{
+		User:            user,
+		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		Timeout:         8 * time.Second,
+	}
+	client, err := ssh.Dial("tcp", fmt.Sprintf("%s:%d", host.Address, port), cfg)
+	if err != nil {
+		return CommandResult{}, fmt.Errorf("SSH 连接失败: %w", err)
+	}
+	defer client.Close()
+
+	session, err := client.NewSession()
+	if err != nil {
+		return CommandResult{}, fmt.Errorf("创建 SSH 会话失败: %w", err)
+	}
+	defer session.Close()
+
+	var stdout, stderr bytes.Buffer
+	session.Stdout = &stdout
+	session.Stderr = &stderr
+	done := make(chan error, 1)
+	go func() { done <- session.Run(command) }()
+
+	select {
+	case err := <-done:
+		res := CommandResult{Stdout: stdout.String(), Stderr: stderr.String()}
+		if err == nil {
+			return res, nil
+		}
+		if ee, ok := err.(*ssh.ExitError); ok {
+			res.ExitCode = ee.ExitStatus()
+			return res, nil
+		}
+		return res, fmt.Errorf("命令执行失败: %w", err)
+	case <-ctx.Done():
+		_ = session.Close()
+		return CommandResult{}, ctx.Err()
+	case <-time.After(timeout):
+		_ = session.Close()
+		return CommandResult{}, fmt.Errorf("命令执行超时（%s）", timeout)
+	}
 }
 
 // CollectOnce 对全部主机做一次采集。返回可直接 JSON 序列化的结果。

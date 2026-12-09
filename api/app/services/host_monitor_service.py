@@ -15,7 +15,6 @@ from app.core.database import async_session
 from app.core.logging import get_logger
 from app.core.redis_client import redis_pool
 from app.models import Host
-from app.services import host_ssh
 
 logger = get_logger("api-server.host-monitor")
 
@@ -31,33 +30,17 @@ def _parse_paths(host: Host) -> list[dict]:
 
 
 async def ssh_ps(host: Host) -> tuple[str | None, str]:
-    """SSH 到主机跑 ps，返回 (stdout, error)。
-
-    认证优先级（R9，老板 2026-11-05 定）：保存的密码 → 私钥路径 → 系统默认密钥。
-    失败原因区分：认证失败 / 网络不可达 / 超时，不再统一显示「离线」。
-    """
-    conn = None
+    """在主机跑 ps，返回 (stdout, error)。direct 走平台 SSH，agent 走隧道由 agent SSH。"""
+    from app.services import host_exec_service
     try:
-        conn = await asyncio.wait_for(host_ssh.connect(host, connect_timeout=8), timeout=12)
-    except asyncio.TimeoutError:
-        return None, "连接超时"
-    except Exception as e:  # noqa: BLE001
-        return None, host_ssh.describe_error(e)
-
-    try:
-        result = await asyncio.wait_for(
-            conn.run("ps -eo pid,pcpu,pmem,rss,args"), timeout=15,
+        result = await host_exec_service.run_command(
+            host, "ps -eo pid,pcpu,pmem,rss,args", timeout=15,
         )
-        if result.exit_status != 0:
-            return None, (result.stderr or f"exit {result.exit_status}").strip()[:200]
-        return (result.stdout or ""), ""
-    except asyncio.TimeoutError:
-        return None, "命令执行超时"
     except Exception as e:  # noqa: BLE001
-        return None, f"命令执行失败：{' '.join(str(e).split())[:120]}"
-    finally:
-        conn.close()
-        await conn.wait_closed()
+        return None, str(e)[:200]
+    if result["exit_code"] != 0:
+        return None, (result.get("stderr") or f"exit {result['exit_code']}").strip()[:200]
+    return (result.get("stdout") or ""), ""
 
 
 async def check_host(host: Host) -> dict:
