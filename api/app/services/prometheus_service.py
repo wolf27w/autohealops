@@ -189,6 +189,22 @@ async def query(cluster_id: int, promql: str) -> dict:
             return {"success": True, "result": _parse_prom_obj(r.json()), "error": ""}
         except Exception as e:  # noqa: BLE001
             logger.warning("自定义 Prometheus(%s) 查询失败，回退自动发现: %s", url, e)
+    # agent 接管集群没有 kubeconfig：由 agent 在集群内代查 Prometheus（PromQuery）
+    try:
+        from app import hub  # 延迟导入，避免循环依赖
+        if hub.is_connected(cluster_id):
+            from app.clients.executor_client import check_agent_feature
+            err = check_agent_feature(int(cluster_id), "prom_query")
+            if err:
+                raise RuntimeError(err)
+            raw = await asyncio.to_thread(
+                hub.call, cluster_id, "PromQuery",
+                json.dumps({"query": promql}).encode(), 30.0,
+            )
+            text = raw.decode() if isinstance(raw, (bytes, bytearray)) else str(raw)
+            return {"success": True, "result": _parse_prom_result(text), "error": ""}
+    except Exception as e:  # noqa: BLE001
+        logger.warning("agent 隧道即时查询失败，回退 executor: %s", e)
     res = await executor_client.acall(executor_client.query_prometheus, cluster_id, promql)
     if not res.get("success"):
         return {"success": False, "result": [], "error": res.get("error") or "查询失败"}
