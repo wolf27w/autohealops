@@ -22,7 +22,7 @@ from app.core.config import settings
 from app.core.database import async_session
 from app.core.logging import get_logger
 from app.core.redis_client import redis_pool
-from app.models import AIDiagnosisResult, Alert, DiagnosisRun
+from app.models import AIDiagnosisResult, AgentStep, Alert, DiagnosisRun
 
 logger = get_logger("api-server.run_bridge")
 
@@ -147,6 +147,56 @@ def outcome_from_alert(alert, diagnosis=None) -> tuple[str, str]:
     return OUTCOME_IN_PROGRESS, ""
 
 
+
+
+def _diag_payload(diag) -> dict:
+    try:
+        data = json.loads(getattr(diag, "diagnosis_json", "") or "{}")
+        return data if isinstance(data, dict) else {}
+    except (TypeError, ValueError):
+        return {}
+
+
+def _apply_diag_to_run(run: DiagnosisRun, diag) -> None:
+    """把 alert 的 ai_diagnosis_results 回填到 Run（结论/根因/建议/证据）。"""
+    if diag is None:
+        return
+    data = _diag_payload(diag)
+    if not data:
+        return
+    degraded = bool(data.get("degraded"))
+    root = str(data.get("root_cause") or "").strip()
+    if degraded:
+        run.conclusion = "AI 模型不可用/诊断降级，未完成诊断"
+    elif root and (not run.conclusion or run.conclusion.startswith("关联告警已恢复")):
+        run.conclusion = root
+    if data.get("root_cause_chain") or root:
+        run.cause_json = run.cause_json or json.dumps(
+            data.get("root_cause_chain") or {"root_cause": root}, ensure_ascii=False)
+    if data.get("suggestions_detail") or data.get("suggestions"):
+        run.action_json = run.action_json or json.dumps(
+            data.get("suggestions_detail") or data.get("suggestions"), ensure_ascii=False)
+    run.result_json = run.result_json or json.dumps(data, ensure_ascii=False)
+    try:
+        if diag.confidence is not None and float(diag.confidence) > float(run.confidence or 0):
+            run.confidence = float(diag.confidence)
+    except (TypeError, ValueError):
+        pass
+
+
+def _add_diag_step(run_id: int, diag) -> AgentStep | None:
+    data = _diag_payload(diag)
+    if not data:
+        return None
+    root = str(data.get("root_cause") or "")
+    return AgentStep(
+        run_id=run_id, seq=1, agent="alert_diagnosis", status="done",
+        action="AI 诊断（告警）", tool="diagnosis",
+        result_json=json.dumps(data, ensure_ascii=False),
+        result_summary=root[:500],
+    )
+
+
 async def ensure_run_for_alert(alert: Alert) -> dict | None:
     """幂等创建告警 Run。
 
@@ -255,6 +305,10 @@ async def sweep_closed_runs(limit: int = 200) -> int:
         latest_diag: dict[int, AIDiagnosisResult] = {}
         for d in diag_rows:
             latest_diag.setdefault(int(d.alert_id), d)
+        run_ids = {r.id for r in runs}
+        existing_steps = set((await session.execute(
+            select(AgentStep.run_id).where(AgentStep.run_id.in_(run_ids))
+        )).scalars()) if run_ids else set()
 
         closed = 0
         now = datetime.now()
@@ -268,7 +322,14 @@ async def sweep_closed_runs(limit: int = 200) -> int:
                 closed += 1
                 continue
 
-            outcome, reason = outcome_from_alert(alert, latest_diag.get(int(alert.id)))
+            diag = latest_diag.get(int(alert.id))
+            outcome, reason = outcome_from_alert(alert, diag)
+            _apply_diag_to_run(r, diag)
+            if diag is not None and r.id not in existing_steps:
+                st = _add_diag_step(r.id, diag)
+                if st is not None:
+                    session.add(st)
+                    existing_steps.add(r.id)
             r.outcome = outcome
             r.outcome_reason = reason
             if outcome in (OUTCOME_HEALED, OUTCOME_RECOVERED):
@@ -368,7 +429,8 @@ async def ensure_runs_for_recent_alerts(limit: int = 100) -> int:
                 "failed" if outcome == OUTCOME_DIAG_FAILED else "pending"
             )
             ctx = build_incident_context(a)
-            session.add(DiagnosisRun(
+            diag = latest_diag.get(int(a.id))
+            run = DiagnosisRun(
                 title=build_run_title(a),
                 source="alert",
                 resource_type=map_resource_type(a),
@@ -381,7 +443,14 @@ async def ensure_runs_for_recent_alerts(limit: int = 100) -> int:
                 dedup_key=compute_dedup_key(a),
                 alert_id=a.id,
                 created_by=0,
-            ))
+            )
+            _apply_diag_to_run(run, diag)
+            session.add(run)
+            await session.flush()
+            if diag is not None:
+                st = _add_diag_step(run.id, diag)
+                if st is not None:
+                    session.add(st)
             n += 1
         if n:
             await session.commit()

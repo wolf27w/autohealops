@@ -14,7 +14,7 @@ from app.core.database import async_session
 from app.core.logging import get_logger
 from app.core.security import generate_trace_id
 from app.middleware.permission import require_any_user, require_operator
-from app.models import AIDiagnosisResult, Alert, AlertComment, Approval, Cluster, RepairPlan
+from app.models import AIDiagnosisResult, Alert, AlertComment, Approval, Cluster, DiagnosisRun, RepairPlan
 from app.services import audit_service
 from app.services.alert_grouping import group_alerts
 
@@ -195,6 +195,12 @@ async def list_alerts(cluster_id: int | None = None, severity: str | None = None
             for aid, ap in plan_rows:
                 if aid and aid not in ap_status_by_alert:
                     ap_status_by_alert[aid] = ap.status
+            run_by_alert: dict[int, DiagnosisRun] = {}
+            for rr in (await session.execute(
+                select(DiagnosisRun).where(DiagnosisRun.alert_id.in_(a_ids)).order_by(DiagnosisRun.id.desc())
+            )).scalars():
+                if rr.alert_id and rr.alert_id not in run_by_alert:
+                    run_by_alert[rr.alert_id] = rr
     items = [
         {"id": a.id, "cluster_id": a.cluster_id, "cluster_name": cluster_names.get(a.cluster_id, ""),
          # R24：env 优先用告警自身（DB 告警），其次集群环境；source 是具体来源（集群名/数据库名）
@@ -206,6 +212,8 @@ async def list_alerts(cluster_id: int | None = None, severity: str | None = None
          # R44：读时派生的 L2 故障族 / L1 域（不落库，存量数据不用迁移）
          "fault_family": a.fault_family, "fault_domain": a.fault_domain,
          "approval_status": ap_status_by_alert.get(a.id, ""),
+         "run_id": run_by_alert.get(a.id).id if run_by_alert.get(a.id) else None,
+         "run_outcome": run_by_alert.get(a.id).outcome if run_by_alert.get(a.id) else "",
          "message": a.message, "event_count": a.event_count,
          "manual_required": bool(a.manual_required), "manual_reason": a.manual_reason or "",
          "resolved_by": a.resolved_by or "",
@@ -228,12 +236,16 @@ async def get_alert(alert_id: int, user=Depends(require_any_user)):
         a = await session.get(Alert, alert_id)
         result = await session.execute(select(AIDiagnosisResult).where(AIDiagnosisResult.alert_id == alert_id))
         diagnosis = result.scalar_one_or_none()
+        run = (await session.execute(
+            select(DiagnosisRun).where(DiagnosisRun.alert_id == alert_id).order_by(DiagnosisRun.id.desc()).limit(1)
+        )).scalar_one_or_none()
     if not a:
         return {"code": 404, "message": "告警不存在", "data": None}
     return {"code": 200, "message": "success", "data": {
         "alert": {"id": a.id, "cluster_id": a.cluster_id, "resource_name": a.resource_name,
                   "fault_type": a.fault_type, "severity": a.severity, "status": a.status, "message": a.message},
         "diagnosis": {"diagnosis_json": diagnosis.diagnosis_json, "confidence": diagnosis.confidence} if diagnosis else None,
+        "run": {"id": run.id, "status": run.status, "outcome": run.outcome, "outcome_reason": run.outcome_reason} if run else None,
     }}
 
 
