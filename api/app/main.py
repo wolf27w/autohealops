@@ -464,6 +464,14 @@ async def startup_tasks() -> None:
     except Exception as e:  # noqa: BLE001
         logger.warning("恢复收敛扫描启动失败: %s", e)
 
+    # Evicted Pod 周期清扫（启动 60s 后首跑，之后每 10 分钟；不依赖告警，受集群自愈开关控制）
+    try:
+        from app.services.evicted_cleanup_service import evicted_cleanup_loop
+        _background_tasks.append(asyncio.create_task(evicted_cleanup_loop()))
+        logger.info("Evicted Pod 周期清扫已启动（每 10 分钟，受集群自愈开关控制）")
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Evicted 周期清扫启动失败: %s", e)
+
     # 告警爆发汇总（每 60 秒：未解决告警 ≥ 10 条时推汇总到全局告警群，无告警不发）
     try:
         from app.services.notification_service import alert_digest_sweep_loop

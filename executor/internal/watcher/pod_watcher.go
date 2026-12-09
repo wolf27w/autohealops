@@ -28,7 +28,8 @@ const (
 	terminatingTimeout   = 60 * time.Second // TerminatingStuck 阈值：卡 Terminating 满 60s → 静默强删（不告警）
 	terminatingScanTick  = 20 * time.Second // Terminating 扫描间隔
 
-	evictedAlertMaxAge = 24 * time.Hour // Evicted 只报最近 24h 内创建的（历史遗留对象不刷屏）
+	// Pod 阶段记录保留时长：用于「运行中被驱逐」判定，过期记录顺手清理
+	podPhaseTTL = 24 * time.Hour
 
 	terminatingPageSize   = int64(500) // Terminating 分页拉取：每页 Pod 数（单次响应体小，降低超时/connection reset）
 	terminatingMaxRetries = 3          // 单页 List 瞬时错误最大重试次数
@@ -46,6 +47,12 @@ type observedFault struct {
 	lastRestarts  int32
 	occurredAt    *time.Time
 	observeWindow time.Duration
+}
+
+// podPhaseEntry 单个 Pod 最近一次观察到的阶段（2026-12-09）
+type podPhaseEntry struct {
+	phase  corev1.PodPhase
+	seenAt time.Time
 }
 
 // policyConfig 单个 fault_type 的观察期策略（从 alert_policies 表读，读不到用默认）
@@ -74,6 +81,12 @@ type PodWatcher struct {
 	evictedMu       sync.Mutex
 	evictedSeen     map[string]time.Time
 	evictedThrottle map[string]time.Time
+	// Pod 阶段跟踪（2026-12-09）：只有「非 Failed → Failed」的状态跃迁才报 Evicted，
+	// 启动/重连时先 List 对账把存量对象记成 Failed，避免历史遗留刷屏；
+	// 存量对象不依赖告警，由平台周期清扫兜底删除。
+	phaseMu        sync.Mutex
+	podPhases      map[string]podPhaseEntry
+	lastPhasePrune time.Time
 }
 
 // NewPodWatcher 创建 Pod watcher
@@ -85,6 +98,7 @@ func NewPodWatcher(clusterID uint, clientset *kubernetes.Clientset, logger *zap.
 		policies:        make(map[string]*policyConfig),
 		evictedSeen:     make(map[string]time.Time),
 		evictedThrottle: make(map[string]time.Time),
+		podPhases:       make(map[string]podPhaseEntry),
 	}
 	w.loadPolicies()
 	return w
@@ -195,6 +209,11 @@ func (w *PodWatcher) run() {
 }
 
 func (w *PodWatcher) watchLoop() {
+	// 2026-12-09：watch 只能看到「当前时刻之后」的变化，且空窗期事件会永久丢失。
+	// 重连前先 List 对账一次，把存量 Pod 的当前阶段记下来：
+	//   - 存量 Evicted 记为 Failed → 不再当新驱逐刷告警；
+	//   - 运行中的 Pod 记为 Running → 之后被驱逐时能判定为状态跃迁并正常告警。
+	w.seedPodPhases()
 	watcher, err := w.clientset.CoreV1().Pods("").Watch(w.ctx, metav1.ListOptions{})
 	if err != nil {
 		w.logger.Error("pod watch 启动失败", zap.Uint("cluster", w.clusterID), zap.Error(err))
@@ -215,14 +234,45 @@ func (w *PodWatcher) watchLoop() {
 	}
 }
 
+// seedPodPhases 分页 List 全量 Pod，记录当前阶段（重连对账用，失败不影响 watch）。
+func (w *PodWatcher) seedPodPhases() {
+	continueToken := ""
+	total := 0
+	for {
+		pods, err := w.listPodsPage(continueToken)
+		if err != nil {
+			w.logger.Warn("Pod 阶段对账失败（继续 watch，存量 Evicted 由周期清扫兜底）",
+				zap.Uint("cluster", w.clusterID), zap.Error(err))
+			return
+		}
+		now := time.Now()
+		w.phaseMu.Lock()
+		if w.podPhases == nil {
+			w.podPhases = make(map[string]podPhaseEntry)
+		}
+		for i := range pods.Items {
+			p := &pods.Items[i]
+			w.podPhases[podKey(p)] = podPhaseEntry{phase: p.Status.Phase, seenAt: now}
+		}
+		w.phaseMu.Unlock()
+		total += len(pods.Items)
+		continueToken = pods.Continue
+		if continueToken == "" {
+			break
+		}
+	}
+	w.logger.Info("Pod 阶段对账完成", zap.Uint("cluster", w.clusterID), zap.Int("pods", total))
+}
+
 // handlePodEvent 解析 Pod 事件，检测故障
 func (w *PodWatcher) handlePodEvent(event watch.Event) {
 	pod, ok := event.Object.(*corev1.Pod)
 	if !ok {
 		return
 	}
-	// 删除事件忽略（缩容/滚动更新/主动删除，非故障）
+	// 删除事件：清掉阶段记录（缩容/滚动更新/主动删除，非故障）
 	if event.Type == watch.Deleted {
+		w.forgetPodPhase(podKey(pod))
 		return
 	}
 	// 维护窗口 + 限流（观察与上报统一入口检查）
@@ -231,6 +281,34 @@ func (w *PodWatcher) handlePodEvent(event watch.Event) {
 		return
 	}
 	if rateLimited(w.clusterID) {
+		return
+	}
+	// 记录阶段跃迁（返回上一次观察到的阶段；首次见到 hadPrev=false）。
+	// 放在限流之后：被限流丢弃的事件不改状态，避免错过后续真实的驱逐告警。
+	prevPhase, hadPrev := w.notePodPhase(podKey(pod), pod.Status.Phase)
+
+	// Evicted：Pod 已被 kubelet 驱逐（节点磁盘/内存压力等）。
+	// 这类 Pod 容器状态是 Terminated（不是 Waiting），phase 是 Failed（不是 Pending）
+	// → 原有分支都命中不了，必须单独识别（2026-11-06 加）。
+	// 2026-12-09 修：不再用 creationTimestamp 判历史遗留（长跑 Pod 被驱逐会永远漏报），
+	// 改为看状态跃迁——只有本轮观察到「非 Failed → Failed」才告警；
+	// 进程/重连启动时已存在的 Evicted 对象不告警（不刷屏），由平台周期清扫兜底删除。
+	if pod.Status.Phase == corev1.PodFailed && pod.Status.Reason == "Evicted" {
+		if !hadPrev || prevPhase == corev1.PodFailed {
+			return
+		}
+		if w.shouldReportEvicted(pod) {
+			msg := fmt.Sprintf("Pod %s in namespace %s was evicted (node=%s): %s",
+				pod.Name, pod.Namespace, pod.Spec.NodeName, strings.TrimSpace(pod.Status.Message))
+			t := time.Now()
+			for _, cs := range pod.Status.ContainerStatuses {
+				if term := cs.State.Terminated; term != nil && !term.FinishedAt.IsZero() {
+					t = term.FinishedAt.Time
+					break
+				}
+			}
+			w.emitAlert(pod, "PodEvicted", "medium", msg, &t)
+		}
 		return
 	}
 
@@ -290,23 +368,6 @@ func (w *PodWatcher) handlePodEvent(event watch.Event) {
 			return
 		}
 	}
-	// Evicted：Pod 已被 kubelet 驱逐（节点磁盘/内存压力等）。
-	// 这类 Pod 容器状态是 Terminated（不是 Waiting），phase 是 Failed（不是 Pending）
-	// → 原有两个分支都命中不了，必须单独识别（2026-11-06 加）
-	if pod.Status.Phase == corev1.PodFailed && pod.Status.Reason == "Evicted" {
-		// 历史遗留的 Evicted 对象（几天前被驱逐、一直没清理）不告警，避免一次刷几十条
-		if time.Since(pod.CreationTimestamp.Time) > evictedAlertMaxAge {
-			return
-		}
-		if w.shouldReportEvicted(pod) {
-			msg := fmt.Sprintf("Pod %s in namespace %s was evicted (node=%s): %s",
-				pod.Name, pod.Namespace, pod.Spec.NodeName, strings.TrimSpace(pod.Status.Message))
-			t := pod.CreationTimestamp.Time
-			w.emitAlert(pod, "PodEvicted", "medium", msg, &t)
-		}
-		return
-	}
-
 	// 检测 Pending 超过阈值（B 类直接报；启动慢的窗口内不打扰）
 	if pod.Status.Phase == corev1.PodPending && time.Since(pod.CreationTimestamp.Time) > pendingTimeout {
 		t := pod.CreationTimestamp.Time
@@ -421,6 +482,43 @@ func (w *PodWatcher) emitPendingAlert(item *observedFault) {
 func (w *PodWatcher) emitAutoResolved(item *observedFault) {
 	w.createAlert(item.namespace, item.podName, item.faultType, item.severity,
 		item.message+"（已自行恢复，无需处理）", item.occurredAt, "resolved")
+}
+
+// podKey Pod 阶段跟踪键：优先 UID（同名重建视为不同对象），缺失时退回 namespace/name。
+func podKey(pod *corev1.Pod) string {
+	if pod.UID != "" {
+		return string(pod.UID)
+	}
+	return pod.Namespace + "/" + pod.Name
+}
+
+// notePodPhase 记录 Pod 当前阶段并返回上一次观察到的阶段（首次见到返回 false）。
+func (w *PodWatcher) notePodPhase(key string, phase corev1.PodPhase) (corev1.PodPhase, bool) {
+	now := time.Now()
+	w.phaseMu.Lock()
+	defer w.phaseMu.Unlock()
+	if w.podPhases == nil {
+		w.podPhases = make(map[string]podPhaseEntry)
+	}
+	prev, ok := w.podPhases[key]
+	w.podPhases[key] = podPhaseEntry{phase: phase, seenAt: now}
+	// 顺手清理过期记录（每 10 分钟最多一次），避免 map 无限增长
+	if now.Sub(w.lastPhasePrune) > 10*time.Minute {
+		for k, v := range w.podPhases {
+			if now.Sub(v.seenAt) > podPhaseTTL {
+				delete(w.podPhases, k)
+			}
+		}
+		w.lastPhasePrune = now
+	}
+	return prev.phase, ok
+}
+
+// forgetPodPhase Pod 删除后清掉阶段记录。
+func (w *PodWatcher) forgetPodPhase(key string) {
+	w.phaseMu.Lock()
+	delete(w.podPhases, key)
+	w.phaseMu.Unlock()
 }
 
 // shouldReportEvicted Evicted 上报判定：
