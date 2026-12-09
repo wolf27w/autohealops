@@ -3,6 +3,7 @@ import { envLabel, envColor, ENV_OPTIONS } from '../utils/env'
 import { useEffect, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { Table, Select, Button, Space, Drawer, message, Modal, Form, Input, Tag, Tooltip, Badge, Collapse, Alert as AntAlert } from 'antd'
 import { getAlertsPaged, getDiagnosis, getAlertDescribe, batchResolveAlerts, manualResolveAlert, searchLogs, assignAlert, ackAlert, getAlertComments, addAlertComment } from '../services/api'
 import { canWrite } from '../utils/auth'
@@ -425,6 +426,7 @@ function SolutionSection({ title, color, items }: { title: string; color: string
 }
 
 function DiagnosisPanel({ alert }: { alert: Alert }) {
+  const navigate = useNavigate()
   const [data, setData] = useState<DiagnosisData | null>(null)
   const [loading, setLoading] = useState(true)
   useEffect(() => {
@@ -451,6 +453,13 @@ function DiagnosisPanel({ alert }: { alert: Alert }) {
 
   return (
     <div style={{ padding: '4px 0' }}>
+      {alert.run_id ? (
+        <div style={{ marginBottom: 8 }}>
+          <Button size="small" type="link" onClick={() => navigate(`/runs/${alert.run_id}`)}>
+            查看完整诊断过程（异常 → 分析 → 结果）
+          </Button>
+        </div>
+      ) : null}
       {data.stale && (
         <AntAlert
           type="warning"
