@@ -233,3 +233,9 @@ D5/D6 → G1/G2/G3 → H2。
 - **限制**：`AGENT_GATEWAY_MODE=remote` 下内部 gRPC 尚未支持双向流，交互终端会明确报错；当前只有 `inproc` 网关可用。若要生产多副本 + 主机终端，需要给 `hub_internal.proto` 增加 bidi RPC（后续项）。
 - **R6 部分落地**：生产环境（`ENVIRONMENT=production/prod`）禁止明文 agent 网关；隧道单次请求上限 32MB。9095 源 IP 白名单、限流仍属部署/网络层配置。
 - 验证：`tests/test_host_terminal_agent.py` 通过；Go `hostagent` / `cmd/agent` build 通过；api-server 已重启。
+
+### 2026-12-09 12:35 更正（remote 双向流已补）
+
+- 已给 `hub_internal.proto` 增加 `TunnelBidiCall`，`agent-tunnel` 内部 gRPC 支持双向流；`_gateway_bidi_call` 在 remote 模式走 `TunnelBidiCall`，不再拦截主机终端。
+- 本地已用假 `hub.bidi_call` 做 gRPC 双向流冒烟：服务端收到首帧参数 + 输入帧，客户端收到 `hello/world` 两段输出，通过。
+- R4 仍待 agent `0.2.22` 真机验收；R6 的 9095 源 IP 白名单/限流仍属部署层。
