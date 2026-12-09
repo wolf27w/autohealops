@@ -211,3 +211,14 @@ DiagnosisRun
 4. **新 agent 0.2.22 真机验收**：ES / 主机命令 / 主机终端 / PromQuery。
 5. **凭据口径统一**：ES 与 DB 一致（agent 本地）或明确例外；主机支持每主机凭据。
 6. **安全收口**：登录只记用户名、9095 白名单/限流。
+
+---
+
+## 七、已落地（2026-12-09 12:35，commit `fcd2fda4`）
+
+- `diagnosis_runs` 增加 `outcome` / `outcome_reason`（迁移 `p10runoutcome1`，已执行）。
+- `run_bridge_service` 统一结果映射：`healed / recovered / awaiting_approval / ticketed / manual_required / diagnosis_failed`；`sweep_closed_runs` 同步告警状态与诊断降级。
+- 告警旁路补建：`ensure_runs_for_recent_alerts` 每 60 秒为最近 7 天没有 Run 的告警补建 Run（资源阈值/Pod 重启/巡检等）。
+- 主动巡检 `_diagnose` 改为创建 `DiagnosisRun`，并把 `agent_service` 的最终结论 + tool_steps 回写 Run/AgentStep；旧 `DiagnosisSession` 仍保留会话记录。
+- 前端 `Runs/RunDetail` 增加「业务结果」展示（已治愈/已恢复/待审批/已转工单/需人工/诊断失败），轮询按 outcome 判断。
+- 历史数据已 backfill：当前 healed=14、recovered=56、diagnosis_failed=14、manual_required=758。
