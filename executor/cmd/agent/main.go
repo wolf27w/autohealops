@@ -20,6 +20,7 @@ import (
 
 	"github.com/autohealops/executor/internal/agentbridge"
 	"github.com/autohealops/executor/internal/agentdb"
+	"github.com/autohealops/executor/internal/esproxy"
 	"github.com/autohealops/executor/internal/eventstore"
 	"github.com/autohealops/executor/internal/hostagent"
 	"github.com/autohealops/executor/internal/k8sclient"
@@ -53,11 +54,17 @@ var featureCapabilities = []string{
 	"log_time_range",
 }
 
+// agentExtensionCapabilities：agent 侧扩展方法（不在 ExecutorService 描述里），
+// 平台据此判断能否下发这类隧道请求。
+var agentExtensionCapabilities = []string{
+	"ESRequest",
+}
+
 // buildCapabilities 汇总 agent 的能力列表：ExecutorService 全部方法名 + 字段级特性标记。
 // 方法名从编译期生成的服务描述派生（agent 内嵌完整 ExecutorService，支持哪些方法由二进制决定），
 // 这样「平台新增 RPC → 重新打包 agent」后能力列表自动更新，无需手工维护。
 func buildCapabilities() []string {
-	caps := make([]string, 0, len(pb.ExecutorService_ServiceDesc.Methods)+len(pb.ExecutorService_ServiceDesc.Streams)+len(featureCapabilities))
+	caps := make([]string, 0, len(pb.ExecutorService_ServiceDesc.Methods)+len(pb.ExecutorService_ServiceDesc.Streams)+len(featureCapabilities)+len(agentExtensionCapabilities))
 	for _, m := range pb.ExecutorService_ServiceDesc.Methods {
 		caps = append(caps, m.MethodName)
 	}
@@ -65,6 +72,7 @@ func buildCapabilities() []string {
 		caps = append(caps, s.StreamName)
 	}
 	caps = append(caps, featureCapabilities...)
+	caps = append(caps, agentExtensionCapabilities...)
 	return caps
 }
 
@@ -476,6 +484,16 @@ func handleRequest(ctx context.Context, bridge *agentbridge.Bridge, f *agentpb.A
 			req.Step = 60
 		}
 		out, err := prometheus.QueryRange(mc.Clientset, mc.RestConfig, req.Query, req.Start, req.End, req.Step)
+		if err != nil {
+			resp.Error = err.Error()
+			return resp
+		}
+		resp.Payload = out
+		return resp
+	}
+	// ESRequest：通用 ES HTTP 代理（平台经隧道让 agent 在集群内代查私有 ES）——2026-12-09 加
+	if f.Method == "ESRequest" {
+		out, err := esproxy.Handle(ctx, f.Payload)
 		if err != nil {
 			resp.Error = err.Error()
 			return resp

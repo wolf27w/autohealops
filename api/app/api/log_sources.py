@@ -35,6 +35,7 @@ async def _import_default_source() -> bool:
             index_pattern=(await get_setting("es_index_pattern", "k8s-*")).strip() or "k8s-*",
             username=(await get_setting("es_username", "")).strip(),
             password_encrypted=encrypt_aes256_gcm(password_plain) if password_plain else "",
+            source="direct",
             is_default=True,
             enabled=True,
             created_by=0,
@@ -52,6 +53,8 @@ def _serialize(s: LogSource) -> dict:
         "index_pattern": s.index_pattern or "",
         "username": s.username or "",
         "has_password": bool(s.password_encrypted),
+        "source": s.source or "direct",
+        "cluster_id": s.cluster_id,
         "is_default": bool(s.is_default),
         "enabled": bool(s.enabled),
         "time_field": s.time_field or "",
@@ -89,6 +92,19 @@ async def create_source(payload: dict, user=Depends(require_admin)):
         return {"code": 400, "message": "ES 地址不能为空", "data": None}
     password = payload.get("password") or ""
     is_default = bool(payload.get("is_default", False))
+    source = (payload.get("source") or "direct").strip()
+    if source not in ("direct", "agent"):
+        return {"code": 400, "message": "接入方式只能是 direct 或 agent", "data": None}
+    cluster_id = payload.get("cluster_id")
+    if source == "agent":
+        try:
+            cluster_id = int(cluster_id)
+        except (TypeError, ValueError):
+            return {"code": 400, "message": "Agent 接入必须选择集群", "data": None}
+        if cluster_id <= 0:
+            return {"code": 400, "message": "Agent 接入必须选择集群", "data": None}
+    else:
+        cluster_id = None
     async with async_session() as session:
         if is_default:
             # 唯一默认：清除其它源的默认标记
@@ -99,6 +115,8 @@ async def create_source(payload: dict, user=Depends(require_admin)):
             index_pattern=(payload.get("index_pattern") or "").strip() or "k8s-*",
             username=(payload.get("username") or "").strip(),
             password_encrypted=encrypt_aes256_gcm(password) if password else "",
+            source=source,
+            cluster_id=cluster_id,
             is_default=is_default,
             enabled=bool(payload.get("enabled", True)),
             time_field=(payload.get("time_field") or "@timestamp").strip() or "@timestamp",
@@ -131,6 +149,21 @@ async def update_source(source_id: int, payload: dict, user=Depends(require_admi
             s.username = (payload.get("username") or "").strip()
         if payload.get("password"):
             s.password_encrypted = encrypt_aes256_gcm(payload["password"])
+        if "source" in payload:
+            source = (payload.get("source") or "direct").strip()
+            if source not in ("direct", "agent"):
+                return {"code": 400, "message": "接入方式只能是 direct 或 agent", "data": None}
+            s.source = source
+        if (s.source or "direct") == "agent":
+            raw_cluster = payload.get("cluster_id", s.cluster_id)
+            try:
+                s.cluster_id = int(raw_cluster)
+            except (TypeError, ValueError):
+                return {"code": 400, "message": "Agent 接入必须选择集群", "data": None}
+            if s.cluster_id <= 0:
+                return {"code": 400, "message": "Agent 接入必须选择集群", "data": None}
+        else:
+            s.cluster_id = None
         if "is_default" in payload:
             is_default = bool(payload.get("is_default", False))
             if is_default:
@@ -178,7 +211,10 @@ async def test_saved_source(source_id: int, user=Depends(require_any_user)):
             password = decrypt_aes256_gcm(s.password_encrypted)
         except Exception:  # noqa: BLE001
             password = ""
-    result = await es_client.test_connection(s.es_url, s.index_pattern, s.username or "", password)
+    result = await es_client.test_connection(
+        s.es_url, s.index_pattern, s.username or "", password,
+        source=s.source or "direct", cluster_id=s.cluster_id,
+    )
     return {"code": 200 if result["success"] else 500, "message": result["message"], "data": result}
 
 
@@ -190,5 +226,7 @@ async def test_source(payload: dict, user=Depends(require_any_user)):
         payload.get("index_pattern") or "",
         payload.get("username") or "",
         payload.get("password") or "",
+        source=(payload.get("source") or "direct").strip(),
+        cluster_id=payload.get("cluster_id"),
     )
     return {"code": 200 if result["success"] else 500, "message": result["message"], "data": result}

@@ -493,6 +493,8 @@ export interface LogSource {
   index_pattern: string
   username: string
   has_password: boolean
+  source: 'direct' | 'agent'
+  cluster_id?: number | null
   is_default: boolean
   enabled: boolean
   created_by?: number
