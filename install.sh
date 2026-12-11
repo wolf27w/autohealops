@@ -11,7 +11,8 @@
 #   ./install.sh --skip-deps     # 跳过依赖安装（复用已有 .venv / node_modules / bin）
 #
 # 依赖: 本地模式需 python3.10+ / node18+ / go1.21+；Docker 模式需 docker + docker compose。
-# 配置: 统一读项目根 .env（缺失时从 .env.example 生成，需自行填写数据库/Redis 等）。
+# 配置: 统一读项目根 .env（缺失时从 .env.example 生成，并自动填入随机
+#       JWT_SECRET_KEY / ENCRYPTION_KEY / INTERNAL_TOKEN；数据库/Redis 等仍需自行填写）。
 # ============================================================
 set -uo pipefail
 
@@ -99,11 +100,60 @@ ensure_env() {
   if [ ! -f "$ROOT/.env" ]; then
     if [ -f "$ROOT/.env.example" ]; then
       cp "$ROOT/.env.example" "$ROOT/.env"
-      warn "已由 .env.example 生成 .env —— 请填好 DATABASE_URL / REDIS_URL / ENCRYPTION_KEY / JWT_SECRET_KEY 后再启动"
+      generate_secrets "$ROOT/.env"
+      warn "已由 .env.example 生成 .env（JWT_SECRET_KEY / ENCRYPTION_KEY / INTERNAL_TOKEN 已自动填充随机值）"
+      warn "请填好 DATABASE_URL / REDIS_URL 后再启动；多实例部署需保证各节点这 3 个密钥一致"
     else
       die "缺 .env 且无 .env.example"
     fi
   fi
+}
+
+# 生成随机密钥：JWT_SECRET_KEY / ENCRYPTION_KEY / INTERNAL_TOKEN
+#   - JWT_SECRET_KEY  64 hex 字符（32 字节熵）
+#   - INTERNAL_TOKEN  64 hex 字符（与 executor 的 INTERNAL_TOKEN 必须一致，留空 executor 拒绝启动）
+#   - ENCRYPTION_KEY  恰好 32 个字符（= 32 字节，AES-256-GCM 直接取原始字节，见 api/app/core/security.py）
+rand_hex() { # $1 = 字节数
+  if have openssl; then
+    openssl rand -hex "$1" | tr -d '\n'
+  elif have python3; then
+    python3 -c 'import secrets,sys;sys.stdout.write(secrets.token_hex(int(sys.argv[1])))' "$1"
+  else
+    return 1
+  fi
+}
+rand_key32() { # 生成恰好 32 个可打印字符的 AES 密钥材料
+  local k
+  if have openssl; then
+    k="$(openssl rand -base64 24 | tr -d '\n')"   # 24 字节 → 32 字符 base64（无填充）
+  elif have python3; then
+    k="$(python3 -c 'import base64,secrets;print(base64.b64encode(secrets.token_bytes(24)).decode())')"
+  else
+    return 1
+  fi
+  [ "${#k}" -eq 32 ] || return 1
+  printf '%s' "$k"
+}
+# set_env_value <file> <KEY> <value>：替换已有的 KEY= 行（保留注释与其它内容），没有则追加
+set_env_value() {
+  local f="$1" key="$2" val="$3" tmp
+  tmp="$(mktemp "${f}.XXXXXX")" || return 1
+  awk -v k="$key" -v v="$val" '
+    BEGIN { done = 0 }
+    $0 ~ "^[[:space:]]*" k "=" { print k "=" v; done = 1; next }
+    { print }
+    END { if (!done) print k "=" v }
+  ' "$f" > "$tmp" && mv "$tmp" "$f"
+}
+generate_secrets() {
+  local f="$1" jwt internal enc
+  jwt="$(rand_hex 32)" || { warn "无 openssl/python3，无法自动生成 JWT_SECRET_KEY（请手动填写）"; return 0; }
+  internal="$(rand_hex 32)" || internal="$jwt"
+  enc="$(rand_key32)" || enc="$(rand_hex 16)"   # 退化：32 hex 字符 = 32 字节
+  set_env_value "$f" JWT_SECRET_KEY "$jwt"
+  set_env_value "$f" ENCRYPTION_KEY "$enc"
+  set_env_value "$f" INTERNAL_TOKEN "$internal"
+  ok "已生成随机密钥（JWT_SECRET_KEY / ENCRYPTION_KEY / INTERNAL_TOKEN）"
 }
 
 # ---------------- 本地模式 ----------------

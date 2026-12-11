@@ -456,9 +456,54 @@ kind: ClusterRole
 metadata:
   name: autohealops-agent
 rules:
+  # 只读：全量（诊断需要看所有资源；list/watch 只在这一条给）
   - apiGroups: ["*"]
     resources: ["*"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    verbs: ["get", "list", "watch"]
+  # 自愈写：只给执行器实际用到的资源（见 executor/internal/executor/*.go 的 Create/Update/Delete 调用）
+  - apiGroups: [""]
+    resources: ["pods", "pods/exec", "pods/portforward", "services", "configmaps", "secrets", "persistentvolumeclaims"]
+    verbs: ["create", "update", "patch", "delete"]
+  # 节点维护：只允许 patch/update（不授予 create/delete）
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["patch", "update"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets", "controllerrevisions", "deployments/scale"]
+    verbs: ["create", "update", "patch", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["create", "update", "patch", "delete"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "networkpolicies"]
+    verbs: ["create", "update", "patch", "delete"]
+  # 命名空间/SA 自举 + 存储类/准入 webhook 的 apply/delete 通道
+  - apiGroups: [""]
+    resources: ["namespaces", "serviceaccounts"]
+    verbs: ["create", "update", "patch", "delete"]
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["storageclasses"]
+    verbs: ["create", "update", "patch", "delete"]
+  - apiGroups: ["admissionregistration.k8s.io"]
+    resources: ["mutatingwebhookconfigurations", "validatingwebhookconfigurations"]
+    verbs: ["create", "update", "patch", "delete"]
+  # 平台 RBAC 接入：自建三档 ClusterRole + RoleBinding、自举 automation SA
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles", "rolebindings"]
+    verbs: ["create", "update", "patch", "delete", "bind", "escalate"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles", "clusterrolebindings"]
+    verbs: ["create", "update", "patch", "delete", "bind", "escalate"]
+  # 能力探测（SelfSubjectAccessReview）与 drain 驱逐（pods/eviction）
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["selfsubjectaccessreviews"]
+    verbs: ["create"]
+  - apiGroups: ["policy"]
+    resources: ["pods/eviction"]
+    verbs: ["create"]
   # 云原生 RBAC（impersonation）：平台以登录用户身份访问 k8s，由集群 RBAC 判定权限
   - apiGroups: [""]
     resources: ["users", "groups", "serviceaccounts"]
@@ -495,6 +540,11 @@ spec:
         app: autohealops-agent
     spec:
       serviceAccountName: autohealops-agent
+      # 镜像里已 USER 1001（agent/Dockerfile），显式对齐，避免镜像被改回 root 时失手
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
       containers:
         - name: agent
           image: {image}
@@ -510,6 +560,10 @@ spec:
           resources:
             requests: {{ cpu: 100m, memory: 128Mi }}
             limits: {{ cpu: 500m, memory: 256Mi }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
 {tls_mount}{pull_service}"""
     return Response(docs, media_type="application/yaml")
 
