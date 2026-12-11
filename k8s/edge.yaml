@@ -23,7 +23,7 @@ spec:
     spec:
       containers:
         - name: edge
-          image: autohealops/gateway:latest
+          image: autohealops/edge:latest
           ports:
             - containerPort: 8000
               name: http
