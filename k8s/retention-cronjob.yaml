@@ -49,10 +49,12 @@ spec:
           # （测试集群 192.168.6.36 里已有 eft-image-auth；其它环境按实际名称改）
           imagePullSecrets:
             - name: eft-image-auth
-          # 与 api-server 同镜像（已含 sqlalchemy + aiomysql，不额外构建镜像）
+          # 与 api 同镜像（已含 sqlalchemy + aiomysql，不额外构建镜像）
           containers:
             - name: purge
-              # ⚠️ 与 k8s/deployments.yaml 里 api-server 的镜像保持一致（升级时同步改）
+              # ⚠️ 与 k8s/deployments.yaml 里 api 的镜像保持一致（升级时同步改）
+              # TODO(2026-12-11): 该 tag 仍是旧仓库名 autohealops-api-server（r49 存量镜像）；
+              #   新发布脚本已改用 autohealops-api，下次发版把这里一起换掉。
               image: harbor.efreight.cn/ops/autohealops-api-server:r49-20261123
               imagePullPolicy: IfNotPresent
               command: ["python", "/scripts/retention_purge.py"]

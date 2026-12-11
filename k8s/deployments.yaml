@@ -32,7 +32,7 @@ spec:
     spec:
       containers:
         - name: api
-          image: autohealops/api-server:latest
+          image: autohealops/api:latest
           ports:
             - containerPort: 8080
           # 多副本：迁移不能随每个副本启动（并发 alembic upgrade 抢 DDL 锁 → CPU 飙高、Pod 长时间不 Ready）。
@@ -51,7 +51,7 @@ spec:
               value: "false"
           envFrom:
             - configMapRef:
-                name: api-server-config
+                name: api-config
             - secretRef:
                 name: autohealops-secrets
           livenessProbe:
@@ -98,7 +98,7 @@ spec:
     spec:
       containers:
         - name: hub
-          image: autohealops/api-server:latest
+          image: autohealops/api:latest
           command: ["python", "-m", "app.hub_main"]
           ports:
             - containerPort: 9095
@@ -107,7 +107,7 @@ spec:
               name: internal
           envFrom:
             - configMapRef:
-                name: api-server-config
+                name: api-config
             - secretRef:
                 name: autohealops-secrets
           volumeMounts:
@@ -160,7 +160,7 @@ spec:
     spec:
       containers:
         - name: executor
-          image: autohealops/k8s-executor:latest
+          image: autohealops/executor:latest
           ports:
             - containerPort: 9090
               name: grpc
@@ -172,7 +172,7 @@ spec:
               value: ""
           envFrom:
             - configMapRef:
-                name: k8s-executor-config
+                name: executor-config
             - secretRef:
                 name: autohealops-secrets
           livenessProbe:
@@ -216,7 +216,7 @@ spec:
     spec:
       containers:
         - name: executor-logs
-          image: autohealops/k8s-executor:latest
+          image: autohealops/executor:latest
           ports:
             - containerPort: 9099
               name: logstream
@@ -227,7 +227,7 @@ spec:
               value: ":9099"
           envFrom:
             - configMapRef:
-                name: k8s-executor-config
+                name: executor-config
             - secretRef:
                 name: autohealops-secrets
           livenessProbe:
@@ -273,12 +273,12 @@ spec:
     spec:
       containers:
         - name: ai
-          image: autohealops/ai-service:latest
+          image: autohealops/ai:latest
           ports:
             - containerPort: 9000
           envFrom:
             - configMapRef:
-                name: ai-service-config
+                name: ai-config
             - secretRef:
                 name: autohealops-secrets
           livenessProbe:
@@ -327,7 +327,7 @@ spec:
     spec:
       containers:
         - name: console
-          image: autohealops/frontend:latest
+          image: autohealops/console:latest
           ports:
             - containerPort: 80
           livenessProbe:

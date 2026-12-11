@@ -12,7 +12,7 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: api-server-config
+  name: api-config
   namespace: autohealops
 data:
   # ---------- 服务间通信（集群内 DNS，不能是 localhost）----------
@@ -46,7 +46,7 @@ data:
   # 前端实际访问域名（留空=使用代码内开发默认白名单）
   CORS_ORIGINS: "https://autohealops.example.com"
   COMMAND_WHITELIST: "get,list,describe,logs,top,explain,rollout,scale,set,apply,patch,delete,exec,create,edit,cordon,uncordon,drain,label,taint"
-  # ---------- 监控指标保留期（R27-1，须与 k8s-executor 同值）----------
+  # ---------- 监控指标保留期（R27-1，须与 executor 同值）----------
   POD_METRICS_RAW_RETENTION_HOURS: "24"
   POD_METRICS_ROLLUP_RETENTION_DAYS: "7"
 
@@ -80,11 +80,11 @@ data:
   AGENT_GATEWAY_ADDR: "0.0.0.0:9095"
   # ★ 被管集群能访问到的地址 host:port
   #   例：autohealops.example.com:9095（域名）或 1.2.3.4:30905（NodePort）
-  #   注意：mTLS 服务端证书 SAN 取这个 host，换地址必须重启 api-server 才会重签证书
+  #   注意：mTLS 服务端证书 SAN 取这个 host，换地址必须重启 api 才会重签证书
   AGENT_GATEWAY_PUBLIC_ADDR: "REPLACE_ME.example.com:9095"
   # ★ 平台对外 URL（生成 agent 一键安装命令用；集群侧必须能访问）
   #   走 Ingress(80/443) 时填 http://autohealops.example.com；
-  #   直接把 gateway Service 以 NodePort/LB 暴露 8000 时填 http://autohealops.example.com:8000
+  #   直接把 edge Service 以 NodePort/LB 暴露 8000 时填 http://autohealops.example.com:8000
   PLATFORM_PUBLIC_URL: "http://autohealops.example.com"
   # mTLS：true=只接受带客户端证书的连接（false 仅限本地调试）
   AGENT_TLS_ENABLED: "true"
@@ -102,7 +102,7 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: k8s-executor-config
+  name: executor-config
   namespace: autohealops
 data:
   GRPC_PORT: "9090"
@@ -118,13 +118,13 @@ data:
   # 写入告警后回调平台立即处理（X-Internal-Token 复用 JWT_SECRET_KEY）
   API_SERVER_URL: "http://api:8080"
   COMMAND_WHITELIST: "get,list,describe,logs,top,explain,rollout,scale,set,apply,patch,delete,exec,create,edit,cordon,uncordon,drain,label,taint"
-  # 原始采样保留小时数（R27-1，与 api-server 同值）
+  # 原始采样保留小时数（R27-1，与 api 同值）
   POD_METRICS_RAW_RETENTION_HOURS: "24"
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: ai-service-config
+  name: ai-config
   namespace: autohealops
 data:
   LOG_LEVEL: "INFO"
@@ -133,8 +133,8 @@ data:
   # AI 成本控制（0=不限制）
   DAILY_COST_LIMIT: "0"
   SINGLE_ALERT_COST_LIMIT: "0"
-  # LLM 调用超时（R76-P0）：必须 ≤ api-server 侧对应超时
-  # Agent 决策/单轮诊断（api-server AGENT_DECIDE_TIMEOUT_SECONDS 默认 45）
+  # LLM 调用超时（R76-P0）：必须 ≤ api 侧对应超时
+  # Agent 决策/单轮诊断（api AGENT_DECIDE_TIMEOUT_SECONDS 默认 45）
   LLM_AGENT_DECIDE_TIMEOUT_SECONDS: "40"
-  # 一般诊断/方案类（api-server AI_DIAGNOSE_TIMEOUT_SECONDS=100 / AI_PLAN_TIMEOUT_SECONDS=60）
+  # 一般诊断/方案类（api AI_DIAGNOSE_TIMEOUT_SECONDS=100 / AI_PLAN_TIMEOUT_SECONDS=60）
   LLM_TIMEOUT_SECONDS: "60"

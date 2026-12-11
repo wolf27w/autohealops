@@ -118,9 +118,9 @@ def code_keys() -> dict[str, set[str]]:
 
 def build_maps(env: dict[str, str]) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
     cfg = {
-        "api-server-config": {k: OVERRIDES.get(k, env.get(k, "")) for k in API_CONFIGMAP},
-        "k8s-executor-config": {k: OVERRIDES.get(k, env.get(k, "")) for k in EXECUTOR_CONFIGMAP},
-        "ai-service-config": {k: OVERRIDES.get(k, env.get(k, "")) for k in AI_CONFIGMAP},
+        "api-config": {k: OVERRIDES.get(k, env.get(k, "")) for k in API_CONFIGMAP},
+        "executor-config": {k: OVERRIDES.get(k, env.get(k, "")) for k in EXECUTOR_CONFIGMAP},
+        "ai-config": {k: OVERRIDES.get(k, env.get(k, "")) for k in AI_CONFIGMAP},
     }
     # Secret 里允许为空（如 ADMIN_INITIAL_PASSWORD / REGISTRY_* 可选）
     sec = {k: env.get(k, "") for k in sorted(SECRET_KEYS)}
@@ -130,9 +130,9 @@ def build_maps(env: dict[str, str]) -> tuple[dict[str, dict[str, str]], dict[str
 def verify(cfg: dict[str, dict[str, str]], sec: dict[str, str]) -> list[str]:
     need = code_keys()
     have = {
-        "api-server": set(cfg["api-server-config"]) | set(sec),
-        "ai-service": set(cfg["ai-service-config"]) | set(sec),
-        "k8s-executor": set(cfg["k8s-executor-config"]) | set(sec),
+        "api-server": set(cfg["api-config"]) | set(sec),
+        "ai-service": set(cfg["ai-config"]) | set(sec),
+        "k8s-executor": set(cfg["executor-config"]) | set(sec),
     }
     problems: list[str] = []
     for svc, keys in need.items():
@@ -161,7 +161,7 @@ def _warn_private_addr(cfg: dict[str, dict[str, str]]) -> None:
     import ipaddress
 
     for key in ("AGENT_GATEWAY_PUBLIC_ADDR", "PLATFORM_PUBLIC_URL"):
-        val = (cfg.get("api-server-config") or {}).get(key) or ""
+        val = (cfg.get("api-config") or {}).get(key) or ""
         host = val.split("://")[-1].split(":")[0]
         try:
             ip = ipaddress.ip_address(host)

@@ -8,7 +8,7 @@
 #   CA 私钥一旦丢失，已下发到各集群的 agent 客户端证书全部失效，
 #   需要逐个集群重新拉 install.yaml 重装。
 #
-# ⚠️ 为什么是 RWO：api-server 目前单副本（agent 网关连接表在进程内）。
+# ⚠️ 为什么是 RWO：api 目前单副本（agent 网关连接表在进程内）。
 #   以后若拆出独立网关 Deployment 并扩副本，要换 RWX。
 apiVersion: v1
 kind: PersistentVolumeClaim

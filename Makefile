@@ -9,13 +9,13 @@ GO := /opt/homebrew/bin/go
 routes:
 	api/.venv/bin/python scripts/gen_gateway_routes.py
 
-# 构建所有平台服务镜像（hub 复用 api-server 镜像；executor-logs 复用 k8s-executor 镜像）
+# 构建所有平台服务镜像（hub 复用 api 镜像；executor-logs 复用 executor 镜像）
 build: routes
-	cd edge && docker build -t autohealops/gateway:latest .
-	cd api && docker build -t autohealops/api-server:latest .
-	cd executor && docker build -t autohealops/k8s-executor:latest .
-	cd ai && docker build -t autohealops/ai-service:latest .
-	cd console && docker build -t autohealops/frontend:latest .
+	cd edge && docker build -t autohealops/edge:latest .
+	cd api && docker build -t autohealops/api:latest .
+	cd executor && docker build -t autohealops/executor:latest .
+	cd ai && docker build -t autohealops/ai:latest .
+	cd console && docker build -t autohealops/console:latest .
 
 # 被管环境 Agent 镜像（构建上下文是仓库根）
 agent-image:

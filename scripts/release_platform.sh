@@ -73,15 +73,15 @@ for SVC in "${SVC_ARR[@]}"; do
     gateway) SVC=edge ;;
     agent-tunnel) SVC=hub ;;
   esac
-  # 服务名 → 构建上下文 / 镜像仓库名（镜像仓库暂不改名，避免发布断档）
+  # 服务名 → 构建上下文 / 镜像仓库名（2026-12-11 起镜像仓库名与服务名一致）
   case "$SVC" in
-    api) CTX=api; REPO=api-server ;;
-    hub) CTX=api; REPO=api-server ;;
-    ai) CTX=ai; REPO=ai-service ;;
-    executor) CTX=executor; REPO=k8s-executor ;;
-    executor-logs) CTX=executor; REPO=k8s-executor ;;
-    console) CTX=console; REPO=frontend ;;
-    edge) CTX=edge; REPO=gateway ;;
+    api) CTX=api; REPO=api ;;
+    hub) CTX=api; REPO=api ;;
+    ai) CTX=ai; REPO=ai ;;
+    executor) CTX=executor; REPO=executor ;;
+    executor-logs) CTX=executor; REPO=executor ;;
+    console) CTX=console; REPO=console ;;
+    edge) CTX=edge; REPO=edge ;;
     *) echo "未知服务：$SVC" >&2; exit 2 ;;
   esac
   IMG="$REGISTRY/$REPO:$VERSION"
