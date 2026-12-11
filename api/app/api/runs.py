@@ -18,6 +18,7 @@ from app.middleware.permission import require_any_user, require_operator
 from app.models import DiagnosisSession
 from app.services import run_service as svc
 from app.services.agent_protocol import AgentBudgetExceeded, AgentCall, snapshot as budget_snapshot, validate_call
+from app.services.user_permission_service import check_cluster_permission, get_project_role
 
 router = APIRouter(prefix="/api/v1/runs")
 
@@ -28,6 +29,40 @@ def _ok(data=None, message: str = "success"):
 
 def _err(code: int, message: str):
     return {"code": code, "message": message, "data": None}
+
+
+async def _deny_run_access(user, run: dict):
+    """Run 级鉴权（C-1 越权修复）：admin 全量；创建人本人放行；其余按目标集群/项目校验。
+
+    为什么需要：`/runs/{id}/session` 会把 Run 的 cluster_id/namespace/pod 带进诊断会话，
+    而会话侧 exec_in_pod 只校验会话归属。若不在这里拦住，任何登录用户都能对
+    **别人集群**的 Pod 建会话并执行命令。
+    """
+    if getattr(user, "role", None) == "admin":
+        return None
+    if run.get("created_by") and run["created_by"] == user.id:
+        return None
+    target = run.get("target") or {}
+    if not isinstance(target, dict):
+        target = {}
+    try:
+        cluster_id = int(target.get("cluster_id") or 0)
+    except (TypeError, ValueError):
+        cluster_id = 0
+    if cluster_id:
+        ns = str(target.get("namespace") or "")
+        # 只读 + 未指定 namespace 时，有该集群任意 ns 授权即可（与 resources._deny_cluster 一致）
+        if await check_cluster_permission(user, cluster_id, ns, "read", allow_any_namespace=not ns):
+            return None
+        return _err(403, "无权访问该 Run：缺少目标集群权限")
+    pid = run.get("project_id")
+    if pid:
+        try:
+            if await get_project_role(user, int(pid)):
+                return None
+        except (TypeError, ValueError):
+            pass
+    return _err(403, "无权访问该 Run")
 
 
 @router.get("")
@@ -183,6 +218,8 @@ async def get_run(run_id: int, user=Depends(require_any_user)):
     run = await svc.get_run(run_id)
     if run is None:
         return _err(404, "Run 不存在")
+    if denied := await _deny_run_access(user, run):
+        return denied
     # R5：附带当前用户在该 Run 上的追问会话（没有则为 None）
     async with async_session() as session:
         sess = (await session.execute(
@@ -208,6 +245,8 @@ async def open_run_session(run_id: int, user=Depends(require_any_user)):
     run = await svc.get_run(run_id, include_steps=False)
     if run is None:
         return _err(404, "Run 不存在")
+    if denied := await _deny_run_access(user, run):
+        return denied
     async with async_session() as session:
         existing = (await session.execute(
             select(DiagnosisSession)
