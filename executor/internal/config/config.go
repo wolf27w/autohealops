@@ -21,7 +21,7 @@ type Config struct {
 	EncryptionKey    string   // 32 字节，kubeconfig 解密（与 Python 端一致）
 	CommandWhitelist []string // 命令白名单
 	APIURL           string   // api-server 基地址（告警写入后回调触发立即处理）
-	InternalToken    string   // 内部服务令牌（X-Internal-Token；优先 INTERNAL_TOKEN，未配置时回退 JWT_SECRET_KEY）
+	InternalToken    string   // 内部服务令牌（X-Internal-Token；只认 INTERNAL_TOKEN，未配置则拒绝启动）
 
 	// 实时日志跟随（P1-R5）：executor 本地 HTTP 端口，供 api-server 代理流式日志（空=关闭）
 	LogStreamAddr string // 监听地址，如 :9099
@@ -93,6 +93,11 @@ func Load() (*Config, error) {
 	if cfg.APIURL == "" {
 		cfg.APIURL = "http://localhost:8080"
 	}
+	// 安全（2026-12-11）：内部令牌不再回退 JWT_SECRET_KEY，未配置直接 fail-fast。
+	// 否则 JWT 密钥一旦泄露即可直接调用内部服务（gRPC/logstream）。
+	if cfg.InternalToken == "" {
+		return nil, fmt.Errorf("INTERNAL_TOKEN 未配置：executor 拒绝启动（不允许回退 JWT_SECRET_KEY）")
+	}
 	if cfg.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL 未配置（请在项目根 .env 中设置）")
 	}
@@ -108,12 +113,10 @@ func Load() (*Config, error) {
 	return cfg, nil
 }
 
-// internalToken 内部服务令牌：优先 INTERNAL_TOKEN，未配置时回退 JWT_SECRET_KEY（兼容旧部署）
+// internalToken 内部服务令牌：只读取 INTERNAL_TOKEN，不回退 JWT_SECRET_KEY。
+// 未配置时返回空串，由 Load() 统一报错（fail-fast）。
 func internalToken(v *viper.Viper) string {
-	if t := v.GetString("INTERNAL_TOKEN"); t != "" {
-		return t
-	}
-	return v.GetString("JWT_SECRET_KEY")
+	return v.GetString("INTERNAL_TOKEN")
 }
 
 // toGormDSN 将 SQLAlchemy 格式的 DATABASE_URL 转换为 GORM MySQL DSN

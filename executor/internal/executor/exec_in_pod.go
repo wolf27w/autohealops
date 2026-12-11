@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"path"
 	"strings"
 	"time"
 
@@ -21,6 +22,20 @@ var blockedShellVerbs = map[string]bool{
 	"php": true, "node": true, "lua": true, "pwsh": true, "powershell": true,
 }
 
+// interpreterLike 判断第一个词是否是解释器类命令（含带版本号的情况）：
+// python3.11 / python2.7 / nodejs 这类 basename 不在 blockedShellVerbs 里，需要前缀识别。
+func interpreterLike(base string) bool {
+	if blockedShellVerbs[base] {
+		return true
+	}
+	for _, p := range []string{"python", "perl", "ruby", "php", "node", "lua"} {
+		if strings.HasPrefix(base, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // checkCommand 校验诊断命令：非空 + 拒绝 shell 特性 + 拦截解释器。
 // 老板口径（2026-09-23）：应用诊断应在容器内「操作所有东西」（安装缺失工具、调整配置），
 // 故不再限制为只读白名单，允许任意命令。但仍以单命令（binary+args）执行、不经 shell，
@@ -30,9 +45,18 @@ func checkCommand(command string) error {
 	if len(fields) == 0 {
 		return fmt.Errorf("空命令")
 	}
-	verb := fields[0]
+	// 取 basename 后再比对：/bin/sh、/usr/bin/bash、/usr/bin/python3 等绝对路径也拦（2026-12-11 修复绕过）
+	verb := path.Base(fields[0])
 	if blockedShellVerbs[verb] {
 		return fmt.Errorf("命令 %q 被拦截（不允许 shell/脚本解释器）", verb)
+	}
+	// 解释器 + 内联执行参数（-c / -e）：python3.11 -c、node -e、perl -e 任意代码执行
+	if interpreterLike(verb) {
+		for _, a := range fields[1:] {
+			if a == "-c" || a == "-e" {
+				return fmt.Errorf("命令 %q 带 %s 被拦截（不允许解释器内联执行代码）", verb, a)
+			}
+		}
 	}
 	// 拒绝 shell 特性（管道/重定向/命令替换/分号/连接符），防注入
 	for _, ch := range []string{"|", ">", "<", ";", "$(", "`", "&&", "||"} {

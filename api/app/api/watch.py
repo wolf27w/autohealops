@@ -20,7 +20,8 @@ async def _pump(websocket: WebSocket, params: dict) -> None:
     base = getattr(settings, "EXECUTOR_LOGSTREAM_ADDR", "http://localhost:9099")
     try:
         async with httpx.AsyncClient(timeout=None, trust_env=False) as client:
-            async with client.stream("GET", f"{base.rstrip('/')}/watch", params=params) as resp:
+            async with client.stream("GET", f"{base.rstrip('/')}/watch", params=params,
+                                       headers=_auth_headers()) as resp:
                 if resp.status_code != 200:
                     body = (await resp.aread()).decode("utf-8", "ignore")
                     await websocket.send_json({"type": "error", "message": f"{resp.status_code} {body[:300]}"})

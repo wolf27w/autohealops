@@ -27,23 +27,54 @@ import (
 type Server struct {
 	manager *k8sclient.Manager
 	addr    string
+	token   string // 内部服务令牌（X-Internal-Token 校验，9099 只在集群内网）
 	logger  *zap.Logger
 	srv     *http.Server
 }
 
-// NewServer 创建日志流服务
-func NewServer(manager *k8sclient.Manager, addr string, logger *zap.Logger) *Server {
-	return &Server{manager: manager, addr: addr, logger: logger}
+// NewServer 创建日志流服务（token 非空时所有业务接口都要求 X-Internal-Token）
+func NewServer(manager *k8sclient.Manager, addr string, token string, logger *zap.Logger) *Server {
+	return &Server{manager: manager, addr: addr, token: token, logger: logger}
+}
+
+// auth 校验内部令牌：除 /healthz 外的所有 handler 必须先过这一关。
+// 失败返回 401 并告知调用方，已写响应时返回 false。
+func (s *Server) auth(w http.ResponseWriter, r *http.Request) bool {
+	if s.token != "" && r.Header.Get("X-Internal-Token") == s.token {
+		return true
+	}
+	http.Error(w, "unauthorized: X-Internal-Token 缺失或不匹配", http.StatusUnauthorized)
+	return false
 }
 
 // Start 启动 HTTP 服务（非阻塞）
 func (s *Server) Start(_ context.Context) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	mux.HandleFunc("/logs", s.handleLogs)
-	mux.HandleFunc("/watch", s.handleWatch)
-	mux.HandleFunc("/prom/range", s.handlePromRange)
-	mux.HandleFunc("/files", s.handleFile)
+	mux.HandleFunc("/logs", func(w http.ResponseWriter, r *http.Request) {
+		if !s.auth(w, r) {
+			return
+		}
+		s.handleLogs(w, r)
+	})
+	mux.HandleFunc("/watch", func(w http.ResponseWriter, r *http.Request) {
+		if !s.auth(w, r) {
+			return
+		}
+		s.handleWatch(w, r)
+	})
+	mux.HandleFunc("/prom/range", func(w http.ResponseWriter, r *http.Request) {
+		if !s.auth(w, r) {
+			return
+		}
+		s.handlePromRange(w, r)
+	})
+	mux.HandleFunc("/files", func(w http.ResponseWriter, r *http.Request) {
+		if !s.auth(w, r) {
+			return
+		}
+		s.handleFile(w, r)
+	})
 	s.srv = &http.Server{Addr: s.addr, Handler: mux}
 	ln, err := net.Listen("tcp", s.addr)
 	if err != nil {
@@ -54,7 +85,7 @@ func (s *Server) Start(_ context.Context) error {
 			s.logger.Error("日志流服务退出", zap.Error(err))
 		}
 	}()
-	s.logger.Info("日志流服务已启动", zap.String("addr", s.addr))
+	s.logger.Info("日志流服务已启动", zap.String("addr", s.addr), zap.Bool("auth", s.token != ""))
 	return nil
 }
 

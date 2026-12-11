@@ -79,7 +79,7 @@ func main() {
 		if cfg.LogStreamAddr == "" {
 			cfg.LogStreamAddr = ":9099"
 		}
-		srv := logstream.NewServer(manager, cfg.LogStreamAddr, logger)
+		srv := logstream.NewServer(manager, cfg.LogStreamAddr, cfg.InternalToken, logger)
 		if err := srv.Start(ctx); err != nil {
 			logger.Fatal("日志流服务启动失败", zap.Error(err))
 		}
@@ -137,7 +137,7 @@ func main() {
 	// 9.6 实时日志跟随 HTTP（P1-R5，可选；仅 all 角色；grpc 角色不监听第二个端口）
 	var logStreamSrv *logstream.Server
 	if cfg.LogStreamAddr != "" && cfg.Role == "all" {
-		logStreamSrv = logstream.NewServer(manager, cfg.LogStreamAddr, logger)
+		logStreamSrv = logstream.NewServer(manager, cfg.LogStreamAddr, cfg.InternalToken, logger)
 		if err := logStreamSrv.Start(ctx); err != nil {
 			logger.Warn("日志流服务启动失败", zap.Error(err))
 		}

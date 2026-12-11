@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 from app.api.terminal import _resolve_user
 from app.core.config import settings
+from app.services.logstream_client import _auth_headers
 from app.middleware.permission import require_any_user
 from app.services.es_client import es_client
 from app.services.user_permission_service import check_cluster_permission
@@ -117,7 +118,8 @@ async def _pump_logs(websocket: WebSocket, params: dict) -> None:
             )
             return
         async with httpx.AsyncClient(timeout=None, trust_env=False) as client:
-            async with client.stream("GET", f"{base.rstrip('/')}/logs", params=params) as resp:
+            async with client.stream("GET", f"{base.rstrip('/')}/logs", params=params,
+                                       headers=_auth_headers()) as resp:
                 if resp.status_code != 200:
                     body = (await resp.aread()).decode("utf-8", "ignore")
                     await websocket.send_json({"type": "error", "message": f"{resp.status_code} {body[:300]}"})
