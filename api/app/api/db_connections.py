@@ -553,6 +553,8 @@ async def get_object_ddl(conn_id: int, kind: str, name: str, db: str = "",
         c = await session.get(DBConnection, conn_id)
     if not c:
         return {"code": 404, "message": "连接不存在", "data": None}
+    if user.role != "admin" and not await user_permission_service.check_db_permission(user, conn_id):
+        return {"code": 403, "message": "无权限访问该数据库", "data": None}
     ok, why = _db_ready(c)
     if not ok:
         return {"code": 400, "message": why, "data": None}
@@ -857,6 +859,12 @@ async def export_objects(conn_id: int, payload: dict, user=Depends(require_any_u
         return {"code": 400, "message": "mode 仅支持 structure/data/both", "data": None}
     if scope == "table" and not table:
         return {"code": 400, "message": "导出单表需要指定表名", "data": None}
+    if scope == "table":
+        # 防御 SQL 注入：表名白名单校验（导出时拼入 SHOW CREATE / SELECT）
+        try:
+            table = _check_ident(table, "表名")
+        except ValueError as e:
+            return {"code": 400, "message": str(e), "data": None}
     try:
         rows = int(payload.get("rows") or 1000)
         if (getattr(c, "source", "direct") or "direct") == "agent":
@@ -1446,6 +1454,8 @@ def _validate_task_payload(payload: dict) -> tuple[bool, str]:
 
 @router.get("/{conn_id}/sql-tasks")
 async def list_sql_tasks(conn_id: int, user=Depends(require_any_user)):
+    if user.role != "admin" and not await user_permission_service.check_db_permission(user, conn_id):
+        return {"code": 403, "message": "无权限访问该数据库", "data": None}
     from app.models import SqlTask
     async with async_session() as session:
         rows = list((await session.execute(
@@ -1623,6 +1633,8 @@ async def test_connection(conn_id: int, user=Depends(require_any_user)):
         c = await session.get(DBConnection, conn_id)
     if not c:
         return {"code": 404, "message": "连接不存在", "data": None}
+    if user.role != "admin" and not await user_permission_service.check_db_permission(user, conn_id):
+        return {"code": 403, "message": "无权限访问该数据库", "data": None}
     from app.services import db_collector
     result = await db_collector.test_db_connection(c)
     return {"code": 200 if result["success"] else 500, "message": result["message"], "data": result}

@@ -15,7 +15,12 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.database import async_session
 from app.middleware.permission import require_any_user, require_operator
-from app.models import DiagnosisSession
+from app.models import (
+    DiagnosisSession,
+    ProjectClusterNS,
+    UserClusterPermission,
+    UserProjectPermission,
+)
 from app.services import run_service as svc
 from app.services.agent_protocol import AgentBudgetExceeded, AgentCall, snapshot as budget_snapshot, validate_call
 from app.services.user_permission_service import check_cluster_permission, get_project_role
@@ -65,15 +70,41 @@ async def _deny_run_access(user, run: dict):
     return _err(403, "无权访问该 Run")
 
 
+async def _visible_project_ids(user) -> list[int]:
+    """非 admin 的可见项目：直接项目授权 ∪ 有集群授权的集群所关联的项目。"""
+    async with async_session() as session:
+        pids = set((await session.execute(
+            select(UserProjectPermission.project_id)
+            .where(UserProjectPermission.user_id == user.id).distinct()
+        )).scalars().all())
+        cluster_ids = (await session.execute(
+            select(UserClusterPermission.cluster_id)
+            .where(UserClusterPermission.user_id == user.id).distinct()
+        )).scalars().all()
+        if cluster_ids:
+            pids |= set((await session.execute(
+                select(ProjectClusterNS.project_id)
+                .where(ProjectClusterNS.cluster_id.in_(cluster_ids)).distinct()
+            )).scalars().all())
+    return sorted(pids)
+
+
 @router.get("")
 async def list_runs(status: str = "", source: str = "", resource_type: str = "",
                     project_id: int | None = None, include_archived: bool = False,
                     page: int = 1, page_size: int = 20, user=Depends(require_any_user)):
+    # 列表可见范围（C-2 越权修复）：非 admin 只看「有权限的项目内的 Run + 自己创建的 Run」
+    visible_ids: list[int] | None = None
+    visible_uid: int | None = None
+    if getattr(user, "role", None) != "admin":
+        visible_ids = await _visible_project_ids(user)
+        visible_uid = user.id
     data = await svc.list_runs(
         status=status or None, source=source or None,
         resource_type=resource_type or None, project_id=project_id,
         include_archived=include_archived,
         page=page, page_size=page_size,
+        visible_project_ids=visible_ids, visible_user_id=visible_uid,
     )
     return _ok(data)
 

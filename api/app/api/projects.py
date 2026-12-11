@@ -186,6 +186,8 @@ async def delete_project(project_id: int, user=Depends(require_admin)):
 
 @router.get("/projects/{project_id}/cluster-ns")
 async def list_project_cluster_ns(project_id: int, user=Depends(require_any_user)):
+    if not await _can_read_project(user, project_id):
+        return {"code": 403, "message": "无权访问该项目", "data": None}
     async with async_session() as session:
         result = await session.execute(
             select(ProjectClusterNS).where(ProjectClusterNS.project_id == project_id).order_by(ProjectClusterNS.id)
@@ -245,6 +247,8 @@ async def delete_project_cluster_ns(project_id: int, item_id: int, user=Depends(
 
 @router.get("/projects/{project_id}/db")
 async def list_project_db(project_id: int, user=Depends(require_any_user)):
+    if not await _can_read_project(user, project_id):
+        return {"code": 403, "message": "无权访问该项目", "data": None}
     async with async_session() as session:
         result = await session.execute(
             select(ProjectDBConnection).where(ProjectDBConnection.project_id == project_id).order_by(ProjectDBConnection.id)
@@ -294,6 +298,8 @@ async def delete_project_db(project_id: int, item_id: int, user=Depends(require_
 
 @router.get("/projects/{project_id}/users")
 async def list_project_users(project_id: int, user=Depends(require_any_user)):
+    if not await _can_read_project(user, project_id):
+        return {"code": 403, "message": "无权访问该项目", "data": None}
     async with async_session() as session:
         result = await session.execute(
             select(UserProjectPermission).where(UserProjectPermission.project_id == project_id).order_by(UserProjectPermission.id)
@@ -443,7 +449,7 @@ async def list_project_hosts(project_id: int, user=Depends(require_any_user)):
 
 
 @router.post("/projects/{project_id}/hosts")
-async def add_project_hosts(project_id: int, payload: dict, user=Depends(require_any_user)):
+async def add_project_hosts(project_id: int, payload: dict, user=Depends(require_admin)):
     """绑定主机到项目（批量、幂等）：admin 或项目 manager。"""
     if not await _can_manage_project(user, project_id):
         return {"code": 403, "message": "仅项目管理员可绑定资源", "data": None}
@@ -498,7 +504,7 @@ async def add_project_hosts(project_id: int, payload: dict, user=Depends(require
 
 
 @router.delete("/projects/{project_id}/hosts/{host_id}")
-async def delete_project_host(project_id: int, host_id: int, user=Depends(require_any_user)):
+async def delete_project_host(project_id: int, host_id: int, user=Depends(require_admin)):
     if not await _can_manage_project(user, project_id):
         return {"code": 403, "message": "仅项目管理员可解绑资源", "data": None}
     async with async_session() as session:
@@ -539,7 +545,7 @@ async def list_project_apps(project_id: int, user=Depends(require_any_user)):
 
 
 @router.post("/projects/{project_id}/apps")
-async def add_project_apps(project_id: int, payload: dict, user=Depends(require_any_user)):
+async def add_project_apps(project_id: int, payload: dict, user=Depends(require_admin)):
     """绑定应用+环境到项目（批量、幂等）：admin 或项目 manager。"""
     if not await _can_manage_project(user, project_id):
         return {"code": 403, "message": "仅项目管理员可绑定资源", "data": None}
