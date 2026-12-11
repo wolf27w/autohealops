@@ -28,6 +28,14 @@ def _base() -> str:
     return (getattr(settings, "EXECUTOR_LOGSTREAM_ADDR", "http://localhost:9099") or "").rstrip("/")
 
 
+def _auth_headers() -> dict:
+    """executor 9099 内部鉴权头（2026-12-11 起除 /healthz 外均需 X-Internal-Token）。
+
+    9099 只绑集群内网，用内部令牌即可，不引入用户 JWT。
+    """
+    return {"X-Internal-Token": settings.internal_token}
+
+
 def strip_timestamps(text: str) -> str:
     """剥掉每行行首的 apiserver 时间戳（日志流固定带时间戳）。"""
     if not text:
@@ -163,7 +171,7 @@ async def fetch_logs(cluster_id: int, namespace: str, pod: str, container: str =
         params["tail"] = int(tail)
     try:
         async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
-            resp = await client.get(f"{_base()}/logs", params=params)
+            resp = await client.get(f"{_base()}/logs", params=params, headers=_auth_headers())
             if resp.status_code != 200:
                 return "", f"{resp.status_code} {resp.text[:200]}"
             return (resp.text if keep_timestamps else strip_timestamps(resp.text)), ""

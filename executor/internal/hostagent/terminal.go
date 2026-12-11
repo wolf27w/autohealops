@@ -57,10 +57,15 @@ func OpenTerminal(ctx context.Context, hosts []HostConfig, sshKeyPath, key strin
 	if user == "" {
 		user = "root"
 	}
+	// 主机密钥校验（2026-12-11）：默认 known_hosts，未录入直接报错
+	hostKeyCb, err := hostKeyCallback()
+	if err != nil {
+		return nil, err
+	}
 	cfg := &ssh.ClientConfig{
 		User:            user,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		HostKeyCallback: hostKeyCb,
 		Timeout:         8 * time.Second,
 	}
 	client, err := ssh.Dial("tcp", fmt.Sprintf("%s:%d", host.Address, port), cfg)

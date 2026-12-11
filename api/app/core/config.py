@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """应用配置管理（pydantic-settings，从项目根 .env 统一读取，代码不留硬编码）"""
 from functools import lru_cache
+import logging
 from pathlib import Path
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 项目根目录（api/app/core/config.py 向上 3 级 = autohealops/）
@@ -28,7 +30,7 @@ class Settings(BaseSettings):
     JWT_EXPIRE_HOURS: int = 24
 
     # 内部服务通信令牌（X-Internal-Token）：与用户 JWT 密钥分离，避免 JWT 泄露后可直接调用内部服务。
-    # 留空时回退 JWT_SECRET_KEY（兼容旧部署）；生产建议在 .env/Secret 单独配置随机值。
+    # 2026-12-11 起不再回退 JWT_SECRET_KEY（executor 侧未配置将拒绝启动）；生产必须单独配置随机值。
     INTERNAL_TOKEN: str = ""
 
     # kubeconfig 加密密钥（32 字节 = 256 位，与 Go 端一致）
@@ -158,8 +160,27 @@ class Settings(BaseSettings):
 
     @property
     def internal_token(self) -> str:
-        """内部服务令牌：优先 INTERNAL_TOKEN，未配置时兼容回退 JWT_SECRET_KEY"""
-        return self.INTERNAL_TOKEN or self.JWT_SECRET_KEY
+        """内部服务令牌：只认 INTERNAL_TOKEN（不再回退 JWT_SECRET_KEY，避免 JWT 泄露=内部服务失守）。
+
+        未配置时返回空串；executor 会 fail-fast 拒绝启动，api 侧在启动校验里打 ERROR 日志。
+        """
+        return self.INTERNAL_TOKEN or ""
+
+    @model_validator(mode="after")
+    def _check_internal_token(self):
+        """启动期校验（2026-12-11）：INTERNAL_TOKEN 为空必须显眼告警。
+
+        api 暂时不 fail-fast（兼容旧部署），但 executor 已拒绝启动，
+        因此这里打 ERROR 日志，提醒部署侧补充独立随机令牌。
+        """
+        if not (self.INTERNAL_TOKEN or "").strip():
+            # 不用 app.core.logging：其依赖本模块，会循环导入
+            logging.getLogger("api-server.config").error(
+                "INTERNAL_TOKEN 未配置：API 已不再回退 JWT_SECRET_KEY，"
+                "与 executor 的内部调用（gRPC/9099 日志流）将全部 401/失败，"
+                "请在 .env 或 Secret 中配置独立随机令牌"
+            )
+        return self
 
 
 @lru_cache

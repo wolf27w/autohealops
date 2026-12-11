@@ -15,6 +15,7 @@ import httpx
 
 from app.clients.executor_client import executor_client
 from app.core.config import settings
+from app.services.logstream_client import _auth_headers
 from app.core.database import async_session
 from app.models.monitor_source import MonitorSource
 from app.services.system_setting_service import get_setting
@@ -249,7 +250,8 @@ async def query_range(cluster_id: int, promql: str, minutes: int = 30, step: int
     params = {"cluster_id": cluster_id, "query": promql, "minutes": minutes, "step": step}
     try:
         c = _http_client(60)
-        resp = await c.get(f"{base.rstrip('/')}/prom/range", params=params)
+        resp = await c.get(f"{base.rstrip('/')}/prom/range", params=params,
+                               headers=_auth_headers())
         if resp.status_code != 200:
             return {"success": False, "series": [], "error": resp.text[:200]}
         j = resp.json()

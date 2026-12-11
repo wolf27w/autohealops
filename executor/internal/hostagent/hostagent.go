@@ -13,12 +13,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
 )
 
 // HostProcess hosts.json 里的一条进程匹配规则
@@ -83,6 +86,35 @@ type CommandResult struct {
 	Stderr   string `json:"stderr"`
 }
 
+// insecureWarnOnce 只告警一次，避免每轮采集都刷日志
+var insecureWarnOnce sync.Once
+
+// hostKeyCallback 构造 SSH 主机密钥校验回调（2026-12-11）。
+//
+// 默认校验 ~/.ssh/known_hosts（防中间人）；文件不存在直接报错，提示先 ssh-keyscan 录入。
+// 仅当显式设置 HOST_SSH_INSECURE=1 时才降级为 InsecureIgnoreHostKey（不校验，不安全）。
+func hostKeyCallback() (ssh.HostKeyCallback, error) {
+	if os.Getenv("HOST_SSH_INSECURE") == "1" {
+		insecureWarnOnce.Do(func() {
+			fmt.Fprintln(os.Stderr, "[hostagent] 警告：HOST_SSH_INSECURE=1，SSH 主机密钥不校验（仅限临时排障）")
+		})
+		return ssh.InsecureIgnoreHostKey(), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("无法定位用户主目录: %w", err)
+	}
+	khPath := filepath.Join(home, ".ssh", "known_hosts")
+	if _, err := os.Stat(khPath); err != nil {
+		return nil, fmt.Errorf("%s 不存在，请先 ssh-keyscan 录入主机指纹，或设置 HOST_SSH_INSECURE=1（不安全）", khPath)
+	}
+	cb, err := knownhosts.New(khPath)
+	if err != nil {
+		return nil, fmt.Errorf("加载 known_hosts 失败: %w", err)
+	}
+	return cb, nil
+}
+
 // RunCommand 按 key 找到 hosts.json 中的主机，用 agent 挂载的 SSH 私钥执行一条命令。
 // 仅用于非交互命令（健康检查/变更脚本）；交互式终端走 HostTerminalStream。
 func RunCommand(ctx context.Context, hosts []HostConfig, sshKeyPath, key, command string, timeout time.Duration) (CommandResult, error) {
@@ -114,10 +146,15 @@ func RunCommand(ctx context.Context, hosts []HostConfig, sshKeyPath, key, comman
 	if user == "" {
 		user = "root"
 	}
+	// 主机密钥校验（2026-12-11）：默认 known_hosts，未录入直接报错
+	hostKeyCb, err := hostKeyCallback()
+	if err != nil {
+		return CommandResult{}, err
+	}
 	cfg := &ssh.ClientConfig{
 		User:            user,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		HostKeyCallback: hostKeyCb,
 		Timeout:         8 * time.Second,
 	}
 	client, err := ssh.Dial("tcp", fmt.Sprintf("%s:%d", host.Address, port), cfg)
@@ -204,10 +241,15 @@ func collectOne(_ context.Context, h HostConfig, signer ssh.Signer, logger *zap.
 		row.Error = "SSH 私钥未配置或无效"
 		return row
 	}
+	hostKeyCb, err := hostKeyCallback()
+	if err != nil {
+		row.Error = err.Error()
+		return row
+	}
 	cfg := &ssh.ClientConfig{
 		User:            row.User,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		HostKeyCallback: hostKeyCb,
 		Timeout:         8 * time.Second,
 	}
 	addr := fmt.Sprintf("%s:%d", h.Address, row.Port)
