@@ -5,8 +5,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.core.config import settings
 from app.core.http_client import get_http_client
-from app.middleware.auth import get_current_active_user
-from app.models import User
+from app.middleware.permission import require_admin
 
 router = APIRouter(prefix="/api/v1/ai")
 
@@ -25,8 +24,14 @@ def _internal_headers(headers: dict) -> dict:
 
 
 @router.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])
-async def ai_proxy(path: str, request: Request, user: User = Depends(get_current_active_user)):
-    """通用代理：转发到 ai-service（已鉴权，仅登录用户可访问）"""
+async def ai_proxy(path: str, request: Request, user=Depends(require_admin)):
+    """通用代理：把 /api/v1/ai/* 转发到 ai-service（H-1：仅管理员）。
+
+    ai-service 只认内部令牌，代理会注入 `X-Internal-Token`；此前任意登录用户
+    都能借此调用 /ai/models、/ai/prompt-* 等敏感接口（改模型地址/提示词）。
+    前端调用方全部是平台管理页（AI 模型/提示词/AI 调用日志），故收敛为 admin。
+    如后续有普通用户需要的只读能力，请显式加白名单路径，不要放开整个代理。
+    """
     if request.method not in _ALLOWED_METHODS:
         return {"code": 405, "message": "方法不允许", "data": None}
     url = f"{settings.AI_SERVICE_HTTP_ADDR}/api/v1/ai/{path}"

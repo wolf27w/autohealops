@@ -43,6 +43,12 @@ async def execute(approval) -> str:
         command = str(params.get("command") or "").strip()
         if not command:
             raise ValueError("params.command 不能为空")
+        # 安全：审批通过也不等于免检，执行前过一遍命令策略（高危破坏性命令直接拒）
+        from app.services import command_guard
+
+        allowed, reason = command_guard.check_command_for_role(command, "operate")
+        if not allowed:
+            raise ValueError(f"命令被安全策略拦截：{reason}")
     else:
         unit = str(params.get("unit") or target.get("unit") or target.get("unit_name") or "").strip()
         command, err = build_systemctl_command(action, unit)

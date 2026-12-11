@@ -12,6 +12,8 @@
 """
 from __future__ import annotations
 
+import re
+
 import asyncio
 import json
 import urllib.request
@@ -48,6 +50,8 @@ def derive_systemd_status(active: str | None, unit: str) -> tuple[str, str]:
     return "unreachable", f"{unit} {value or 'unknown'}"
 
 
+_UNIT_NAME_RE = re.compile(r"^[A-Za-z0-9@._:-]+$")
+
 async def _probe_k8s(target: dict) -> tuple[str, str]:
     from app.clients.executor_client import executor_client
 
@@ -78,6 +82,9 @@ async def _probe_jar(target: dict) -> tuple[str, str]:
     unit = str(target.get("unit_name") or "").strip()
     if not unit:
         return "unknown", "未配置 systemd unit_name，无法探测"
+    # 安全：unit_name 会拼进 systemctl 命令行，只允许 systemd 单元名字符集（防命令注入）
+    if not _UNIT_NAME_RE.match(unit) or len(unit) > 128:
+        return "unknown", "unit_name 非法（仅允许字母/数字/@ . _ : -）"
     async with async_session() as session:
         host = await session.get(Host, host_id)
     if host is None:
