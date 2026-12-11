@@ -10,8 +10,8 @@
 #   executor-logs   9099 ← 实时日志流执行器（HTTP）
 #   console         80   ← 用户 Web 控制台（仅容器网络内）
 #
-# 兼容：网络别名保留旧名（edge/api/ai/agent-tunnel/executor/
-#       k8s-executor-logs/frontend），旧代码/旧配置仍能解析；下一阶段再删。
+# 2026-12-11：旧服务名网络别名（gateway/api-server/ai-service/agent-tunnel/
+#             k8s-executor/k8s-executor-logs/frontend）已全部删除。
 services:
   edge:
     build: ./edge
@@ -34,10 +34,6 @@ services:
       - api
       - console
       - hub
-    networks:
-      default:
-        aliases:
-          - gateway
     restart: unless-stopped
 
   api:
@@ -57,10 +53,6 @@ services:
       - executor-logs
       - ai
       - hub
-    networks:
-      default:
-        aliases:
-          - api-server
     restart: unless-stopped
 
   hub:
@@ -73,10 +65,6 @@ services:
     volumes:
       - ./data/agent-ca:/var/lib/autohealops/agent-ca
     # 9095 由 edge 四层转发进来（兼容期）；9096 仅容器内网
-    networks:
-      default:
-        aliases:
-          - agent-tunnel
     restart: unless-stopped
 
   executor:
@@ -88,10 +76,6 @@ services:
       LOGSTREAM_ADDR: ""
     depends_on:
       - executor-logs
-    networks:
-      default:
-        aliases:
-          - k8s-executor
     restart: unless-stopped
 
   executor-logs:
@@ -101,20 +85,12 @@ services:
     environment:
       EXECUTOR_ROLE: logstream
       LOGSTREAM_ADDR: ":9099"
-    networks:
-      default:
-        aliases:
-          - k8s-executor-logs
     restart: unless-stopped
 
   ai:
     build: ./ai
     container_name: autohealops-ai
     env_file: .env
-    networks:
-      default:
-        aliases:
-          - ai-service
     restart: unless-stopped
 
   console:
@@ -122,8 +98,4 @@ services:
     container_name: autohealops-console
     depends_on:
       - api
-    networks:
-      default:
-        aliases:
-          - frontend
     restart: unless-stopped
