@@ -1,3 +1,4 @@
+import { useProject } from '../components/ProjectContext'
 // 数据库资源详情（R34-P1）：整页 + Tab 骨架
 // 概览 / 监控 / 慢SQL / 异常 / SQL 工作台 / 诊断 —— 各 Tab 由 components/db/* 提供
 import { useEffect, useMemo, useState } from 'react'
@@ -123,6 +124,7 @@ function DbApprovalPolicyPanel({ connId }: { connId: number }) {
 }
 
 export default function DbDetail() {
+  const { viewMode } = useProject()
   const { id } = useParams()
   const connId = Number(id)
   const navigate = useNavigate()
@@ -268,10 +270,10 @@ export default function DbDetail() {
           { key: 'overview', label: '概览', children: overview },
           { key: 'monitor', label: '监控', children: <DbMonitorPanel connId={connId} dbType={conn.db_type} /> },
           { key: 'slow-sql', label: '慢 SQL', children: <DbSlowSqlPanel connId={connId} /> },
-          { key: 'anomalies', label: '异常', children: <DbAnomalyPanel connId={connId} /> },
+          ...(viewMode === 'project' ? [] : [{ key: 'anomalies', label: '异常', children: <DbAnomalyPanel connId={connId} /> }]),
           { key: 'console', label: 'SQL 工作台', children: <DbConsolePanel conn={conn} /> },
           { key: 'diagnosis', label: '诊断', children: <DbDiagnosisPanel connId={connId} /> },
-          { key: 'approval-policy', label: '审核策略', children: <DbApprovalPolicyPanel connId={connId} /> },
+          ...(viewMode === 'project' ? [] : [{ key: 'approval-policy', label: '审核策略', children: <DbApprovalPolicyPanel connId={connId} /> }]),
         ].filter((i) => visibleKeys.includes(i.key))}
       />
     </div>

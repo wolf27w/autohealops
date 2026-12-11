@@ -1,10 +1,11 @@
 // 应用路由列表页（Ingress）：列对齐 KubeSphere 3.4.1（名称 / 网关地址 / 项目 / 创建时间）
 // 行操作：编辑信息 / 编辑 YAML / 编辑路由规则 / 编辑注解 / 编辑 TLS（我们追加）/ 删除（置底）
 import { useEffect, useState } from 'react'
-import { Card, Table, Button, Dropdown, Modal, message, Select, Space } from 'antd'
+import { Card, Table, Button, Dropdown, Modal, message, Select, Space, Tag } from 'antd'
 import { MoreOutlined } from '@ant-design/icons'
-import { getMiscResources, deleteObject } from '../../services/api'
+import api, { getMiscResources, deleteObject } from '../../services/api'
 import { useClusterNamespace, NS_ALL, nsParam } from './NamespaceContext'
+import { useProject } from '../../components/ProjectContext'
 import ConfigObjectYamlModal, { type ConfigObjectTarget } from '../../components/ConfigObjectYamlModal'
 import IngressSettingsModal from '../../components/IngressSettingsModal'
 import ObjectMetaModal from '../../components/ObjectMetaModal'
@@ -18,12 +19,36 @@ interface MiscData {
   pvcs: MiscRow[]
 }
 
+function extractIngressUrl(r: MiscRow): { host: string; url: string } | null {
+  let host = ''
+  if (Array.isArray(r.hosts) && r.hosts.length > 0) host = String(r.hosts[0] || '').trim()
+  else if (typeof r.hosts === 'string' && r.hosts.trim()) host = r.hosts.split(',')[0].trim()
+  else if (typeof r.host === 'string' && r.host.trim()) host = r.host.trim()
+  else if (typeof r.address === 'string' && r.address.trim()) host = r.address.split(',')[0].trim()
+  if (!host || host === '-') return null
+  if (/^https?:\/\//i.test(host)) return { host: host.replace(/^https?:\/\//i, ''), url: host }
+  const hasTls = Boolean(r.tls && (!Array.isArray(r.tls) || r.tls.length > 0))
+  return { host, url: `${hasTls ? 'https' : 'http'}://${host}` }
+}
+
 const fmt = (v?: unknown) => (v ? String(v).slice(0, 19).replace('T', ' ') : '-')
 
 export default function IngressList({ clusterId }: { clusterId: number }) {
+  const { viewMode } = useProject()
+  const isProjectView = viewMode === 'project'
   const { ns, setNs, namespaces, loading: nsLoading } = useClusterNamespace()
   const [misc, setMisc] = useState<MiscData>({ services: [], ingresses: [], configmaps: [], secrets: [], pvcs: [] })
   const [loading, setLoading] = useState(false)
+  const [proxyTargets, setProxyTargets] = useState<Array<{ key: string; name?: string; target_url?: string; host_header?: string }>>([])
+
+  useEffect(() => {
+    api.get(`/web-proxy/${clusterId}/targets`)
+      .then((res) => {
+        const list = (res as unknown as Array<{ key: string; name?: string; target_url?: string; host_header?: string }>) || []
+        setProxyTargets(Array.isArray(list) ? list : [])
+      })
+      .catch(() => setProxyTargets([]))
+  }, [clusterId])
   const [yamlObj, setYamlObj] = useState<ConfigObjectTarget | null>(null)
   const [infoObj, setInfoObj] = useState<ConfigObjectTarget | null>(null)
   const [ingObj, setIngObj] = useState<ConfigObjectTarget | null>(null)
@@ -76,11 +101,38 @@ export default function IngressList({ clusterId }: { clusterId: number }) {
   )
 
   const columns = [
-    { title: '名称', dataIndex: 'name' },
+    {
+      title: '名称', dataIndex: 'name',
+      render: (v: string, r: MiscRow) => {
+        const link = extractIngressUrl(r)
+        if (!link) return v
+        const hostLower = link.host.toLowerCase()
+        const matched = proxyTargets.find((t) => {
+          const hh = (t.host_header || '').toLowerCase()
+          const tu = (t.target_url || '').toLowerCase()
+          return (hh && hh === hostLower) || (tu && tu.includes(hostLower)) || t.key.toLowerCase() === v.toLowerCase()
+        })
+        const token = (() => { try { return localStorage.getItem('token') || '' } catch { return '' } })()
+        const href = matched
+          ? `/api/v1/web-proxy/${clusterId}/open/${encodeURIComponent(matched.key)}${token ? `?token=${encodeURIComponent(token)}` : ''}`
+          : link.url
+        return (
+          <div>
+            <Space size={6}>
+              <a href={href} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 500 }}>
+                {v}
+              </a>
+              {matched && <Tag color="green" style={{ margin: 0 }}>Agent代理</Tag>}
+            </Space>
+            <div style={{ fontSize: 12, color: '#8c8c8c' }}>{link.host}</div>
+          </div>
+        )
+      },
+    },
     { title: '网关地址', dataIndex: 'address', render: (v: string) => v || '-' },
     { title: '项目', dataIndex: 'namespace', width: 180 },
     { title: '创建时间', key: 'created_at', dataIndex: 'created_at', width: 170, render: fmt },
-    { title: '操作', width: 70, render: (_: unknown, r: MiscRow) => dropdown(r) },
+    ...(!isProjectView ? [{ title: '操作', width: 70, render: (_: unknown, r: MiscRow) => dropdown(r) }] : []),
   ]
 
   return (
@@ -103,10 +155,12 @@ export default function IngressList({ clusterId }: { clusterId: number }) {
               ]}
             />
           </Space>
-          <Button type="primary" size="small"
-            onClick={() => { setIngMode('rules'); setIngObj({ clusterId, kind: 'ingress', namespace: ns === NS_ALL ? 'default' : ns, name: '', create: true }) }}>
-            创建路由
-          </Button>
+          {!isProjectView && (
+            <Button type="primary" size="small"
+              onClick={() => { setIngMode('rules'); setIngObj({ clusterId, kind: 'ingress', namespace: ns === NS_ALL ? 'default' : ns, name: '', create: true }) }}>
+              创建路由
+            </Button>
+          )}
         </div>
         <Table
           rowKey={(r) => `${r.namespace}-${r.name}`}
@@ -119,9 +173,13 @@ export default function IngressList({ clusterId }: { clusterId: number }) {
         />
       </Card>
 
-      <ConfigObjectYamlModal target={yamlObj} onClose={() => setYamlObj(null)} onSaved={load} />
-      <ObjectMetaModal open={!!infoObj} clusterId={clusterId} kind="ingress" namespace={infoObj?.namespace ?? ''} name={infoObj?.name ?? ''} onClose={() => setInfoObj(null)} onSaved={load} />
-      <IngressSettingsModal target={ingObj} mode={ingMode} onClose={() => setIngObj(null)} onSaved={load} />
+      {!isProjectView && (
+        <>
+          <ConfigObjectYamlModal target={yamlObj} onClose={() => setYamlObj(null)} onSaved={load} />
+          <ObjectMetaModal open={!!infoObj} clusterId={clusterId} kind="ingress" namespace={infoObj?.namespace ?? ''} name={infoObj?.name ?? ''} onClose={() => setInfoObj(null)} onSaved={load} />
+          <IngressSettingsModal target={ingObj} mode={ingMode} onClose={() => setIngObj(null)} onSaved={load} />
+        </>
+      )}
     </div>
   )
 }

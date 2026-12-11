@@ -21,6 +21,7 @@ import (
 	"github.com/autohealops/executor/internal/agentbridge"
 	"github.com/autohealops/executor/internal/agentdb"
 	"github.com/autohealops/executor/internal/esproxy"
+	"github.com/autohealops/executor/internal/webproxy"
 	"github.com/autohealops/executor/internal/eventstore"
 	"github.com/autohealops/executor/internal/hostagent"
 	"github.com/autohealops/executor/internal/k8sclient"
@@ -60,6 +61,8 @@ var featureCapabilities = []string{
 // 平台据此判断能否下发这类隧道请求。
 var agentExtensionCapabilities = []string{
 	"ESRequest",
+	"WebProxyList",
+	"WebProxyRequest",
 	"PromQuery",
 	"ExecHostCommand",
 	"HostTerminalStream",
@@ -541,6 +544,24 @@ func handleRequest(ctx context.Context, bridge *agentbridge.Bridge, f *agentpb.A
 	// ESRequest：通用 ES HTTP 代理（平台经隧道让 agent 在集群内代查私有 ES）——2026-12-09 加
 	if f.Method == "ESRequest" {
 		out, err := esproxy.Handle(ctx, f.Payload)
+		if err != nil {
+			resp.Error = err.Error()
+			return resp
+		}
+		resp.Payload = out
+		return resp
+	}
+	if f.Method == "WebProxyList" {
+		out, err := webproxy.HandleList(ctx, f.Payload)
+		if err != nil {
+			resp.Error = err.Error()
+			return resp
+		}
+		resp.Payload = out
+		return resp
+	}
+	if f.Method == "WebProxyRequest" {
+		out, err := webproxy.HandleRequest(ctx, f.Payload)
 		if err != nil {
 			resp.Error = err.Error()
 			return resp

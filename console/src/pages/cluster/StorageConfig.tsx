@@ -8,6 +8,7 @@ import { Card, Table, Tabs, Button, Space, Tag, Tooltip, message, Dropdown, Moda
 import { MoreOutlined, ReloadOutlined, PlusOutlined } from '@ant-design/icons'
 import { getMiscResources, deleteObject } from '../../services/api'
 import { useClusterNamespace, NS_ALL, nsParam } from './NamespaceContext'
+import { useProject } from '../../components/ProjectContext'
 import ConfigObjectYamlModal, { type ConfigObjectTarget } from '../../components/ConfigObjectYamlModal'
 import ConfigObjectInfoModal from '../../components/ConfigObjectInfoModal'
 import ConfigObjectDataModal from '../../components/ConfigObjectDataModal'
@@ -54,6 +55,8 @@ const PAGE_TITLE: Record<StorageTab, string> = {
 
 export default function StorageConfig({ clusterId, initialTab = 'pvcs' }: { clusterId: number; initialTab?: StorageTab }) {
   const { ns, setNs, namespaces, loading: nsLoading } = useClusterNamespace()
+  const { viewMode } = useProject()
+  const isProjectView = viewMode === 'project'
   const [misc, setMisc] = useState<MiscData>(EMPTY)
   const [loading, setLoading] = useState(false)
   const [activeKey, setActiveKey] = useState<StorageTab>(initialTab)
@@ -110,7 +113,7 @@ export default function StorageConfig({ clusterId, initialTab = 'pvcs' }: { clus
         { key: 'yaml', label: '编辑 YAML' },
         ...(withData ? [{ key: 'data', label: '编辑设置' }] : []),
         { key: 'info', label: '查看信息' },
-        { key: 'delete', label: '删除', danger: true },
+        ...(!isProjectView ? [{ key: 'delete', label: '删除', danger: true }] : []),
       ]
       return (
         <Dropdown
@@ -136,7 +139,7 @@ export default function StorageConfig({ clusterId, initialTab = 'pvcs' }: { clus
     const t: ConfigObjectTarget = { clusterId, kind: 'storageclass', namespace: '-', name: r.name }
     const items: { key: string; label: string; danger?: boolean }[] = [
       { key: 'meta', label: '编辑信息' },
-      { key: 'delete', label: '删除', danger: true },
+      ...(!isProjectView ? [{ key: 'delete', label: '删除', danger: true }] : []),
     ]
     return (
       <Dropdown
@@ -330,7 +333,7 @@ export default function StorageConfig({ clusterId, initialTab = 'pvcs' }: { clus
             )}
             <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
           </Space>
-          {!isStorageClasses && (
+          {!isStorageClasses && !isProjectView && (
             <Button type="primary" size="small" icon={<PlusOutlined />} onClick={onCreate}>{createLabel}</Button>
           )}
         </div>

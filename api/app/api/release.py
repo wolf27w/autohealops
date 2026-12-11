@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.database import async_session
 from app.core.security import decrypt_aes256_gcm, encrypt_aes256_gcm
-from app.middleware.permission import require_admin, require_operator
+from app.middleware.permission import require_admin, require_any_user, require_operator
 from app.models import JenkinsInstance, ReleaseBuild, ReleaseMapping, UserJenkinsToken
 from app.services import release_access, user_permission_service
 
@@ -41,7 +41,7 @@ def _mapping_row(m: ReleaseMapping) -> dict:
 # ---------------- Jenkins 实例 ----------------
 
 @router.get("/jenkins")
-async def list_instances(user=Depends(require_operator)):
+async def list_instances(user=Depends(require_any_user)):
     async with async_session() as session:
         rows = list((await session.execute(select(JenkinsInstance).order_by(JenkinsInstance.id))).scalars())
     return {"code": 200, "message": "success", "data": [_instance_row(j) for j in rows]}
@@ -120,6 +120,16 @@ async def list_mappings(cluster_id: int | None = None, namespace: str = "", user
         stmt = stmt.where(ReleaseMapping.namespace == namespace)
     async with async_session() as session:
         rows = list((await session.execute(stmt)).scalars())
+        # 自动收敛超时僵尸构建：停留在 queued/building/running 超过 30 分钟视为失败，避免永久「构建中」
+        from datetime import datetime, timedelta
+        stale_cutoff = datetime.now() - timedelta(minutes=30)
+        dirty = False
+        for b in rows:
+            if (b.status or "").lower() in ("queued", "building", "running") and b.created_at and b.created_at < stale_cutoff:
+                b.status = "failed"
+                dirty = True
+        if dirty:
+            await session.commit()
     return {"code": 200, "message": "success", "data": [_mapping_row(m) for m in rows]}
 
 
@@ -200,7 +210,7 @@ async def delete_mapping(mapping_id: int, user=Depends(require_admin)):
 # ---------------- 分支 / 触发 / 状态日志 ----------------
 
 @router.get("/my-tokens")
-async def my_tokens(user=Depends(require_operator)):
+async def my_tokens(user=Depends(require_any_user)):
     """列出所有 Jenkins 实例 + 当前用户是否已配个人 Token（回显脱敏）。"""
     async with async_session() as session:
         insts = list((await session.execute(select(JenkinsInstance).order_by(JenkinsInstance.id))).scalars())
@@ -216,7 +226,7 @@ async def my_tokens(user=Depends(require_operator)):
 
 
 @router.put("/my-tokens/{instance_id}")
-async def set_my_token(instance_id: int, payload: dict, user=Depends(require_operator)):
+async def set_my_token(instance_id: int, payload: dict, user=Depends(require_any_user)):
     """保存当前用户的 Jenkins API Token（加密存储；api_token 为空则清除）。"""
     async with async_session() as session:
         j = await session.get(JenkinsInstance, instance_id)
@@ -320,7 +330,7 @@ def _normalize_params(defs: list[dict]) -> list[dict]:
 
 
 @router.get("/jobs")
-async def list_jobs(instance_id: int, user=Depends(require_operator)):
+async def list_jobs(instance_id: int, user=Depends(require_any_user)):
     """列出某 Jenkins 实例的全部 job（发布时选择）。"""
     async with async_session() as session:
         j = await session.get(JenkinsInstance, instance_id)
@@ -338,7 +348,7 @@ async def list_jobs(instance_id: int, user=Depends(require_operator)):
 
 
 @router.get("/jobs/params")
-async def job_params(instance_id: int, job: str, user=Depends(require_operator)):
+async def job_params(instance_id: int, job: str, user=Depends(require_any_user)):
     """取某 job 的参数定义（发布时动态渲染表单）。"""
     async with async_session() as session:
         j = await session.get(JenkinsInstance, instance_id)
@@ -356,7 +366,7 @@ async def job_params(instance_id: int, job: str, user=Depends(require_operator))
 
 
 @router.post("/branches")
-async def list_branches(payload: dict, user=Depends(require_operator)):
+async def list_branches(payload: dict, user=Depends(require_any_user)):
     """取某服务发布时的分支选项（来自映射 Job 的 BRANCH_TAG allValueItems）。"""
     cluster_id = payload.get("cluster_id")
     namespace = (payload.get("namespace") or "").strip()
@@ -460,7 +470,7 @@ async def _fill_build_baseline(j: JenkinsInstance, build: ReleaseBuild) -> None:
 
 
 @router.post("/trigger")
-async def trigger_release(payload: dict, user=Depends(require_operator)):
+async def trigger_release(payload: dict, user=Depends(require_any_user)):
     """触发发布：namespace 标签 → 集群权限 → 映射(服务→job) → 服务账号触发 → 写构建描述（真实用户）。
 
     用户只传 cluster_id/namespace/service_name/branch；job 与参数从管理员配置的映射来。
@@ -541,7 +551,7 @@ async def trigger_release(payload: dict, user=Depends(require_operator)):
 
 
 @router.post("/builds/{build_id}/rollback")
-async def rollback_release(build_id: int, payload: dict | None = None, user=Depends(require_operator)):
+async def rollback_release(build_id: int, payload: dict | None = None, user=Depends(require_any_user)):
     """R19 回滚：以指定历史构建的分支重新发布（可覆盖分支），并记录回滚来源。
 
     口径：平台不直接改集群镜像，回滚 = 「用该构建当时的分支重新触发同名 Job」，
@@ -605,7 +615,7 @@ async def rollback_release(build_id: int, payload: dict | None = None, user=Depe
 
 
 @router.post("/batch-trigger")
-async def batch_trigger(payload: dict, user=Depends(require_operator)):
+async def batch_trigger(payload: dict, user=Depends(require_any_user)):
     """批量发布：勾选多个服务 + 一个分支；逐服务查映射并触发（并发 5）。"""
     cluster_id = payload.get("cluster_id")
     namespace = (payload.get("namespace") or "").strip()
@@ -671,10 +681,12 @@ async def _build_and_instance(build_id: int) -> tuple[ReleaseBuild | None, Jenki
 
 
 @router.get("/builds/{build_id}/status")
-async def build_status(build_id: int, user=Depends(require_operator)):
+async def build_status(build_id: int, user=Depends(require_any_user)):
     b, j = await _build_and_instance(build_id)
     if not b or not j:
         return {"code": 404, "message": "发布记录不存在", "data": None}
+    if user.role != "admin" and not await user_permission_service.check_cluster_permission(user, b.cluster_id, b.namespace or "", "read"):
+        return {"code": 403, "message": "无权限查看该构建记录", "data": None}
     client = _get_client(j)
     try:
         st = await client.get_build_status(b.job_name, b.build_number)
@@ -705,10 +717,12 @@ async def build_status(build_id: int, user=Depends(require_operator)):
 
 
 @router.get("/builds/{build_id}/log")
-async def build_log(build_id: int, start: int = 0, user=Depends(require_operator)):
+async def build_log(build_id: int, start: int = 0, user=Depends(require_any_user)):
     b, j = await _build_and_instance(build_id)
     if not b or not j:
         return {"code": 404, "message": "发布记录不存在", "data": None}
+    if user.role != "admin" and not await user_permission_service.check_cluster_permission(user, b.cluster_id, b.namespace or "", "read"):
+        return {"code": 403, "message": "无权限查看该构建记录", "data": None}
     client = _get_client(j)
     try:
         out = await client.get_build_log(b.job_name, b.build_number, start)
@@ -721,8 +735,10 @@ async def build_log(build_id: int, start: int = 0, user=Depends(require_operator
 
 @router.get("/builds")
 async def list_builds(cluster_id: int | None = None, namespace: str = "", service_name: str = "",
-                      limit: int = 50, user=Depends(require_operator)):
-    """构建历史（发布记录列表，新→旧）。"""
+                      limit: int = 50, user=Depends(require_any_user)):
+    """构建历史（发布记录列表，新→旧；非 admin 按可见集群+命名空间收敛）。"""
+    from sqlalchemy import and_, or_
+
     stmt = select(ReleaseBuild).order_by(ReleaseBuild.id.desc()).limit(max(1, min(limit, 200)))
     if cluster_id:
         stmt = stmt.where(ReleaseBuild.cluster_id == cluster_id)
@@ -730,6 +746,18 @@ async def list_builds(cluster_id: int | None = None, namespace: str = "", servic
         stmt = stmt.where(ReleaseBuild.namespace == namespace)
     if service_name:
         stmt = stmt.where(ReleaseBuild.service_name == service_name)
+    if getattr(user, "role", None) != "admin":
+        scope = await user_permission_service.visible_cluster_namespaces(user)
+        vis_conds = []
+        for cid, ns_set in (scope or {}).items():
+            if ns_set is None:
+                vis_conds.append(ReleaseBuild.cluster_id == cid)
+            elif ns_set:
+                vis_conds.append(and_(ReleaseBuild.cluster_id == cid, ReleaseBuild.namespace.in_(sorted(ns_set))))
+        if vis_conds:
+            stmt = stmt.where(or_(*vis_conds))
+        else:
+            stmt = stmt.where(ReleaseBuild.id == -1)
     async with async_session() as session:
         rows = list((await session.execute(stmt)).scalars())
     return {"code": 200, "message": "success", "data": [
@@ -742,11 +770,13 @@ async def list_builds(cluster_id: int | None = None, namespace: str = "", servic
 
 
 @router.get("/builds/{build_id}/stages")
-async def build_stages(build_id: int, user=Depends(require_operator)):
+async def build_stages(build_id: int, user=Depends(require_any_user)):
     """构建的阶段列表（Blue Ocean 式，含 id 供取阶段日志）。"""
     b, j = await _build_and_instance(build_id)
     if not b or not j:
         return {"code": 404, "message": "发布记录不存在", "data": None}
+    if user.role != "admin" and not await user_permission_service.check_cluster_permission(user, b.cluster_id, b.namespace or "", "read"):
+        return {"code": 403, "message": "无权限查看该构建记录", "data": None}
     uname, token, _ = await _resolve_credential(j, user)
     client = _make_client(j, uname, token)
     try:
@@ -759,11 +789,13 @@ async def build_stages(build_id: int, user=Depends(require_operator)):
 
 
 @router.get("/builds/{build_id}/stages/{stage_id}/log")
-async def build_stage_log(build_id: int, stage_id: int, user=Depends(require_operator)):
+async def build_stage_log(build_id: int, stage_id: int, user=Depends(require_any_user)):
     """某阶段的日志（纯文本）。"""
     b, j = await _build_and_instance(build_id)
     if not b or not j:
         return {"code": 404, "message": "发布记录不存在", "data": None}
+    if user.role != "admin" and not await user_permission_service.check_cluster_permission(user, b.cluster_id, b.namespace or "", "read"):
+        return {"code": 403, "message": "无权限查看该构建记录", "data": None}
     uname, token, _ = await _resolve_credential(j, user)
     client = _make_client(j, uname, token)
     try:
@@ -773,3 +805,74 @@ async def build_stage_log(build_id: int, stage_id: int, user=Depends(require_ope
     finally:
         await client.close()
     return {"code": 200, "message": "success", "data": {"text": text}}
+
+
+async def sync_stale_builds(timeout_minutes: int = 120) -> int:
+    """后台巡检：同步处于 queued/running 状态的 Jenkins 构建，避免状态永久停留在构建中。
+
+    - 向 Jenkins 查询真实状态并回写（running/success/failure/aborted）；
+    - 若超过 timeout_minutes 仍无法从 Jenkins 获取终态或无有效 build_number，标记为 failure。
+    """
+    from datetime import datetime, timedelta
+
+    now = datetime.now()
+    cutoff = now - timedelta(minutes=timeout_minutes)
+    window_start = now - timedelta(hours=24)
+    updated = 0
+
+    async with async_session() as session:
+        rows = list((await session.execute(
+            select(ReleaseBuild)
+            .where(
+                ReleaseBuild.status.in_(("queued", "running")),
+                ReleaseBuild.created_at >= window_start,
+            )
+            .order_by(ReleaseBuild.id.desc())
+            .limit(50)
+        )).scalars())
+        if not rows:
+            return 0
+        inst_ids = {b.jenkins_instance_id for b in rows if b.jenkins_instance_id}
+        inst_map = {
+            j.id: j
+            for j in (await session.execute(
+                select(JenkinsInstance).where(JenkinsInstance.id.in_(inst_ids))
+            )).scalars()
+        } if inst_ids else {}
+
+    for b in rows:
+        j = inst_map.get(b.jenkins_instance_id)
+        new_status = b.status
+        if not j or not b.build_number:
+            if b.created_at and b.created_at < cutoff:
+                new_status = "failure"
+        else:
+            client = _get_client(j)
+            try:
+                st = await client.get_build_status(b.job_name, b.build_number)
+                if st.get("building"):
+                    new_status = "running"
+                elif st.get("result") in ("SUCCESS", "FAILURE", "ABORTED"):
+                    new_status = str(st["result"]).lower()
+                elif b.created_at and b.created_at < cutoff:
+                    new_status = "failure"
+            except Exception as e:  # noqa: BLE001
+                logger.debug("巡检构建 %s 状态失败: %s", b.id, e)
+                if b.created_at and b.created_at < cutoff:
+                    new_status = "failure"
+            finally:
+                await client.close()
+
+        if new_status != b.status:
+            async with async_session() as session:
+                bb = await session.get(ReleaseBuild, b.id)
+                if bb and bb.status in ("queued", "running"):
+                    bb.status = new_status
+                    if new_status == "success" and j and not bb.commit_sha:
+                        try:
+                            await _fill_build_baseline(j, bb)
+                        except Exception:  # noqa: BLE001
+                            pass
+                    await session.commit()
+                    updated += 1
+    return updated

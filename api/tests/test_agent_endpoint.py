@@ -56,3 +56,42 @@ class TestEndpointDict(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestManagementCapability(unittest.TestCase):
+    def test_connected_does_not_imply_runtime_supported(self):
+        from app.services.agent_endpoint_service import management_capability
+        for runtime in ('host', 'docker', 'swarm'):
+            ep = SimpleNamespace(runtime_type=runtime, cluster_id=None, status='connected')
+            self.assertFalse(management_capability(ep)['resource_management_available'])
+
+    def test_k8s_requires_linked_cluster(self):
+        from app.services.agent_endpoint_service import management_capability
+        self.assertFalse(management_capability(SimpleNamespace(runtime_type='k8s', cluster_id=None))['resource_management_available'])
+        self.assertTrue(management_capability(SimpleNamespace(runtime_type='k8s', cluster_id=1))['resource_management_available'])
+
+
+class TestEndpointCredentialBoundaries(unittest.IsolatedAsyncioTestCase):
+    async def test_synced_k8s_mutations_do_not_change_mirror_credentials(self):
+        from unittest.mock import AsyncMock, patch
+        from app.api import agent_endpoints as api
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.get.return_value = SimpleNamespace(id=1, runtime_type='k8s', project_id=1)
+        admin = SimpleNamespace(id=1, role='admin')
+        with patch.object(api, 'async_session', return_value=session), patch.object(api.svc, 'rotate_token', AsyncMock()) as rotate, patch.object(api.svc, 'revoke', AsyncMock()) as revoke:
+            self.assertEqual((await api.rotate_endpoint_token(1, admin))['code'], 409)
+            self.assertEqual((await api.revoke_endpoint(1, admin))['code'], 409)
+            self.assertEqual((await api.install_endpoint(1, True, admin))['code'], 409)
+            rotate.assert_not_awaited()
+            revoke.assert_not_awaited()
+
+    async def test_non_member_cannot_read_endpoint(self):
+        from unittest.mock import AsyncMock, patch
+        from app.api import agent_endpoints as api
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.get.return_value = SimpleNamespace(id=1, runtime_type='docker', project_id=3)
+        with patch.object(api, 'async_session', return_value=session), patch.object(api, '_can_view', AsyncMock(return_value=False)):
+            result = await api.get_endpoint(1, SimpleNamespace(id=2, role='viewer'))
+        self.assertEqual(result['code'], 403)

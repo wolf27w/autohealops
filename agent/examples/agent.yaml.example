@@ -1,0 +1,116 @@
+# AutoHealOps Agent 客户端配置文件示例（agent.yaml）
+# 建议路径：/etc/autohealops/agent.yaml
+# 注意：敏感凭据（如数据库密码、Jenkins Token）不要明文写入本文件，
+#       请通过环境变量注入，并在本文件中仅填写对应的环境变量名（*_env）。
+
+# ---------------------------------------------------------------------------
+# 1. 运行环境采集开关（runtime）
+# ---------------------------------------------------------------------------
+# 【Swarm 集群部署建议：主节点 vs 普通节点】
+# - Swarm 主节点（Manager 节点）：
+#     host: true
+#     docker: true
+#     swarm_cluster: true    # 仅在主节点开启，负责采集 Swarm Service/Task/Node 集群级状态，避免多节点重复上报
+#     k8s: false
+# - Swarm 普通节点（Worker 节点）或独立 Docker 主机：
+#     host: true
+#     docker: true           # 采集本机容器运行状态与日志
+#     swarm_cluster: false   # 普通节点务必保持 false，不执行集群级 Swarm API 轮询
+#     k8s: false
+# - Kubernetes 节点（具备集群访问权限时）：
+#     按需将 k8s 设为 true
+runtime:
+  host: true             # 是否启用宿主机基础资源与进程采集
+  docker: true           # 是否启用本机 Docker 容器采集
+  swarm_cluster: false   # 是否启用 Docker Swarm 集群级采集（仅 Swarm Manager 节点开启）
+  k8s: false             # 是否启用 Kubernetes 集群采集
+
+# ---------------------------------------------------------------------------
+# 2. 本地文件日志采集（logs）
+# ---------------------------------------------------------------------------
+logs:
+  - name: "nginx-error"
+    path: "/var/log/nginx/error.log"   # 日志文件绝对路径（支持按实际部署路径调整）
+    service: "nginx-gateway"           # 关联服务名称
+    project: "ecommerce"               # 所属项目/业务线标识
+
+  - name: "order-service-app"
+    path: "/data/logs/order-service/app.log"
+    service: "order-service"
+    project: "ecommerce"
+
+# ---------------------------------------------------------------------------
+# 3. 宿主机 JAR 服务探测（jar_services）
+# ---------------------------------------------------------------------------
+jar_services:
+  - name: "order-service"
+    match_pattern: "order-service-.*\\.jar"               # 进程命令行匹配模式（用于定位 Java 进程）
+    port: 8080                                            # 服务监听端口（可选，0 表示不校验端口）
+    health_url: "http://127.0.0.1:8080/actuator/health"   # 健康检查地址（可选，需为 http/https）
+    project: "ecommerce"                                  # 所属项目标识
+
+  - name: "payment-worker"
+    match_pattern: "payment-worker\\.jar"
+    port: 8081
+    health_url: "http://127.0.0.1:8081/health"
+    project: "ecommerce"
+
+# ---------------------------------------------------------------------------
+# 4. 数据库采集配置（databases）
+# ---------------------------------------------------------------------------
+# 支持的 type：mysql / postgres / postgresql / redis / mongodb
+# credential_env 指向运行环境中的环境变量名（例如存放 DSN 或认证凭据）
+databases:
+  - name: "orders-mysql-primary"
+    type: "mysql"
+    host: "10.0.10.21"
+    port: 3306
+    database: "orders"
+    credential_env: "AUTOHEAL_DB_ORDERS_CREDENTIAL"
+    project: "ecommerce"
+
+  - name: "session-redis"
+    type: "redis"
+    host: "10.0.10.30"
+    port: 6379
+    database: "0"
+    credential_env: "AUTOHEAL_REDIS_SESSION_CREDENTIAL"
+    project: "ecommerce"
+
+# ---------------------------------------------------------------------------
+# 5. Jenkins 接入配置（jenkins，可选；不需要时可整体注释或删除）
+# ---------------------------------------------------------------------------
+jenkins:
+  url: "https://jenkins.example.internal"   # Jenkins 服务地址
+  user: "autoheal-bot"                      # Jenkins 用户名
+  token_env: "AUTOHEAL_JENKINS_TOKEN"       # 存放 Jenkins API Token 的环境变量名
+
+# ---------------------------------------------------------------------------
+# 6. 监控采集配置（monitoring，可选；不需要时可整体注释或删除）
+# ---------------------------------------------------------------------------
+monitoring:
+  prometheus_url: "http://127.0.0.1:9090"   # Prometheus 查询地址
+  scrape_interval_sec: 30                   # 采集周期（秒），必须 >= 0
+
+# ---------------------------------------------------------------------------
+# 7. 内网 Web 代理白名单配置（web_proxies，可选；支持配置多个内网 Web 服务）
+# ---------------------------------------------------------------------------
+# 说明：
+# - 仅白名单内声明的 key 允许被 Agent 反向代理转发，防止 SSRF 风险。
+# - 支持同时配置多个内网 Web 服务（如 ERP、Grafana、Kibana、管理后台等）。
+# - 也可以在 Docker/K8s 环境中通过环境变量 AGENT_WEB_PROXIES_JSON（JSON 数组）注入。
+web_proxies:
+  - key: "shanghai-erp"                           # 唯一短标识（必填，不可重复）
+    name: "上海机房 ERP 后台"                      # 展示名称（可选）
+    target_url: "http://erp.sh.internal:8080"     # 内网目标地址（必填，需为 http/https）
+    host_header: "erp.company.local"              # 自定义透传 Host 请求头（可选）
+    insecure_skip_verify: false                   # 是否跳过自签名 HTTPS 证书校验（可选，默认 false）
+
+  - key: "beijing-grafana"
+    name: "北京机房 Grafana 监控"
+    target_url: "https://10.0.20.15:3000"
+    insecure_skip_verify: true                    # 内网自签 HTTPS 证书时可开启跳过校验
+
+  - key: "kibana-logs"
+    name: "日志检索平台 Kibana"
+    target_url: "http://10.0.30.88:5601"

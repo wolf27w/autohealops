@@ -12,6 +12,10 @@ import {
   refreshApplication, getProjects,
 } from '../services/api'
 import { ENV_OPTIONS, envColor, envLabel } from '../utils/env'
+import { useNavigate } from 'react-router-dom'
+import { getProjectResources } from '../services/api'
+import type { ProjectResources } from '../types'
+import { useProject } from '../components/ProjectContext'
 import Timeline from '../components/Timeline'
 
 const RUNTIME_META: Record<ApplicationRuntimeType, { label: string; color: string }> = {
@@ -147,7 +151,19 @@ export default function ApplicationCenter() {
   const [projects, setProjects] = useState<ProjectOption[]>([])
 
   // 筛选
+  const { viewMode, activeProjectId } = useProject()
   const [projectFilter, setProjectFilter] = useState<number | undefined>(undefined)
+  const navigate = useNavigate()
+  const effectiveProjectId = viewMode === 'project' ? (activeProjectId ?? undefined) : projectFilter
+  const [projRes, setProjRes] = useState<ProjectResources | null>(null)
+
+  useEffect(() => {
+    if (viewMode !== 'project' || !activeProjectId) {
+      setProjRes(null)
+      return
+    }
+    getProjectResources(activeProjectId).then((r) => setProjRes(r || null)).catch(() => setProjRes(null))
+  }, [viewMode, activeProjectId])
   const [envFilter, setEnvFilter] = useState<string | undefined>(undefined)
   const [runtimeFilter, setRuntimeFilter] = useState<string | undefined>(undefined)
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined)
@@ -163,7 +179,7 @@ export default function ApplicationCenter() {
   const load = useCallback(() => {
     setLoading(true)
     listApplications({
-      project_id: projectFilter,
+      project_id: effectiveProjectId,
       environment: envFilter,
       runtime_type: runtimeFilter,
       status: statusFilter,
@@ -176,7 +192,7 @@ export default function ApplicationCenter() {
       })
       .catch(() => {})
       .finally(() => setLoading(false))
-  }, [projectFilter, envFilter, runtimeFilter, statusFilter, page, pageSize])
+  }, [effectiveProjectId, envFilter, runtimeFilter, statusFilter, page, pageSize])
 
   useEffect(() => { load() }, [load])
 
@@ -333,6 +349,56 @@ export default function ApplicationCenter() {
 
   return (
     <div>
+      {viewMode === 'project' && projRes && (
+        <Card size="small" title="本项目已划分资源" style={{ marginBottom: 12 }}>
+          <Space direction="vertical" size={8} style={{ width: '100%' }}>
+            <div>
+              <span style={{ color: '#8c8c8c', marginRight: 8 }}>K8s 命名空间 ({projRes.cluster_ns?.length || 0})：</span>
+              {(projRes.cluster_ns || []).length ? (projRes.cluster_ns || []).map((c) => (
+                <Tag
+                  key={c.id}
+                  color="blue"
+                  style={{ cursor: 'pointer', marginBottom: 4 }}
+                  onClick={() => {
+                    const sameClusterNs = (projRes.cluster_ns || [])
+                      .filter((x) => x.cluster_id === c.cluster_id)
+                      .map((x) => x.namespace)
+                    navigate(`/clusters/${c.cluster_id}/workloads/deployments?ns=${encodeURIComponent(c.namespace)}&allowed_ns=${encodeURIComponent(sameClusterNs.join(','))}`)
+                  }}
+                >
+                  {c.cluster_name || `Cluster#${c.cluster_id}`} / {c.namespace}
+                </Tag>
+              )) : <span style={{ color: '#bbb' }}>暂未绑定</span>}
+            </div>
+            <div>
+              <span style={{ color: '#8c8c8c', marginRight: 8 }}>虚拟机 / 主机 ({projRes.hosts?.length || 0})：</span>
+              {(projRes.hosts || []).length ? (projRes.hosts || []).map((h) => (
+                <Tag
+                  key={h.id}
+                  color="cyan"
+                  style={{ cursor: 'pointer', marginBottom: 4 }}
+                  onClick={() => navigate('/resources/hosts')}
+                >
+                  {h.host_name || `Host#${h.host_id}`} ({h.permission || 'read'})
+                </Tag>
+              )) : <span style={{ color: '#bbb' }}>暂未绑定</span>}
+            </div>
+            <div>
+              <span style={{ color: '#8c8c8c', marginRight: 8 }}>数据库 ({projRes.db?.length || 0})：</span>
+              {(projRes.db || []).length ? (projRes.db || []).map((d) => (
+                <Tag
+                  key={d.id}
+                  color="geekblue"
+                  style={{ cursor: 'pointer', marginBottom: 4 }}
+                  onClick={() => d.db_connection_id && navigate(`/resources/databases/${d.db_connection_id}`)}
+                >
+                  {d.db_name || `DB#${d.db_connection_id}`}
+                </Tag>
+              )) : <span style={{ color: '#bbb' }}>暂未绑定</span>}
+            </div>
+          </Space>
+        </Card>
+      )}
       <Card
         title="应用中心"
         extra={
@@ -343,14 +409,16 @@ export default function ApplicationCenter() {
         }
       >
         <Space wrap style={{ marginBottom: 16 }}>
-          <Select
-            allowClear
-            placeholder="全部项目"
-            style={{ width: 180 }}
-            value={projectFilter}
-            onChange={(v) => { setProjectFilter(v); setPage(1) }}
-            options={projects.map((p) => ({ value: p.id, label: p.name }))}
-          />
+          {viewMode !== 'project' && (
+            <Select
+              allowClear
+              placeholder="全部项目"
+              style={{ width: 180 }}
+              value={projectFilter}
+              onChange={(v) => { setProjectFilter(v); setPage(1) }}
+              options={projects.map((p) => ({ value: p.id, label: p.name }))}
+            />
+          )}
           <Select
             allowClear
             placeholder="全部环境"

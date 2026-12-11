@@ -15,7 +15,7 @@ from app.api import (
     workload_logs,
     oracle_clients,)
 from app.api import hosts, host_groups, jvm, host_terminal, host_audits, host_sessions, host_credentials, zombie, prompt_health
-from app.api import alert_actions
+from app.api import alert_actions, code_security, web_proxy
 from app.api import settings as settings_api
 from app.core.config import settings
 from app.core.database import async_session
@@ -55,13 +55,67 @@ async def seed_default_users() -> None:
         await session.commit()
 
 
-async def _interval_worker(name: str, interval: float, fn, timeout: float | None) -> None:
-    """独立后台任务：按固定间隔调度 fn，单次执行加超时隔离，异常自愈（不阻塞其他任务）"""
+async def _run_with_dist_lock(
+    lock_key: str,
+    ttl_ms: int,
+    fn,
+    *,
+    task_name: str,
+    timeout: float | None = None,
+) -> bool:
+    """使用 Redis 分布式锁执行单次后台任务（防多副本重复执行）。
+
+    - 抢到锁才执行，执行完在 finally 中释放锁；
+    - 抢不到锁说明其他副本正在执行，直接跳过本轮并返回 False；
+    - Redis 不可用时记录 warning 并安全降级为单机执行，不阻断后台任务。
+    """
     import asyncio
+    from app.core.redis_client import acquire_lock, redis_pool, release_lock
+
+    lock_val: str | None = None
+    lock_degraded = False
+    try:
+        lock_val = await acquire_lock(redis_pool, lock_key, timeout_ms=ttl_ms)
+    except Exception as e:  # noqa: BLE001
+        lock_degraded = True
+        logger.warning("%s 获取分布式锁失败（%s），降级单机执行: %s", task_name, lock_key, e)
+
+    if not lock_degraded and lock_val is None:
+        return False
+
+    try:
+        if timeout:
+            await asyncio.wait_for(fn(), timeout=timeout)
+        else:
+            await fn()
+        return True
+    finally:
+        if lock_val is not None:
+            try:
+                await release_lock(redis_pool, lock_key, lock_val)
+            except Exception as e:  # noqa: BLE001
+                logger.warning("%s 释放分布式锁失败（%s）: %s", task_name, lock_key, e)
+
+
+async def _interval_worker(
+    name: str,
+    interval: float,
+    fn,
+    timeout: float | None,
+    *,
+    use_lock: bool = True,
+) -> None:
+    """独立后台任务：按固定间隔调度 fn，单次执行加超时隔离与可选 Redis 分布式锁，异常自愈"""
+    import asyncio
+    lock_key = f"lock:worker:{name}"
+    base_ttl_s = (timeout + 15.0) if timeout else min(max(interval, 30.0), 600.0)
+    ttl_ms = max(15000, int(base_ttl_s * 1000))
     while True:
         await asyncio.sleep(interval)
         try:
-            if timeout:
+            if use_lock:
+                await _run_with_dist_lock(lock_key, ttl_ms, fn, task_name=name, timeout=timeout)
+            elif timeout:
                 await asyncio.wait_for(fn(), timeout=timeout)
             else:
                 await fn()
@@ -83,9 +137,72 @@ async def _run_due_db_approvals() -> int:
 
 
 async def _maintenance_loop() -> None:
-    """周期维护任务：慢 SQL 采集（每 5 分钟）+ 资源快照清理（每日）"""
+    """周期维护任务：慢 SQL 采集 + 指标降采样/分区维护 + 资源快照/日志/事件清理（均带 Redis 分布式锁防重）"""
     import asyncio
     from app.services.db_collector import scan_all_connections
+
+    async def _job_slow_sql_scan() -> None:
+        n = await scan_all_connections()
+        if n:
+            logger.info("慢 SQL 采集完成：%d 条", n)
+
+    async def _job_metrics_rollup(hours: int) -> None:
+        from app.services.metrics_rollup import rollup_5m
+        await rollup_5m(hours)
+
+    async def _job_metrics_cleanup() -> None:
+        from app.services.metrics_rollup import cleanup_metrics, maintain_pod_metric_partitions
+        # R27-2：先按天分区 DROP 整段过期的（秒级 + 回收磁盘），再 DELETE 不足一天的尾巴
+        part = await maintain_pod_metric_partitions()
+        if part.get("partitioned") and (part.get("dropped") or part.get("added")):
+            logger.info("Pod 指标分区维护：%s", part)
+        await cleanup_metrics()
+
+    async def _job_snapshot_cleanup() -> None:
+        from app.services.resource_service import cleanup_old_snapshots, maintain_snapshot_partitions
+        from app.services.system_setting_service import get_setting
+        try:
+            _days = int(await get_setting("snapshot_retention_days", "7") or 7)
+        except (TypeError, ValueError):
+            _days = 7
+        # 分区维护：优先 DROP 过期分区（秒级 + 回收磁盘）+ 补齐未来分区
+        try:
+            part = await maintain_snapshot_partitions(max(1, _days))
+            if part.get("partitioned"):
+                logger.info("资源快照分区维护：新增 %d 个 / DROP %d 个过期分区 %s",
+                            part.get("added", 0), len(part.get("dropped") or []), part.get("dropped") or [])
+        except Exception as e:  # noqa: BLE001
+            logger.warning("资源快照分区维护 异常: %s", e)
+        n = await cleanup_old_snapshots(max(1, _days))
+        if n:
+            logger.info("资源快照清理完成（保留 %d 天）：删除 %d 条历史记录", _days, n)
+
+    async def _job_inspection_cleanup() -> None:
+        from app.services.inspection_service import cleanup_old_inspection_reports
+        from app.services.system_setting_service import get_setting
+        try:
+            _inspect_days = int(await get_setting("inspection_retention_days", "30") or 30)
+        except (TypeError, ValueError):
+            _inspect_days = 30
+        n = await cleanup_old_inspection_reports(max(1, _inspect_days))
+        if n:
+            logger.info("巡检报告清理完成：删除 %d 条超过保留期的报告", n)
+
+    async def _job_log_cleanup() -> None:
+        from app.services.data_retention_service import cleanup_logs
+        from app.services.system_setting_service import get_setting
+        try:
+            _log_days = int(await get_setting("log_retention_days", "7") or 7)
+        except (TypeError, ValueError):
+            _log_days = 7
+        r = await cleanup_logs(max(1, _log_days))
+        if any(r.values()):
+            logger.info("日志保留清理完成：%s", r)
+
+    async def _job_k8s_events_cleanup() -> None:
+        from app.services.data_retention_service import cleanup_k8s_events
+        await cleanup_k8s_events(7)
+
     loop_count = 0
     while True:
         await asyncio.sleep(30)
@@ -93,82 +210,47 @@ async def _maintenance_loop() -> None:
         # 慢 SQL + 健康指标采集：每 1 分钟（2 个 30s 周期）
         if loop_count % 2 == 0:
             try:
-                n = await scan_all_connections()
-                if n:
-                    logger.info("慢 SQL 采集完成：%d 条", n)
+                await _run_with_dist_lock("lock:maint:slow_sql_scan", 120_000, _job_slow_sql_scan, task_name="慢SQL采集")
             except Exception as e:  # noqa: BLE001
                 logger.warning("慢SQL采集 异常: %s", e)
         # 指标分层：每 10 分钟降采样 + 每小时清理（原始 1 天 / 聚合 7 天）
         if loop_count % 20 == 0:
             try:
-                from app.services.metrics_rollup import rollup_5m
                 # 首次（启动后 10 分钟）回溯 6h 补齐停机空档；之后只回溯 2h（降采样每 10 分钟一次，够用）
                 # 注：26h 在 HDD 上单次要 27s（还会进慢 SQL 榜），6h 约 250k 行足以覆盖常见停机
-                await rollup_5m(6 if loop_count <= 20 else 2)
+                hours = 6 if loop_count <= 20 else 2
+                await _run_with_dist_lock(
+                    "lock:maint:metrics_rollup",
+                    300_000,
+                    lambda h=hours: _job_metrics_rollup(h),
+                    task_name="指标降采样",
+                )
             except Exception as e:  # noqa: BLE001
                 logger.warning("指标降采样 异常: %s", e)
         if loop_count % 120 == 0:
             try:
-                from app.services.metrics_rollup import cleanup_metrics, maintain_pod_metric_partitions
-                # R27-2：先按天分区 DROP 整段过期的（秒级 + 回收磁盘），再 DELETE 不足一天的尾巴
-                part = await maintain_pod_metric_partitions()
-                if part.get("partitioned") and (part.get("dropped") or part.get("added")):
-                    logger.info("Pod 指标分区维护：%s", part)
-                await cleanup_metrics()
+                await _run_with_dist_lock("lock:maint:metrics_cleanup", 600_000, _job_metrics_cleanup, task_name="指标清理")
             except Exception as e:  # noqa: BLE001
                 logger.warning("指标清理 异常: %s", e)
         # 资源快照清理：首次启动清理一次 + 每天一次（2880 个 30s 周期）
         if loop_count == 1 or loop_count % 2880 == 0:
             try:
-                from app.services.resource_service import cleanup_old_snapshots, maintain_snapshot_partitions
-                from app.services.system_setting_service import get_setting
-                try:
-                    _days = int(await get_setting("snapshot_retention_days", "7") or 7)
-                except (TypeError, ValueError):
-                    _days = 7
-                # 分区维护：优先 DROP 过期分区（秒级 + 回收磁盘）+ 补齐未来分区
-                try:
-                    part = await maintain_snapshot_partitions(max(1, _days))
-                    if part.get("partitioned"):
-                        logger.info("资源快照分区维护：新增 %d 个 / DROP %d 个过期分区 %s",
-                                    part.get("added", 0), len(part.get("dropped") or []), part.get("dropped") or [])
-                except Exception as e:  # noqa: BLE001
-                    logger.warning("资源快照分区维护 异常: %s", e)
-                n = await cleanup_old_snapshots(max(1, _days))
-                if n:
-                    logger.info("资源快照清理完成（保留 %d 天）：删除 %d 条历史记录", _days, n)
+                await _run_with_dist_lock("lock:maint:snapshot_cleanup", 600_000, _job_snapshot_cleanup, task_name="资源快照清理")
             except Exception as e:  # noqa: BLE001
                 logger.warning("资源快照清理 异常: %s", e)
             # 巡检/诊断报告保留期（可配，默认 30 天）
             try:
-                from app.services.inspection_service import cleanup_old_inspection_reports
-                from app.services.system_setting_service import get_setting
-                try:
-                    _inspect_days = int(await get_setting("inspection_retention_days", "30") or 30)
-                except (TypeError, ValueError):
-                    _inspect_days = 30
-                n = await cleanup_old_inspection_reports(max(1, _inspect_days))
-                if n:
-                    logger.info("巡检报告清理完成：删除 %d 条超过保留期的报告", n)
+                await _run_with_dist_lock("lock:maint:inspection_cleanup", 300_000, _job_inspection_cleanup, task_name="巡检报告清理")
             except Exception as e:  # noqa: BLE001
                 logger.warning("巡检报告清理 异常: %s", e)
             # 日志类数据保留期（可配，默认 30 天；审计永久保留不删）
             try:
-                from app.services.data_retention_service import cleanup_logs
-                from app.services.system_setting_service import get_setting
-                try:
-                    _log_days = int(await get_setting("log_retention_days", "7") or 7)
-                except (TypeError, ValueError):
-                    _log_days = 7
-                r = await cleanup_logs(max(1, _log_days))
-                if any(r.values()):
-                    logger.info("日志保留清理完成：%s", r)
+                await _run_with_dist_lock("lock:maint:log_cleanup", 300_000, _job_log_cleanup, task_name="日志保留清理")
             except Exception as e:  # noqa: BLE001
                 logger.warning("日志保留清理 异常: %s", e)
             # k8s 事件历史（平台自存）：保留 7 天
             try:
-                from app.services.data_retention_service import cleanup_k8s_events
-                await cleanup_k8s_events(7)
+                await _run_with_dist_lock("lock:maint:k8s_events_cleanup", 300_000, _job_k8s_events_cleanup, task_name="k8s 事件清理")
             except Exception as e:  # noqa: BLE001
                 logger.warning("k8s 事件清理 异常: %s", e)
 
@@ -333,6 +415,10 @@ async def startup_tasks() -> None:
         logger.warning("凭据有效期补齐失败: %s", e)
     from app.api.alert_policies import seed_default_policies as seed_alert_policies
     await seed_alert_policies()
+    if not getattr(settings, "ENABLE_BACKGROUND_WORKERS", True):
+        logger.info("ENABLE_BACKGROUND_WORKERS=false，本 API 进程不启动后台定时循环（由独立 worker_main 承载）")
+        return
+
     await scheduler_service.load_all_tasks()
     scheduler_service.start()
     # SQL 定时任务（每月跑 SQL 发邮件）：依赖 scheduler 已启动
@@ -438,6 +524,8 @@ async def startup_tasks() -> None:
     # 仪表盘预热（每 10 秒）：把默认「实时」视图预先算好写缓存，前端轮询不再踩冷路径
     from app.api.stats import prewarm_dashboard
     _background_tasks.append(asyncio.create_task(_interval_worker("仪表盘预热", 10, prewarm_dashboard, 60.0)))
+    from app.api.release import sync_stale_builds as _sync_stale_builds
+    _background_tasks.append(asyncio.create_task(_interval_worker("发布构建状态同步", 30, _sync_stale_builds, 90.0)))
     logger.info("后台定时任务已拆分启动：审批超时/告警自动处理/日志告警扫描/告警恢复自动关单（每 30 秒，独立隔离）+ 僵尸自愈计划收尾（每 5 秒兜底 + 告警变更即触发）+ 周期维护 + 仪表盘预热（每 10 秒）")
 
     # 云原生 RBAC：启动时自动接入存量集群（未接入的自动补上，无需人工触发）
@@ -829,3 +917,5 @@ app.include_router(host_groups.router)
 app.include_router(trace.router)
 app.include_router(eval.router)
 app.include_router(mcp.router)
+app.include_router(code_security.router)
+app.include_router(web_proxy.router)

@@ -830,7 +830,7 @@ async def list_clusters(user=Depends(require_any_user)):
 
 @router.get("/{cluster_id}")
 async def get_cluster(cluster_id: int, user=Depends(require_any_user)):
-    if not await user_permission_service.check_cluster_permission(user, cluster_id):
+    if not await user_permission_service.check_cluster_permission(user, cluster_id, allow_any_namespace=True):
         return {"code": 403, "message": "无权限访问该集群", "data": None}
     async with async_session() as session:
         c = await session.get(Cluster, cluster_id)

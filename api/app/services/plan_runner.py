@@ -92,70 +92,70 @@ def run_plan(cluster_id: int, plan_id: int, plan_json: str, trace_id: str = "") 
     if not steps:
         return []
 
+    if not isinstance(steps, list) or any(not isinstance(s, dict) for s in steps):
+        raise ValueError("修复计划 steps 必须是对象数组")
     progress: list[dict] = []
-    shell_steps: list[dict] = []
-    # 平台动作先跑、shell 步骤保持原顺序（探针修复场景只有平台动作）
-    index = 0
+    executed_shell: list[dict] = []
     failed = False
-    for step in steps:
-        if isinstance(step, dict) and step.get("platform_action"):
+    index = 0
+    # 连续命令仍交给执行器做灰度处理；平台动作保持计划中的原始位置。
+    while index < len(steps) and not failed:
+        step = steps[index]
+        if step.get("platform_action"):
             ok, msg = _run_platform_action(cluster_id, step, trace_id)
-            progress.append({
-                "step_index": index, "command": step.get("description") or step["platform_action"],
-                "success": ok, "output": msg, "message": msg, "finished": False,
-            })
-            logger.info("平台动作 %s → %s（%s）", step["platform_action"], "成功" if ok else "失败", msg)
+            progress.append({"step_index": index, "command": step.get("description") or step["platform_action"],
+                             "success": ok, "output": msg, "message": msg, "finished": False})
+            failed = not ok
             index += 1
-            if not ok:
-                # 2026-11-25：失败即中止，不再继续执行后续步骤（避免半成品计划持续改集群）
-                failed = True
-                logger.warning("平台动作失败，中止后续步骤（plan=%s）", plan_id)
-                break
-        else:
-            shell_steps.append(step)
-
-    executed_shell: set[int] = set()
-    if shell_steps and not failed:
+            continue
+        end = index
+        while end < len(steps) and not steps[end].get("platform_action"):
+            end += 1
+        batch = steps[index:end]
+        succeeded: set[int] = set()
         try:
-            for p in executor_client.execute_plan(
-                cluster_id, plan_id, json.dumps({"steps": shell_steps}, ensure_ascii=False), trace_id
+            for raw in executor_client.execute_plan(
+                cluster_id, plan_id, json.dumps({"steps": batch}, ensure_ascii=False), trace_id
             ):
-                item = dict(p)
-                _si = int(item.get("step_index") or 0)
-                item["step_index"] = index + _si
+                item = dict(raw)
+                local_index = int(item.get("step_index", -1))
+                item["step_index"] = index + local_index if local_index >= 0 else -1
+                item["finished"] = False
                 progress.append(item)
-                if _si >= 0 and item.get("success"):
-                    executed_shell.add(_si)  # 只记成功步骤：失败步骤未必改动了集群，不参与回滚
                 if not item.get("success"):
                     failed = True
+                elif 0 <= local_index < len(batch):
+                    succeeded.add(local_index)
+            if len(succeeded) != len(batch):
+                failed = True
+                progress.append({"step_index": index, "command": "execute_plan", "success": False,
+                                 "output": "", "message": "执行器未确认全部步骤成功", "finished": False})
         except Exception as e:  # noqa: BLE001
-            logger.error("计划 %d 的 shell 步骤执行异常: %s", plan_id, e)
-            progress.append({"step_index": index, "command": "execute_plan", "success": False,
-                             "output": str(e)[:300], "message": str(e)[:300], "finished": True})
             failed = True
+            progress.append({"step_index": index, "command": "execute_plan", "success": False,
+                             "output": str(e)[:300], "message": str(e)[:300], "finished": False})
+        executed_shell.extend(batch[i] for i in sorted(succeeded))
+        index = end
 
-    # 失败后的自动回滚：只拿「已实际执行过的 shell 步骤」的 rollback_command 逆序执行
     if failed and AUTO_ROLLBACK_ON_FAILURE:
-        rb_steps = [
-            s for i, s in enumerate(shell_steps)
-            if i in executed_shell and isinstance(s, dict) and (s.get("rollback_command") or "").strip()
-        ]
+        rb_steps = [s for s in executed_shell if (s.get("rollback_command") or "").strip()]
         if rb_steps:
             try:
                 rb = executor_client.rollback_plan(
                     cluster_id, plan_id, json.dumps({"steps": rb_steps}, ensure_ascii=False), trace_id)
-                ok_rb = bool(rb.get("success"))
-                msg_rb = (rb.get("message") or "")[:300]
-                progress.append({"step_index": index + len(shell_steps), "command": "auto_rollback",
-                                 "success": ok_rb, "output": msg_rb, "message": msg_rb, "finished": False})
-                logger.info("计划 %d 执行失败 → 自动回滚 %s（%s）", plan_id, "成功" if ok_rb else "失败", msg_rb)
+                ok, msg = bool(rb.get("success")), str(rb.get("message") or "")[:300]
             except Exception as e:  # noqa: BLE001
-                logger.error("计划 %d 自动回滚异常: %s", plan_id, e)
-                progress.append({"step_index": index + len(shell_steps), "command": "auto_rollback",
-                                 "success": False, "output": str(e)[:300], "message": str(e)[:300],
-                                 "finished": False})
-        else:
-            logger.info("计划 %d 执行失败，但无可回滚步骤（无 rollback_command）", plan_id)
+                ok, msg = False, str(e)[:300]
+            progress.append({"step_index": len(steps), "command": "auto_rollback", "success": ok,
+                             "output": msg, "message": msg, "finished": False})
     if progress:
         progress[-1]["finished"] = True
     return progress
+
+
+def execution_error(progress: list[dict]) -> str:
+    """自动与审批路径共享结果判定；空结果或任何失败都不能算执行成功。"""
+    if not progress:
+        return "修复计划未执行任何步骤"
+    failures = [p for p in progress if not p.get("success")]
+    return "; ".join(str(p.get("message") or p.get("output") or "步骤执行失败") for p in failures)[:1000]

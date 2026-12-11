@@ -23,21 +23,17 @@ class TestK8sInstall(unittest.TestCase):
 
 
 class TestDockerSwarm(unittest.TestCase):
-    def test_docker(self):
-        data = svc.build_install("docker", token="tk")
-        self.assertIn("docker run", data["command"])
-        self.assertIn("tk", data["command"])
-
-    def test_swarm(self):
-        data = svc.build_install("swarm", token="tk")
-        self.assertIn("docker service create", data["command"])
+    def test_unsupported_runtimes_do_not_offer_install_commands(self):
+        for runtime in ("docker", "swarm"):
+            with self.subTest(runtime=runtime), self.assertRaisesRegex(ValueError, "仅支持端点登记"):
+                svc.build_install(runtime, token="tk")
 
 
 class TestHostInstall(unittest.TestCase):
     def test_host_not_supported(self):
         with self.assertRaises(ValueError) as ctx:
             svc.build_install("host", token="tk")
-        self.assertIn("节点管理", str(ctx.exception))
+        self.assertIn("主机与虚拟机", str(ctx.exception))
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ from sqlalchemy import select
 from app.clients.ai_client import ai_client
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.services import tool_registry
+from app.services import agent_dispatcher, tool_registry
 
 logger = get_logger("api-server.agent_loop")
 
@@ -292,9 +292,20 @@ def _trim_agent_messages(messages: list[dict]) -> None:
         messages[:] = kept
 
 
-def _build_initial_messages(alert_data: dict, context: dict, task_memory: str) -> list[dict]:
-    """初始观察：告警信息 + 平台预采集证据 + 任务记忆摘要，作为 LLM 第一轮输入。"""
-    lines = ["【告警信息】"]
+def _build_initial_messages(
+    alert_data: dict,
+    context: dict,
+    task_memory: str,
+    *,
+    profile: agent_dispatcher.AgentProfile | None = None,
+) -> list[dict]:
+    """初始观察：专职角色提示 + 告警信息 + 平台预采集证据 + 任务记忆摘要，作为 LLM 第一轮输入。"""
+    lines: list[str] = []
+    if profile is not None and profile.prompt_addon:
+        lines.append(f"【专职诊断角色（{profile.name}）】")
+        lines.append(profile.prompt_addon)
+        lines.append("")
+    lines.append("【告警信息】")
     for key in ("fault_type", "severity", "message", "status_info"):
         v = alert_data.get(key)
         if v:
@@ -422,6 +433,10 @@ def _normalize_final(decision: dict, state: dict, start: float) -> dict:
         "root_cause_layer": decision.get("root_cause_layer", "") or "",
         "handling_advice": decision.get("handling_advice", "") or "",
         # 2026-11-26：把握度透传（模型给了就用，标 basis=model；没给就是未评估，不能显示成 0%）
+        "category": decision.get("category", "") or "",
+        "impact": decision.get("impact") or {},
+        "evidence_refs": list(decision.get("evidence_refs") or []),
+        "risk_level": decision.get("risk_level", "") or "",
         "confidence": _to_conf(decision.get("confidence")),
         "confidence_basis": "model" if _to_conf(decision.get("confidence")) is not None else "unknown",
         "model_used": decision.get("model_used", "") or "",
@@ -432,6 +447,8 @@ def _normalize_final(decision: dict, state: dict, start: float) -> dict:
         "tool_steps": list(state["tool_steps"]),
         "rounds": state["rounds"],
         "elapsed_ms": int((time.monotonic() - start) * 1000),
+        "agent_profile": state.get("agent_profile", ""),
+        "agent_name": state.get("agent_name", ""),
     }
 
 
@@ -458,6 +475,8 @@ async def _degrade(
     det = _deterministic_root_cause(state, start) or _infer_conclusion_from_evidence(state, context)
     if det:
         det["degrade_reason"] = reason
+        det["agent_profile"] = state.get("agent_profile", "")
+        det["agent_name"] = state.get("agent_name", "")
         return det
 
     fallback_result = None
@@ -478,6 +497,12 @@ async def _degrade(
             "suggestions_detail": fallback_result.get("suggestions_detail") or {},
             "root_cause_layer": fallback_result.get("root_cause_layer", "") or "",
             "handling_advice": fallback_result.get("handling_advice", "") or "",
+            "category": fallback_result.get("category", "") or "",
+            "impact": fallback_result.get("impact") or {},
+            "evidence_refs": list(fallback_result.get("evidence_refs") or []),
+            "risk_level": fallback_result.get("risk_level", "") or "",
+            "confidence": _to_conf(fallback_result.get("confidence")),
+            "confidence_basis": "model" if _to_conf(fallback_result.get("confidence")) is not None else "unknown",
             "model_used": fallback_result.get("model_used", "") or "",
             "model_fallback": bool(fallback_result.get("model_fallback")),
             "fallback_from": list(fallback_result.get("fallback_from") or []),
@@ -486,6 +511,8 @@ async def _degrade(
             "tool_steps": list(state["tool_steps"]),
             "rounds": state["rounds"],
             "elapsed_ms": int((time.monotonic() - start) * 1000),
+            "agent_profile": state.get("agent_profile", ""),
+            "agent_name": state.get("agent_name", ""),
         }
 
     collected = "; ".join(
@@ -494,14 +521,25 @@ async def _degrade(
     return {
         "root_cause": f"ReAct 诊断降级（{reason}），已采集信息：{collected or '无'}",
         "suggestions": [],
+        "root_cause_chain": {},
+        "analysis": {},
+        "suggestions_detail": {},
         "root_cause_layer": "",
         "handling_advice": "请人工查看工具采集的原始数据排查。",
+        "category": "",
+        "impact": {},
+        "evidence_refs": [],
+        "risk_level": "",
+        "confidence": None,
+        "confidence_basis": "unknown",
         "model_used": "",
         "degraded": True,
         "degrade_reason": reason,
         "tool_steps": list(state["tool_steps"]),
         "rounds": state["rounds"],
         "elapsed_ms": int((time.monotonic() - start) * 1000),
+        "agent_profile": state.get("agent_profile", ""),
+        "agent_name": state.get("agent_name", ""),
     }
 
 
@@ -814,6 +852,8 @@ def _wrap_up_insufficient_evidence(state: dict, reason: str, start: float, *, de
         "tool_steps": list(state["tool_steps"]),
         "rounds": state["rounds"],
         "elapsed_ms": int((time.monotonic() - start) * 1000),
+        "agent_profile": state.get("agent_profile", ""),
+        "agent_name": state.get("agent_name", ""),
     }
 
 
@@ -842,6 +882,8 @@ async def _wrap_up(
     # 2026-11-26：收口前先看证据能不能确定性定根因（比再问一次模型便宜，也不会回「未能确定根因」）
     det = _deterministic_root_cause(state, start)
     if det:
+        det["agent_profile"] = state.get("agent_profile", "")
+        det["agent_name"] = state.get("agent_name", "")
         return det
 
     # 收口决策：让 LLM 基于已采集证据给出最终结论（prompt 已含「证据不足→结构化交代」）
@@ -876,6 +918,10 @@ async def _wrap_up(
                 "root_cause_layer": decision.get("root_cause_layer", "") or "",
                 "handling_advice": decision.get("handling_advice", "") or "",
                 # 2026-11-26：把握度透传（同上）
+                "category": decision.get("category", "") or "",
+                "impact": decision.get("impact") or {},
+                "evidence_refs": list(decision.get("evidence_refs") or []),
+                "risk_level": decision.get("risk_level", "") or "",
                 "confidence": _to_conf(decision.get("confidence")),
                 "confidence_basis": "model" if _to_conf(decision.get("confidence")) is not None else "unknown",
                 "model_used": decision.get("model_used", "") or "",
@@ -886,6 +932,8 @@ async def _wrap_up(
                 "tool_steps": list(state["tool_steps"]),
                 "rounds": state["rounds"],
                 "elapsed_ms": int((time.monotonic() - start) * 1000),
+                "agent_profile": state.get("agent_profile", ""),
+                "agent_name": state.get("agent_name", ""),
             }
     except Exception as e:  # noqa: BLE001 收口决策失败 → 确定性输出
         logger.warning("收口决策失败，回退确定性证据不足输出: %s", e)
@@ -893,6 +941,8 @@ async def _wrap_up(
     if det:
         det["conclusion_source"] = det.get("degrade_reason") or "deterministic_evidence"
         det["degrade_reason"] = reason
+        det["agent_profile"] = state.get("agent_profile", "")
+        det["agent_name"] = state.get("agent_name", "")
         return det
     return _wrap_up_insufficient_evidence(state, reason, start, detail=detail, context=context)
 
@@ -931,9 +981,10 @@ async def _run_loop_body(
     audit,
     start: float,
     state: dict,
+    profile: agent_dispatcher.AgentProfile | None = None,
 ) -> dict:
     """循环主体（被 total_timeout 的 wait_for 包裹）。"""
-    messages = _build_initial_messages(alert_data, context, task_memory)
+    messages = _build_initial_messages(alert_data, context, task_memory, profile=profile)
 
     while state["rounds"] < policy.max_rounds:
         # 1. LLM 决策（thought → action）
@@ -1065,9 +1116,11 @@ async def run_react_loop(
     # 步数硬上限 16，无论 agent_policy JSON 或调用方传值都不超过（下限 1）。
     if policy.max_rounds > MAX_ROUNDS_HARD_LIMIT or policy.max_rounds < 1:
         policy = replace(policy, max_rounds=max(1, min(policy.max_rounds, MAX_ROUNDS_HARD_LIMIT)))
+    profile = agent_dispatcher.dispatch(alert_data, context)
     if tools is None:
         # 安全约束（7.1）：只暴露 readonly 工具；operate 类不暴露给 LLM
         tools = tool_registry.list_tools(permission="readonly")
+    tools = agent_dispatcher.filter_tools_for_profile(tools, profile)
     if decide is None:
         decide = _default_decide
     if execute is None:
@@ -1077,14 +1130,20 @@ async def run_react_loop(
     # fallback 显式为 None → 不兜底（降级后只带已采集信息出结论）
 
     start = time.monotonic()
-    state: dict = {"rounds": 0, "consecutive_failures": 0, "tool_steps": []}
+    state: dict = {
+        "rounds": 0,
+        "consecutive_failures": 0,
+        "tool_steps": [],
+        "agent_profile": profile.key,
+        "agent_name": profile.name,
+    }
 
     try:
         return await asyncio.wait_for(
             _run_loop_body(
                 alert_data=alert_data, context=context, policy=policy, task_memory=task_memory,
                 tools=tools, decide=decide, execute=execute, fallback=fallback, audit=audit,
-                start=start, state=state,
+                start=start, state=state, profile=profile,
             ),
             timeout=policy.total_timeout,
         )
@@ -1095,6 +1154,8 @@ async def run_react_loop(
         if det:
             det["conclusion_source"] = det.get("degrade_reason") or "deterministic_evidence"
             det["degrade_reason"] = "total_timeout"
+            det["agent_profile"] = state.get("agent_profile", "")
+            det["agent_name"] = state.get("agent_name", "")
             return det
         return _wrap_up_insufficient_evidence(
             state, "total_timeout", start,

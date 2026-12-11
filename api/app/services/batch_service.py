@@ -77,8 +77,11 @@ async def create_batch_operation(name: str, cluster_ids: list[int], plan_id: int
         return batch.id
 
 
-async def execute_batch(batch_operation_id: int) -> None:
-    """执行批量操作（Redis 锁 + 三种策略）"""
+CANARY_BLOCK_REASON = "首台/首个服务验证失败，已自动阻断后续批量放量"
+
+
+async def execute_batch(batch_operation_id: int, canary_first: bool = False) -> None:
+    """执行批量操作（Redis 锁 + 三种策略 + 可选首台验证阻断）"""
     value = await acquire_lock(redis_pool, f"lock:batch:{batch_operation_id}", 300000)
     if value is None:
         logger.info("批量操作 %d 已在其他副本执行", batch_operation_id)
@@ -103,7 +106,7 @@ async def execute_batch(batch_operation_id: int) -> None:
                 plan_json = plan.plan_json if plan else ""
 
         strategy = batch.strategy
-        items = await _run_strategy(batch, items, strategy, plan_json)
+        items = await _run_strategy(batch, items, strategy, plan_json, canary_first=canary_first)
 
         # 汇总结果
         success = sum(1 for i in items if i.status == "success")
@@ -118,16 +121,59 @@ async def execute_batch(batch_operation_id: int) -> None:
         await release_lock(redis_pool, f"lock:batch:{batch_operation_id}", value)
 
 
-async def _run_strategy(batch, items, strategy: str, plan_json: str) -> list[BatchOperationItem]:
-    """按策略执行"""
+async def _run_strategy(
+    batch,
+    items,
+    strategy: str,
+    plan_json: str,
+    canary_first: bool = False,
+) -> list[BatchOperationItem]:
+    """按策略执行；canary_first=True 且目标数 > 1 时先验证首台，失败则阻断后续目标"""
+    exec_items = items
+    if canary_first and len(items) > 1:
+        from datetime import datetime as dt
+
+        first_item = items[0]
+        rest_items = items[1:]
+        await _exec_item(batch, first_item, plan_json)
+
+        async with async_session() as session:
+            db_first = await session.get(BatchOperationItem, first_item.id)
+            if db_first is not None:
+                first_item.status = db_first.status
+                first_item.error_message = db_first.error_message
+
+        if first_item.status != "success":
+            logger.warning(
+                "批量操作 %d 首台验证失败（cluster_id=%s），已阻断后续 %d 个目标",
+                batch.id,
+                first_item.cluster_id,
+                len(rest_items),
+            )
+            now = dt.now().strftime("%Y-%m-%d %H:%M:%S")
+            async with async_session() as session:
+                for rest in rest_items:
+                    db_item = await session.get(BatchOperationItem, rest.id)
+                    if db_item is not None:
+                        db_item.status = "skipped"
+                        db_item.error_message = CANARY_BLOCK_REASON
+                        db_item.completed_at = now
+                    rest.status = "skipped"
+                    rest.error_message = CANARY_BLOCK_REASON
+                    rest.completed_at = now
+                await session.commit()
+            return items
+
+        exec_items = rest_items
+
     if strategy == "parallel":
-        await asyncio.gather(*[_exec_item(batch, item, plan_json) for item in items])
+        await asyncio.gather(*[_exec_item(batch, item, plan_json) for item in exec_items])
     elif strategy == "rolling":
-        for item in items:
+        for item in exec_items:
             await _exec_item(batch, item, plan_json)
     else:  # batch
-        for i in range(0, len(items), batch.batch_size):
-            chunk = items[i:i + batch.batch_size]
+        for i in range(0, len(exec_items), batch.batch_size):
+            chunk = exec_items[i:i + batch.batch_size]
             await asyncio.gather(*[_exec_item(batch, item, plan_json) for item in chunk])
     return items
 

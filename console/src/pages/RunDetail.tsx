@@ -150,7 +150,7 @@ export default function RunDetail() {
       .then(([t, r]) => { if (alive) { setTrace(t); setReport(r) } })
       .catch(() => {})
     return () => { alive = false }
-  }, [id])
+  }, [id, run?.updated_at, run?.status, run?.outcome, run?.steps?.length, run?.agent_steps?.length])
 
   const steps = (run?.steps || run?.agent_steps || []).slice().sort((a, b) => a.seq - b.seq)
 

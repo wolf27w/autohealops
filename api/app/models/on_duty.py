@@ -20,6 +20,7 @@ class OnDutySchedule(Base):
     start_time: Mapped[str] = mapped_column(String(5), default="09:00")  # HH:MM
     end_time: Mapped[str] = mapped_column(String(5), default="18:00")    # HH:MM（跨天如 18:00-09:00）
     user_ids: Mapped[str] = mapped_column(String(500), default="")  # 值班人 user_id 列表（逗号分隔）
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)  # None=全局排班，非空=项目级排班
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())

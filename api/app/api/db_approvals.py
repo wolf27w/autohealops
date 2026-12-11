@@ -110,7 +110,7 @@ def _req_dict(r: DbApprovalRequest, include_token: bool = False) -> dict:
 
 
 @router.post("/db-approvals")
-async def create_db_approval(payload: dict, user=Depends(require_operator)):
+async def create_db_approval(payload: dict, user=Depends(require_any_user)):
     """新建审核单：body {conn_id, kind, sql?, export?..., action?, mode?, name?, execute_mode, scheduled_at?}。
 
     action 区分执行方式（缺省 sql）：
@@ -123,6 +123,9 @@ async def create_db_approval(payload: dict, user=Depends(require_operator)):
         return {"code": 400, "message": "kind 仅支持 query/write/ddl/export", "data": None}
     if not conn_id:
         return {"code": 400, "message": "conn_id 必填", "data": None}
+    from app.services.user_permission_service import check_db_permission
+    if not await check_db_permission(user, conn_id, "read"):
+        return {"code": 403, "message": "无该数据库连接权限", "data": None}
     execute_mode = (payload.get("execute_mode") or "immediate").lower()
     if execute_mode not in ("immediate", "scheduled"):
         return {"code": 400, "message": "execute_mode 仅支持 immediate/scheduled", "data": None}

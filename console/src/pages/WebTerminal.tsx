@@ -13,13 +13,14 @@ import {
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { getHosts, getTerminalSecurity } from '../services/api'
+import { getHosts, getProjectHosts, getTerminalSecurity } from '../services/api'
 import type { HostItem, TerminalSecurity } from '../services/api'
 import {
   buildHostTerminalWsUrl, getHostSessions, kickHostSession, sftpDelete, sftpDownload, sftpList, sftpMkdir, sftpRead, sftpUpload, sftpWrite,
 } from '../services/hostConsoleApi'
 import type { HostSessionItem, SftpEntry } from '../services/hostConsoleApi'
 import { isAdmin } from '../utils/auth'
+import { useProject } from '../components/ProjectContext'
 import HostCommandAuditDrawer from '../components/HostCommandAuditDrawer'
 
 interface OpenTab { key: string; hostId: number; hostName: string; connected: boolean }
@@ -643,18 +644,29 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
   const termAreaRef = useRef<HTMLDivElement>(null)
 
   const admin = isAdmin()
+  const { viewMode, activeProjectId } = useProject()
 
   const load = useCallback(async () => {
+    if (viewMode === 'project' && !activeProjectId) {
+      setHosts([])
+      return
+    }
     setLoading(true)
     try {
-      const hs = await getHosts()
-      setHosts(hs || [])
+      if (viewMode === 'project' && activeProjectId) {
+        const [hs, bindings] = await Promise.all([getHosts(), getProjectHosts(activeProjectId)])
+        const allowed = new Set((bindings || []).map((b) => b.host_id))
+        setHosts((hs || []).filter((h) => allowed.has(h.id)))
+      } else {
+        const hs = await getHosts()
+        setHosts(hs || [])
+      }
     } catch {
       /* 拦截器已提示 */
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [viewMode, activeProjectId])
 
   useEffect(() => { load() }, [load])
 

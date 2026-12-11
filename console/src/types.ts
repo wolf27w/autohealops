@@ -763,6 +763,8 @@ export interface ApprovalDetailData {
 export interface ApprovalProjectBrief {
   id: number
   name: string
+  my_role?: 'read' | 'operate' | 'manager'
+  host_count?: number
 }
 
 // ============ C2 资源总览 / C3 对象时间线 ============
@@ -883,6 +885,8 @@ export interface AgentTarget {
 }
 
 export interface AgentEndpoint {
+  resource_management_available?: boolean
+  integration_note?: string
   id: number
   name: string
   runtime_type: AgentRuntimeType

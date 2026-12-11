@@ -118,7 +118,7 @@ export default function SlowSqlDetailDrawer({ connId, row, onClose }: Props) {
       }>
         <pre style={{
           margin: 0, fontSize: 12, lineHeight: '18px',
-          whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 360, overflow: 'auto',
+          whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: '65vh', overflow: 'auto',
         }}>{row?.sql_text || '-'}</pre>
       </Card>
     </div>

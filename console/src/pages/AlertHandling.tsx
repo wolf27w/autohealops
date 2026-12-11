@@ -1,8 +1,7 @@
-// 告警处理（合并页）：告警列表 / 审批列表 / 处理记录 / 批量处理
-// 2026-11-16：去掉「故障诊断」Tab —— 与「诊断与自愈」里的应用/集群故障诊断重复，统一从告警行的诊断入口看
+// 告警处理：告警列表 / 处理记录 / 批量处理
+// 风险审批与数据库审批已统一收口至「工单与审批」模块，不再在此重复展示
 import { Tabs } from 'antd'
 import AlertList from './AlertList'
-import ApprovalList from './ApprovalList'
 import ProcessingRecords from './ProcessingRecords'
 import BatchOperation from './BatchOperation'
 
@@ -13,7 +12,6 @@ export default function AlertHandling() {
       destroyInactiveTabPane
       items={[
         { key: 'alerts', label: '告警列表', children: <AlertList /> },
-        { key: 'approvals', label: '审批列表', children: <ApprovalList /> },
         { key: 'records', label: '处理记录', children: <ProcessingRecords /> },
         { key: 'batch', label: '批量处理', children: <BatchOperation /> },
       ]}

@@ -2,7 +2,7 @@
 // 列表 + 筛选 + 批量批准/拒绝 + 详情抽屉 + 批准/拒绝/取消/执行
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Button, Card, Descriptions, Drawer, Input, Modal, Select, Space, Table, Tabs, Tag, message,
+  Button, Card, Descriptions, Drawer, Input, Modal, Segmented, Select, Space, Table, Tag, message,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import {
@@ -10,6 +10,8 @@ import {
   cancelApproval, executeApproval, listApprovalProjects,
 } from '../services/api'
 import type { ApprovalDetailData, ApprovalListItem, ApprovalProjectBrief } from '../types'
+import UnifiedApplyModal, { loadApprovalDrafts, saveApprovalDrafts, type ApprovalDraft } from '../components/UnifiedApplyModal'
+import { isAdmin } from '../utils/auth'
 
 const BIZ_META: Record<string, { label: string; color: string }> = {
   alert_repair: { label: '告警修复', color: 'red' },
@@ -18,6 +20,7 @@ const BIZ_META: Record<string, { label: string; color: string }> = {
   vm_change: { label: 'VM', color: 'cyan' },
   ticket: { label: '工单', color: 'purple' },
   app_release: { label: '发布', color: 'green' },
+  general: { label: '其他', color: 'default' },
 }
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
@@ -92,6 +95,10 @@ export default function ApprovalCenter() {
 
   // 取消弹窗
   const [cancelId, setCancelId] = useState<number | null>(null)
+  const [applyOpen, setApplyOpen] = useState(false)
+  const [viewMode, setViewMode] = useState<'all' | 'pending' | 'done' | 'draft'>('all')
+  const [drafts, setDrafts] = useState<ApprovalDraft[]>(() => loadApprovalDrafts())
+  const [editingDraft, setEditingDraft] = useState<ApprovalDraft | null>(null)
   const [cancelReason, setCancelReason] = useState('')
 
   const fetchList = useCallback(async () => {
@@ -128,11 +135,6 @@ export default function ApprovalCenter() {
   }, [projects])
 
   // 切换筛选/Tab 时回到第一页并清空选择
-  const onTabChange = (key: string) => {
-    setBizType(key === 'all' ? '' : key)
-    setPage(1)
-    setSelectedKeys([])
-  }
 
   const openDetail = (id: number) => {
     setDetailId(id)
@@ -219,7 +221,7 @@ export default function ApprovalCenter() {
         return <Tag color={m.color}>{m.label}</Tag>
       },
     },
-    { title: '业务ID', dataIndex: 'biz_id', width: 100, render: (v: string | number | null | undefined) => (v ?? '-') },
+    { title: '申请说明', dataIndex: 'comments', ellipsis: true, render: (v: string | null | undefined) => v || '-' },
     {
       title: '动作', dataIndex: 'action', ellipsis: true,
       render: (v: string | null | undefined) => v || '-',
@@ -271,17 +273,46 @@ export default function ApprovalCenter() {
     },
   ]
 
-  const selectedPending = items.filter((i) => selectedKeys.includes(i.id) && i.status === 'pending')
+  const visibleItems = useMemo(() => {
+    if (viewMode === 'pending') return items.filter((i) => i.status === 'pending' || i.status === 'approved')
+    if (viewMode === 'done') return items.filter((i) => TERMINAL.has(i.status))
+    return items
+  }, [items, viewMode])
+
+  const selectedPending = visibleItems.filter((i) => selectedKeys.includes(i.id) && i.status === 'pending')
 
   return (
     <div>
       <Card size="small" style={{ marginBottom: 12 }}>
-        <Space wrap>
+        <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
+          <Segmented
+            value={viewMode}
+            onChange={(v) => {
+              const next = v as 'all' | 'pending' | 'done' | 'draft'
+              setViewMode(next)
+              setSelectedKeys([])
+              if (next === 'pending') setStatus('pending')
+              else if (next === 'all' || next === 'done') setStatus('')
+            }}
+            options={[
+              { label: '全部', value: 'all' },
+              { label: '未完成', value: 'pending' },
+              { label: '已完成', value: 'done' },
+              { label: `未提交 (${drafts.length})`, value: 'draft' },
+            ]}
+          />
+          <Space wrap>
           <Select
             placeholder="全部项目" allowClear style={{ width: 200 }}
             value={projectId}
             onChange={(v) => { setProjectId(v); setPage(1); setSelectedKeys([]) }}
             options={projects.map((p) => ({ value: p.id, label: p.name }))}
+          />
+          <Select
+            placeholder="全部类型" allowClear style={{ width: 140 }}
+            value={bizType || undefined}
+            onChange={(v) => { setBizType(v ?? ''); setPage(1); setSelectedKeys([]) }}
+            options={Object.entries(BIZ_META).map(([k, m]) => ({ value: k, label: m.label }))}
           />
           <Select
             placeholder="全部状态" allowClear style={{ width: 160 }}
@@ -290,19 +321,51 @@ export default function ApprovalCenter() {
             options={Object.entries(STATUS_META).map(([k, m]) => ({ value: k, label: m.label }))}
           />
           <Button onClick={() => fetchList()}>刷新</Button>
+          <Button type="primary" onClick={() => { setEditingDraft(null); setApplyOpen(true) }}>{isAdmin() ? '新建工单' : '发起申请'}</Button>
+          </Space>
         </Space>
       </Card>
 
       <Card size="small">
-        <Tabs
-          activeKey={bizType || 'all'}
-          onChange={onTabChange}
-          items={[
-            { key: 'all', label: '全部' },
-            ...Object.entries(BIZ_META).map(([k, m]) => ({ key: k, label: m.label })),
-          ]}
-        />
-
+        {viewMode === 'draft' ? (
+          <Table<ApprovalDraft>
+            rowKey="id"
+            size="small"
+            dataSource={drafts}
+            pagination={false}
+            locale={{ emptyText: '暂无未提交的草稿，点击右上角「发起申请」可暂存草稿' }}
+            columns={[
+              { title: '所属项目', dataIndex: 'project_name', width: 160, render: (v) => v || '-' },
+              {
+                title: '目标资源', dataIndex: 'kind', width: 120,
+                render: (v: string) => ({ db: '数据库', vm: '虚拟机', k8s: 'K8s', other: '其他' }[v] || v),
+              },
+              {
+                title: '申请说明', key: 'comment', ellipsis: true,
+                render: (_: unknown, r: ApprovalDraft) => String(r.values?.comment || r.values?.other_title || r.values?.sql || r.values?.command || '-'),
+              },
+              { title: '暂存时间', dataIndex: 'updated_at', width: 180 },
+              {
+                title: '操作', key: 'op', width: 180,
+                render: (_: unknown, r: ApprovalDraft) => (
+                  <Space size={4}>
+                    <Button size="small" type="primary" onClick={() => { setEditingDraft(r); setApplyOpen(true) }}>继续编辑</Button>
+                    <Button
+                      size="small" danger
+                      onClick={() => {
+                        const next = drafts.filter((d) => d.id !== r.id)
+                        saveApprovalDrafts(next)
+                        setDrafts(next)
+                        message.success('草稿已删除')
+                      }}
+                    >删除</Button>
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        ) : (
+        <>
         <Space style={{ marginBottom: 8 }}>
           <Button
             type="primary" size="small"
@@ -326,7 +389,7 @@ export default function ApprovalCenter() {
           size="small"
           loading={loading}
           columns={columns}
-          dataSource={items}
+          dataSource={visibleItems}
           scroll={{ x: 1100 }}
           rowSelection={{
             selectedRowKeys: selectedKeys,
@@ -342,6 +405,8 @@ export default function ApprovalCenter() {
             onChange: (p, ps) => { setPage(p); setPageSize(ps); setSelectedKeys([]) },
           }}
         />
+        </>
+        )}
       </Card>
 
       {/* 详情抽屉 */}
@@ -454,6 +519,15 @@ export default function ApprovalCenter() {
           placeholder="取消原因（必填）"
         />
       </Modal>
+      <UnifiedApplyModal
+        open={applyOpen}
+        projects={projects}
+        defaultProjectId={projectId}
+        editingDraft={editingDraft}
+        onClose={() => { setApplyOpen(false); setEditingDraft(null) }}
+        onSuccess={() => { setPage(1); fetchList() }}
+        onDraftSaved={() => setDrafts(loadApprovalDrafts())}
+      />
     </div>
   )
 }

@@ -45,6 +45,17 @@ async def list_runs(status: str = "", source: str = "", resource_type: str = "",
 
 @router.post("")
 async def create_run(payload: dict, user=Depends(require_any_user)):
+    if getattr(user, "role", None) != "admin":
+        from app.services.user_permission_service import get_project_role
+        pid = payload.get("project_id")
+        if not pid:
+            return _err(403, "仅超级管理员或项目管理员可发起诊断（缺少 project_id）")
+        try:
+            role = await get_project_role(user, int(pid))
+        except (TypeError, ValueError):
+            return _err(400, "project_id 必须为整数")
+        if role != "manager":
+            return _err(403, "仅该项目管理员或超级管理员可发起诊断")
     # R3：允许只传 description（resource_type=auto 时自动识别），统一归一化后再校验
     payload = svc.normalize_payload(payload)
     err = svc.validate_create(payload)
@@ -300,7 +311,7 @@ async def agent_call(run_id: int, payload: dict, user=Depends(require_operator))
 async def finish_step(run_id: int, step_id: int, payload: dict, user=Depends(require_operator)):
     try:
         step = await svc.finish_step(
-            step_id, status=payload.get("status", "done"),
+            step_id, run_id=run_id, status=payload.get("status", "done"),
             result_summary=payload.get("result_summary"),
             tokens=payload.get("tokens"),
             result=payload.get("result") if isinstance(payload.get("result"), dict) else None,

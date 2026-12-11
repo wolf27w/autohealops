@@ -11,6 +11,7 @@ import {
 import type { ClusterPod } from '../../services/api'
 import type { PodTarget, MetricPoint } from '../../types'
 import { useClusterNamespace, NS_ALL, nsParam } from './NamespaceContext'
+import { useProject } from '../../components/ProjectContext'
 import PodDetailDrawer from '../../components/PodDetailDrawer'
 import PodLogStreamModal from '../../components/PodLogStreamModal'
 import TerminalModal from '../../components/TerminalModal'
@@ -22,6 +23,7 @@ const podStatus = (p: ClusterPod) => p.status || p.phase || (p.ready ? 'Running'
 
 export default function PodsList({ clusterId }: { clusterId: number }) {
   const { ns, setNs, namespaces, loading: nsLoading } = useClusterNamespace()
+  const { viewMode } = useProject()
   const [pods, setPods] = useState<ClusterPod[]>([])
   const [searchText, setSearchText] = useState('')
   const [selected, setSelected] = useState<Key[]>([])
@@ -182,8 +184,10 @@ export default function PodsList({ clusterId }: { clusterId: number }) {
             { key: 'jvm', label: 'JVM 诊断' },
             isolated.has(key) ? { key: 'unisolate', label: '取消隔离' } : { key: 'isolate', label: '隔离' },
             { key: 'yaml', label: '查看 YAML' },
-            { type: 'divider' as const },
-            { key: 'delete', label: '删除', danger: true },
+            ...(viewMode !== 'project' ? [
+              { type: 'divider' as const },
+              { key: 'delete', label: '删除', danger: true },
+            ] : []),
           ],
           onClick: ({ key: k }) => openAction(k, r),
         }}>
@@ -222,7 +226,7 @@ export default function PodsList({ clusterId }: { clusterId: number }) {
           />
         </Space>
 
-        {selectedItems.length > 0 && (
+        {viewMode !== 'project' && selectedItems.length > 0 && (
           <Space size={8} wrap style={{ marginBottom: 12 }}>
             <span>已选 <b>{selectedItems.length}</b> 个容器组</span>
             <Button size="small" danger onClick={confirmBatchDelete}>批量删除</Button>
@@ -235,7 +239,7 @@ export default function PodsList({ clusterId }: { clusterId: number }) {
           size="small"
           dataSource={rows}
           columns={columns}
-          rowSelection={{ selectedRowKeys: selected, onChange: (keys: Key[]) => setSelected(keys) }}
+          rowSelection={viewMode !== 'project' ? { selectedRowKeys: selected, onChange: (keys: Key[]) => setSelected(keys) } : undefined}
           pagination={{
             pageSize: 20,
             showSizeChanger: true,

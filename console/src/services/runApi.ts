@@ -50,6 +50,7 @@ export interface Run {
   started_at?: string
   resolved_at?: string
   created_at: string
+  updated_at?: string
   /** 详情接口返回的步骤列表 */
   steps?: AgentStep[]
   agent_steps?: AgentStep[]
@@ -79,6 +80,7 @@ export interface RunListParams {
   status?: string
   source?: string
   resource_type?: string
+  project_id?: number
   include_archived?: boolean
   page?: number
   page_size?: number

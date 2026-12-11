@@ -73,3 +73,65 @@ def describe(conn) -> dict:
         "write_allowed": validate_write_allowed(conn) is None,
         "credential_error": validate_credentials(conn),
     }
+
+
+import re
+
+ADMIN_APPROVAL_BYPASS_ROLES = {"admin", "manager", "manage"}
+SQL_READONLY_VERBS = {"SELECT", "SHOW", "EXPLAIN", "DESC", "DESCRIBE"}
+SQL_READ_SAFE_VERBS = {"SHOW", "EXPLAIN", "DESC", "DESCRIBE"}
+SQL_WRITE_DDL_VERBS = {
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "REPLACE",
+    "ALTER",
+    "DROP",
+    "TRUNCATE",
+    "CREATE",
+    "GRANT",
+    "REVOKE",
+}
+
+
+def _strip_sql_comments(sql_text: str) -> str:
+    """去除 SQL 块注释与行注释及前导空白。"""
+    text = re.sub(r"/\*.*?\*/", " ", sql_text or "", flags=re.DOTALL)
+    text = re.sub(r"(?:--|#)[^\r\n]*", " ", text)
+    return text.strip()
+
+
+def needs_sql_approval(sql_text: str, role: str) -> tuple[bool, str]:
+    """按项目角色判断 SQL 执行是否需要项目管理员审批。
+
+    返回 ``(needs_approval, reason)``：
+    - ``admin / manager / manage``：直接放行；
+    - ``operate``：只读语句（SELECT/SHOW/EXPLAIN/DESC/DESCRIBE）放行，
+      写/DDL 语句需经项目管理员审批；
+    - ``read``（或未知角色）：仅 SHOW/EXPLAIN/DESC/DESCRIBE 及带 LIMIT 的 SELECT 放行，
+      其余需经项目管理员审批。
+    """
+    normalized_role = (role or "").strip().lower()
+    if normalized_role in ADMIN_APPROVAL_BYPASS_ROLES:
+        return False, ""
+
+    cleaned = _strip_sql_comments(sql_text)
+    if not cleaned:
+        return False, ""
+
+    match = re.match(r"^\s*([a-zA-Z_]+)", cleaned)
+    verb = match.group(1).upper() if match else ""
+
+    if normalized_role == "operate":
+        if verb in SQL_READONLY_VERBS:
+            return False, ""
+        if verb in SQL_WRITE_DDL_VERBS or verb:
+            return True, "操作员执行写/DDL SQL 需经项目管理员审批"
+        return False, ""
+
+    # read 或未知角色
+    if verb in SQL_READ_SAFE_VERBS:
+        return False, ""
+    if verb == "SELECT" and re.search(r"\bLIMIT\b", cleaned, flags=re.IGNORECASE):
+        return False, ""
+    return True, "只读成员执行写操作或无 LIMIT 查询需经项目管理员审批"

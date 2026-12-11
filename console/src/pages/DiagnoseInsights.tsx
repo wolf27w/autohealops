@@ -1,35 +1,67 @@
-// 诊断分析统一入口：诊断结果 / Agent 轨迹 / 诊断质量 / 对象时间线
-// 诊断结果 = 所有 Run（告警自动 + 巡检 + 手动）；手动发起诊断也在这里
-import { Tabs } from 'antd'
+// 诊断中心统一入口：实时诊断进度 / Agent 诊断轨迹 / 对象时间线 / 诊断质量与复盘
+import { Tabs, Typography } from 'antd'
+import type { TabsProps } from 'antd'
 import { useSearchParams } from 'react-router-dom'
-import AgentTrace from './AgentTrace'
-import AgentEval from './AgentEval'
-import TimelinePage from './TimelinePage'
 import Runs from './Runs'
+import AgentTrace from './AgentTrace'
+import TimelinePage from './TimelinePage'
+import AgentEval from './AgentEval'
 import { isAdmin } from '../utils/auth'
+import { useProject } from '../components/ProjectContext'
 
-const ALL_TABS = ['runs', 'traces', 'eval', 'timeline'] as const
+const ALL_TABS = ['runs', 'trace', 'timeline', 'quality'] as const
 type TabKey = typeof ALL_TABS[number]
+
+const TAB_ALIASES: Record<string, TabKey> = {
+  runs: 'runs',
+  trace: 'trace',
+  traces: 'trace',
+  timeline: 'timeline',
+  quality: 'quality',
+  eval: 'quality',
+}
+
+function resolveTabKey(raw: string | null, allowed: readonly TabKey[]): TabKey {
+  if (!raw) return 'runs'
+  const mapped = TAB_ALIASES[raw]
+  return mapped && allowed.includes(mapped) ? mapped : 'runs'
+}
 
 export default function DiagnoseInsights() {
   const [sp, setSp] = useSearchParams()
   const admin = isAdmin()
-  const allowed: TabKey[] = admin ? [...ALL_TABS] : ['runs', 'traces', 'timeline']
-  const raw = sp.get('tab') as TabKey | null
-  const active: TabKey = raw && allowed.includes(raw) ? raw : 'runs'
+  const { viewMode } = useProject()
+  if (viewMode === 'project') {
+    return <Runs />
+  }
+  const allowed: TabKey[] = admin ? [...ALL_TABS] : ['runs', 'trace', 'timeline']
+  const active: TabKey = resolveTabKey(sp.get('tab'), allowed)
 
-  const items = [
-    { key: 'runs', label: '诊断过程', children: <Runs /> },
-    { key: 'traces', label: 'Agent 轨迹', children: <AgentTrace /> },
-    ...(admin ? [{ key: 'eval', label: '诊断质量', children: <AgentEval /> }] : []),
+  const items: TabsProps['items'] = [
+    { key: 'runs', label: '实时诊断进度', children: <Runs /> },
+    { key: 'trace', label: 'Agent 诊断轨迹', children: <AgentTrace /> },
     { key: 'timeline', label: '对象时间线', children: <TimelinePage /> },
+    ...(admin
+      ? [{ key: 'quality', label: '诊断质量与复盘', children: <AgentEval /> }]
+      : []),
   ]
+
   return (
-    <>
-      <div style={{ marginBottom: 8, color: '#8c8c8c', fontSize: 12 }}>
-        <b>诊断过程</b>=所有诊断任务从异常到分析结果的完整过程（可手动发起）；<b>Agent 轨迹</b>=工具调用链与耗时；
-        <b>对象时间线</b>=告警→诊断→审批→执行的完整链路
-        {admin ? <>；<b>诊断质量</b>=采纳率与有效性统计</> : null}
+    <div>
+      <div style={{ marginBottom: 12 }}>
+        <Typography.Title level={4} style={{ margin: 0 }}>
+          诊断中心
+        </Typography.Title>
+        <div style={{ marginTop: 4, color: '#8c8c8c', fontSize: 12 }}>
+          <b>实时诊断进度</b>=查看所有项目的诊断进度、结论与详情（支持手动发起）；
+          <b>Agent 诊断轨迹</b>=工具调用链与耗时分析；
+          <b>对象时间线</b>=告警→诊断→审批→执行的完整链路
+          {admin ? (
+            <>
+              ；<b>诊断质量与复盘</b>=采纳率、评测与策略效果统计
+            </>
+          ) : null}
+        </div>
       </div>
       <Tabs
         activeKey={active}
@@ -41,6 +73,6 @@ export default function DiagnoseInsights() {
           setSp(next, { replace: true })
         }}
       />
-    </>
+    </div>
   )
 }

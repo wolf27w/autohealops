@@ -13,16 +13,30 @@ import json
 
 from app.core.logging import get_logger
 from app.models import Host
-from app.services import host_ssh
+from app.services import command_guard, host_ssh
 
 logger = get_logger("api-server.host-exec")
 
 
-async def run_command(host: Host, command: str, timeout: float = 30.0) -> dict:
+async def run_command(
+    host: Host,
+    command: str,
+    timeout: float = 30.0,
+    role: str | None = None,
+) -> dict:
     """执行一条命令，返回 {exit_code, stdout, stderr}；失败抛 RuntimeError。"""
     command = (command or "").strip()
     if not command:
         raise RuntimeError("命令为空")
+    if role is not None:
+        allowed, reason = command_guard.check_command_for_role(command, role)
+        if not allowed:
+            logger.warning("主机命令被角色策略拦截: role=%s reason=%s command=%s", role, reason, command)
+            return {
+                "exit_code": 403,
+                "stdout": "",
+                "stderr": reason or "命令被角色策略拦截",
+            }
     source = (getattr(host, "source", "direct") or "direct").strip()
     if source == "agent":
         cluster_id = getattr(host, "cluster_id", None)

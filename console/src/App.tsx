@@ -7,11 +7,13 @@ import { isAdmin } from './utils/auth'
 import { getHostGroups } from './services/api'
 import MainLayout from './components/MainLayout'
 import { GlobalRefreshProvider } from './components/GlobalRefreshContext'
+import { ProjectProvider, useProject } from './components/ProjectContext'
 import { LEGACY_REDIRECTS, minRoleForPath } from './constants/nav'
 
 // 页面按路由懒加载（M5 打包优化）：首屏只加载壳 + 当前页，其余按需加载
 const Login = lazy(() => import('./pages/Login'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+const ProjectWorkspace = lazy(() => import('./pages/ProjectWorkspace'))
 const ClusterList = lazy(() => import('./pages/ClusterList'))
 // R32-P1：集群内布局与子页面
 const ClusterLayout = lazy(() => import('./pages/cluster/ClusterLayout'))
@@ -32,6 +34,7 @@ const InspectionRoute = lazy(() => import('./pages/cluster/adapters').then(m => 
 const GovernanceRoute = lazy(() => import('./pages/cluster/adapters').then(m => ({ default: m.GovernanceRoute })))
 const ServiceAccountsRoute = lazy(() => import('./pages/cluster/adapters').then(m => ({ default: m.ServiceAccountsRoute })))
 // 资源中心
+const AgentEndpoints = lazy(() => import('./pages/AgentEndpoints'))
 const HostManagement = lazy(() => import('./pages/HostManagement'))
 const WebTerminal = lazy(() => import('./pages/WebTerminal'))
 const HostSessionReplay = lazy(() => import('./pages/HostSessionReplay'))
@@ -42,7 +45,7 @@ const SqlTerminal = lazy(() => import('./pages/SqlTerminal'))
 // 告警监控
 const AlertHandling = lazy(() => import('./pages/AlertHandling'))
 const Tickets = lazy(() => import('./pages/Tickets'))
-const AlertPolicies = lazy(() => import('./pages/AlertPolicies'))
+const AlertRulesHub = lazy(() => import('./pages/AlertRulesHub'))
 const AlertSilences = lazy(() => import('./pages/AlertSilences'))
 const NotificationCenter = lazy(() => import('./pages/NotificationCenter'))
 const OnDuty = lazy(() => import('./pages/OnDuty'))
@@ -63,6 +66,13 @@ const PlatformAI = lazy(() => import('./pages/PlatformAI'))
 const AuditTrace = lazy(() => import('./pages/AuditTrace'))
 const Reports = lazy(() => import('./pages/Reports'))
 const PlatformSettings = lazy(() => import('./pages/PlatformSettings'))
+const CodeSecurity = lazy(() => import('./pages/CodeSecurity'))
+
+
+function DashboardEntry() {
+  const { viewMode } = useProject()
+  return viewMode === 'project' ? <ProjectWorkspace /> : <Dashboard />
+}
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const token = localStorage.getItem('token')
@@ -124,6 +134,7 @@ const LEGACY_PARAM_PREFIXES = new Set(['/web-terminal', '/executions'])
 
 export default function App() {
   return (
+    <ProjectProvider>
     <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}><Spin size="large" /></div>}>
     <Routes>
       <Route path="/login" element={<Login />} />
@@ -153,11 +164,12 @@ export default function App() {
         }
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard" element={<Dashboard />} />
+        <Route path="dashboard" element={<DashboardEntry />} />
 
         {/* ===== 资源中心 ===== */}
         <Route path="clusters" element={<ClusterList />} />
         <Route path="resources/hosts" element={guard('/resources/hosts', <HostManagement />)} />
+        <Route path="resources/agents" element={<AgentEndpoints />} />
         <Route path="resources/databases" element={<DbResourceList />} />
         <Route path="resources/applications" element={<ApplicationCenter />} />
         <Route path="resources/databases/:id" element={<DbDetail />} />
@@ -166,8 +178,8 @@ export default function App() {
         {/* ===== 告警监控 ===== */}
         <Route path="alerts/handling" element={<AlertHandling />} />
         <Route path="alerts/tickets" element={<Tickets />} />
-        <Route path="alerts/policies" element={guard('/alerts/policies', <AlertPolicies />)} />
-        <Route path="alerts/silences" element={guard('/alerts/silences', <AlertSilences />)} />
+        <Route path="alerts/policies" element={guard('/alerts/policies', <AlertRulesHub />)} />
+        <Route path="alerts/silences" element={<Navigate to="/alerts/policies?tab=silences" replace />} />
         <Route path="alerts/on-duty" element={<OnDuty />} />
         <Route path="alerts/sources" element={guard('/alerts/sources', <LogSources />)} />
 
@@ -182,6 +194,7 @@ export default function App() {
         <Route path="diagnose/automation" element={guard('/diagnose/automation', <AutomationPolicy />)} />
         <Route path="diagnose/tasks" element={guard('/diagnose/tasks', <CustomTasks />)} />
         <Route path="diagnose/release" element={<ReleaseHistory />} />
+        <Route path="code-security" element={<CodeSecurity />} />
         <Route path="diagnose/insights" element={<DiagnoseInsights />} />
         <Route path="diagnose/traces" element={<Navigate to="/diagnose/insights?tab=traces" replace />} />
         <Route path="diagnose/timeline" element={<Navigate to="/diagnose/insights?tab=timeline" replace />} />
@@ -240,5 +253,6 @@ export default function App() {
       </Route>
     </Routes>
     </Suspense>
+    </ProjectProvider>
   )
 }

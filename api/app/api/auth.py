@@ -17,6 +17,19 @@ _LOGIN_FAIL_LIMIT = 5
 _LOGIN_FAIL_WINDOW_SECONDS = 300
 
 
+@router.get("/config")
+async def auth_config():
+    """公开认证配置（免登录）：返回是否开启 LDAP 登录"""
+    from app.services import system_setting_service
+
+    ldap_enabled = await system_setting_service.get_setting("ldap_enabled", "false")
+    return {
+        "code": 200,
+        "message": "success",
+        "data": {"ldap_enabled": str(ldap_enabled).lower() == "true"},
+    }
+
+
 @router.post("/login")
 async def login(payload: dict):
     """登录（支持 local / ldap），返回 token；失败防爆破"""

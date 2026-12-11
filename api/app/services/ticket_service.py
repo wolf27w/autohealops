@@ -253,6 +253,25 @@ async def _check_visible(ticket: Ticket, user) -> bool:
     return False
 
 
+async def _check_can_operate(ticket: Ticket, user) -> bool:
+    """单条操作权限校验（update/assign/comment/request-approval）：admin / 创建者 / 处理人 / 资源 operate 权限 / 全局 operator 且可见。"""
+    if getattr(user, "role", "") == "admin":
+        return True
+    if ticket.created_by == user.id or ticket.assignee_id == user.id:
+        return True
+    if ticket.db_connection_id:
+        from app.services.user_permission_service import check_db_permission
+        if await check_db_permission(user, ticket.db_connection_id, "operate"):
+            return True
+    if ticket.cluster_id:
+        from app.services.user_permission_service import check_cluster_permission
+        if await check_cluster_permission(user, ticket.cluster_id, ticket.namespace or "", "operate"):
+            return True
+    if getattr(user, "role", "") == "operator" and await _check_visible(ticket, user):
+        return True
+    return False
+
+
 # ============ 建单 ============
 
 def _fmt_list(items, limit: int = 5) -> str:
@@ -579,7 +598,6 @@ async def auto_create_from_alert(alert: Alert, reason: str = "", detail: str = "
     payload = await _build_alert_ticket_payload(alert)
     payload["title"] = f"[自动] {alert.fault_type} - {alert.resource_name}"
     payload["env"] = (getattr(alert, "env", "") or "")
-    payload["env"] = (getattr(alert, "env", "") or "")
     if reason:
         payload["description"] += f"\n转单原因：{reason}"
     if detail:
@@ -741,6 +759,18 @@ async def _close_alert_flow(session, source_alert, ticket_no: str, final_status:
     return closed_ids
 
 
+
+async def _cancel_ticket_approvals(ticket_id: int, alert_ids: list[int]) -> None:
+    """工单闭环后解除关联告警的在途审批单（在 ticket commit 之后调用，避免事务交错）。"""
+    for aid in alert_ids:
+        try:
+            from app.services.alert_auto_service import _cancel_related_approvals
+            await _cancel_related_approvals(aid)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("解除工单关联在途审批单失败 ticket=%s alert=%s: %s",
+                           ticket_id, aid, e)
+
+
 async def auto_close_tickets_for_resolved_alerts() -> int:
     """反向闭环补全（2026-10-08）：关联告警被**系统恢复**关闭后，自动关闭其仍在途的工单。
 
@@ -781,6 +811,7 @@ async def auto_close_tickets_for_resolved_alerts() -> int:
                     logger.warning("告警恢复自动关单失败 ticket=%s: %s", tno, err)
                     continue
                 await session.commit()
+                await _cancel_ticket_approvals(tid, _ids or ([t.alert_id] if t.alert_id else []))
                 closed.append(tno)
         except Exception as e:  # noqa: BLE001
             logger.warning("告警恢复自动关单异常 ticket=%s: %s", tno, e)
@@ -878,7 +909,10 @@ async def handle_im_callback(feishu_user_id: str, action: str, ticket_no: str, c
             err, _ids = await _transition_status(session, t, target, u, comment or f"IM {verb}")
             if err:
                 return {"code": 400, "message": err}
+            im_closed_ids = _ids or ([t.alert_id] if target == "closed" and t.alert_id else [])
+            im_tid = t.id
             await session.commit()
+            await _cancel_ticket_approvals(im_tid, im_closed_ids)
             reply = {"code": 200, "message": f"已{verb}：{ticket_no}"}
     if key:
         try:
@@ -894,7 +928,7 @@ async def update_ticket(ticket_id: int, payload: dict, user) -> dict:
         t = await session.get(Ticket, ticket_id)
         if not t:
             return {"ok": False, "reason": "工单不存在"}
-        if not await _check_visible(t, user):
+        if not await _check_can_operate(t, user):
             return {"ok": False, "reason": "无权限访问该工单", "forbidden": True}
 
         # 标题/描述/优先级
@@ -931,13 +965,7 @@ async def update_ticket(ticket_id: int, payload: dict, user) -> dict:
     if status_changed:
         await _notify_ticket(result_ticket, "状态变更", getattr(user, "username", ""))
         # 工单闭环后在 ticket commit 之后再解除在途审批单（避免事务交错）
-        for aid in closed_alert_ids:
-            try:
-                from app.services.alert_auto_service import _cancel_related_approvals
-                await _cancel_related_approvals(aid)
-            except Exception as e:  # noqa: BLE001
-                logger.warning("解除工单关联在途审批单失败 ticket=%s alert=%s: %s",
-                               ticket_id, aid, e)
+        await _cancel_ticket_approvals(ticket_id, closed_alert_ids)
     return {"ok": True, "ticket": result_ticket}
 
 
@@ -949,7 +977,7 @@ async def assign_ticket(ticket_id: int, assignee_id: int | None, user) -> dict:
         t = await session.get(Ticket, ticket_id)
         if not t:
             return {"ok": False, "reason": "工单不存在"}
-        if not await _check_visible(t, user):
+        if not await _check_can_operate(t, user):
             return {"ok": False, "reason": "无权限访问该工单", "forbidden": True}
 
         new_assignee = assignee_id if assignee_id else None
@@ -987,8 +1015,10 @@ async def add_comment(ticket_id: int, content: str, user) -> dict:
         t = await session.get(Ticket, ticket_id)
         if not t:
             return {"ok": False, "reason": "工单不存在"}
-        if not await _check_visible(t, user):
+        if not await _check_can_operate(t, user):
             return {"ok": False, "reason": "无权限访问该工单", "forbidden": True}
+        if t.status != "processing":
+            return {"ok": False, "reason": "仅已接单（处理中）的工单允许添加引用/留言，请先接单"}
         c = TicketComment(
             ticket_id=ticket_id,
             user_id=getattr(user, "id", None),

@@ -23,8 +23,22 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def management_capability(ep: AgentEndpoint) -> dict:
+    """登记、连接与真实资源适配能力分开；不能把登记记录算作已纳管资源。"""
+    available = ep.runtime_type == "k8s" and bool(ep.cluster_id)
+    notes = {
+        "k8s": "资源与接入凭据由对应 K8s 集群管理。" if available else "尚未关联 K8s 集群，请从集群接入流程登记。",
+        "host": "独立 Host 端点尚未接通；已有 Agent 代采的主机请在主机与虚拟机中查看。",
+        "docker": "Docker 端点仅登记，独立客户端与容器资源适配尚未接通。",
+        "swarm": "Swarm 端点仅登记，节点、服务及任务资源适配尚未接通。",
+    }
+    return {"resource_management_available": available,
+            "integration_note": notes.get(ep.runtime_type, "未知客户端类型，尚无资源管理适配。")}
+
+
 def endpoint_to_dict(ep: AgentEndpoint, include_target: bool = True) -> dict:
     data = {
+        **management_capability(ep),
         "id": ep.id,
         "name": ep.name,
         "runtime_type": ep.runtime_type,
