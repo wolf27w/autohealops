@@ -11,6 +11,7 @@ import {
 } from '../../services/api'
 import type { ServiceAccountRow } from '../../services/api'
 import { useClusterNamespace, nsParam, NS_ALL } from './NamespaceContext'
+import { useProject } from '../../components/ProjectContext'
 
 // KubeSphere 默认的三个内置角色 + 自定义
 const ROLE_OPTIONS = [
@@ -20,6 +21,8 @@ const ROLE_OPTIONS = [
 ]
 
 export default function ServiceAccountsPage({ clusterId }: { clusterId: number }) {
+  const { viewMode } = useProject()
+  const isProjectView = viewMode === 'project'
   const { ns, setNs, namespaces, loading: nsLoading } = useClusterNamespace()
   const [rows, setRows] = useState<ServiceAccountRow[]>([])
   const [loading, setLoading] = useState(false)
@@ -191,7 +194,7 @@ export default function ServiceAccountsPage({ clusterId }: { clusterId: number }
       render: (v: string[]) => (v && v.length ? v.join('、') : '-'),
     },
     { title: '创建时间', dataIndex: 'created_at', width: 170, render: (v: string) => (v ? v.replace('T', ' ').slice(0, 19) : '-') },
-    {
+    ...(!isProjectView ? [{
       title: '操作', width: 70, fixed: 'right' as const,
       render: (_: unknown, r: ServiceAccountRow) => (
         <Dropdown
@@ -222,7 +225,7 @@ export default function ServiceAccountsPage({ clusterId }: { clusterId: number }
           <Button size="small" type="link"><MoreOutlined /></Button>
         </Dropdown>
       ),
-    },
+    }] : []),
   ]
 
   return (
@@ -258,6 +261,7 @@ export default function ServiceAccountsPage({ clusterId }: { clusterId: number }
         locale={{ emptyText: '暂无服务账户' }}
       />
 
+      {!isProjectView && (<>
       {/* 编辑信息 */}
       <Modal
         title="编辑信息"
@@ -320,6 +324,7 @@ export default function ServiceAccountsPage({ clusterId }: { clusterId: number }
           角色写入注解 <code>kubesphere.io/role</code>，用于列表展示与后续权限绑定。
         </div>
       </Modal>
+      </>)}
     </Card>
   )
 }

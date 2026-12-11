@@ -26,14 +26,25 @@ from app.models import (
 router = APIRouter(prefix="/api/v1")
 
 
-def _project_dict(p: Project, cluster_ns_count: int = 0, db_count: int = 0, user_count: int = 0) -> dict:
-    return {
+def _project_dict(
+    p: Project,
+    cluster_ns_count: int = 0,
+    db_count: int = 0,
+    user_count: int = 0,
+    host_count: int = 0,
+    my_role: str | None = None,
+) -> dict:
+    d = {
         "id": p.id, "name": p.name, "description": p.description,
         "notify_config_id": p.notify_config_id,
         "approval_flow_id": p.approval_flow_id,
         "cluster_ns_count": cluster_ns_count, "db_count": db_count, "user_count": user_count,
+        "host_count": host_count,
         "created_at": str(p.created_at),
     }
+    if my_role is not None:
+        d["my_role"] = my_role
+    return d
 
 
 async def _project_stats(project_id: int) -> tuple[int, int, int]:
@@ -78,22 +89,41 @@ async def _audit_project(trace_id: str, snapshot: dict, detail: str) -> None:
 
 @router.get("/projects")
 async def list_projects(user=Depends(require_any_user)):
-    """项目列表：admin 全量；普通用户只看自己被授权的项目"""
+    """项目列表：admin 全量；普通用户只看自己被授权的项目（附带 my_role 与 host_count）"""
+    role_map: dict[int, str] = {}
+    host_counts: dict[int, int] = {}
     async with async_session() as session:
         if user.role == "admin":
             result = await session.execute(select(Project).order_by(Project.id.desc()))
+            projects = list(result.scalars())
+            for p in projects:
+                role_map[p.id] = "manager"
         else:
-            result = await session.execute(
-                select(Project)
+            rows = (await session.execute(
+                select(Project, UserProjectPermission.permission)
                 .join(UserProjectPermission, UserProjectPermission.project_id == Project.id)
                 .where(UserProjectPermission.user_id == user.id)
                 .order_by(Project.id.desc())
-            )
-        projects = list(result.scalars())
+            )).all()
+            projects = []
+            seen_pids: set[int] = set()
+            for p, perm in rows:
+                if p.id in seen_pids:
+                    continue
+                seen_pids.add(p.id)
+                projects.append(p)
+                role_map[p.id] = perm or "read"
+        if projects:
+            pids = [p.id for p in projects]
+            h_rows = (await session.execute(
+                select(ProjectHost.project_id).where(ProjectHost.project_id.in_(pids))
+            )).all()
+            for (pid,) in h_rows:
+                host_counts[int(pid)] = host_counts.get(int(pid), 0) + 1
     data = []
     for p in projects:
         cn, db, us = await _project_stats(p.id)
-        data.append(_project_dict(p, cn, db, us))
+        data.append(_project_dict(p, cn, db, us, host_count=host_counts.get(p.id, 0), my_role=role_map.get(p.id)))
     return {"code": 200, "message": "success", "data": data}
 
 

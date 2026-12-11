@@ -1,3 +1,4 @@
+import { useProject } from '../../components/ProjectContext'
 // 集群内布局（R32-P1）：左侧集群导航（两级）+ 右上内容区（子路由出口）
 // 老板 2026-11-11 口径：进集群后左栏整条换成集群导航，顶部「← 返回平台」；
 // 工作负载类型（部署/有状态/守护/定时）用左栏底部下拉切换，不占导航层级。
@@ -7,6 +8,7 @@ import { ReloadOutlined } from '@ant-design/icons'
 import { useLocation, useNavigate, useParams, Outlet } from 'react-router-dom'
 import { getCluster } from '../../services/api'
 import { ClusterNamespaceProvider } from './NamespaceContext'
+import { isAdmin } from '../../utils/auth'
 
 // 集群返回里带 version（后端有，公共类型未声明）
 interface ClusterInfo { id?: number; name?: string; env_tag?: string; version?: string }
@@ -17,6 +19,8 @@ export default function ClusterLayout() {
   const { id } = useParams()
   const clusterId = Number(id)
   const navigate = useNavigate()
+  const { viewMode } = useProject()
+  const admin = isAdmin()
   const location = useLocation()
   const [cluster, setCluster] = useState<ClusterInfo | null>(null)
   const [loading, setLoading] = useState(true)
@@ -60,12 +64,22 @@ export default function ClusterLayout() {
         : 'app'
 
   useEffect(() => { setOpenKeys([groupOf(selectedKey)]) }, [selectedKey])
+  useEffect(() => {
+    const projectBlockedPaths = ['/nodes', '/storageclasses', '/governance', '/inspection']
+    if (viewMode === 'project' && projectBlockedPaths.some((p) => location.pathname.includes(p))) {
+      navigate(`/clusters/${clusterId}/workloads/deployments`, { replace: true })
+      return
+    }
+    if (!admin && location.pathname.includes('/storage')) {
+      navigate(`/clusters/${clusterId}/workloads/deployments`, { replace: true })
+    }
+  }, [viewMode, admin, location.pathname, clusterId, navigate])
 
   const base = `/clusters/${clusterId}`
   // 左栏结构按 R35 §2.1（2026-11-13 定稿）：概览 / K8s 节点 / 应用负载 / 配置 / 存储 / 资源治理 / 巡检与诊断
   const items = [
     { key: 'overview', label: '概览', onClick: () => navigate(base) },
-    { key: 'nodes', label: 'K8s 节点', onClick: () => navigate(`${base}/nodes`) },
+    ...(viewMode === 'project' ? [] : [{ key: 'nodes', label: 'K8s 节点', onClick: () => navigate(`${base}/nodes`) }]),
     {
       key: 'app',
       label: '应用负载',
@@ -85,17 +99,19 @@ export default function ClusterLayout() {
         { key: 'serviceaccounts', label: '服务账户', onClick: () => navigate(`${base}/serviceaccounts`) },
       ],
     },
-    {
+    ...(admin && viewMode !== 'project' ? [{
       key: 'stg',
       label: '存储',
       children: [
         { key: 'storage', label: '持久卷声明', onClick: () => navigate(`${base}/storage`) },
         { key: 'storageclasses', label: '存储类', onClick: () => navigate(`${base}/storageclasses`) },
       ],
-    },
-    { key: 'governance', label: '资源治理', onClick: () => navigate(`${base}/governance`) },
-    // R33-5：集群内「监控告警」页已下线（与平台仪表盘/大屏重复），保留「巡检与诊断」
-    { key: 'inspection', label: '巡检与诊断', onClick: () => navigate(`${base}/inspection`) },
+    }] : []),
+    ...(viewMode === 'project' ? [] : [
+      { key: 'governance', label: '资源治理', onClick: () => navigate(`${base}/governance`) },
+      // R33-5：集群内「监控告警」页已下线（与平台仪表盘/大屏重复），保留「巡检与诊断」
+      { key: 'inspection', label: '巡检与诊断', onClick: () => navigate(`${base}/inspection`) },
+    ]),
   ]
 
   const reload = () => {
@@ -107,8 +123,8 @@ export default function ClusterLayout() {
     <Layout style={{ height: '100vh', background: '#fff' }}>
       <Header style={{ height: 52, lineHeight: '52px', padding: '0 18px', background: '#fff',
                        borderBottom: '1px solid #f0f0f0', display: 'flex', alignItems: 'center', gap: 12 }}>
-        <Button type="text" size="small" onClick={() => navigate('/clusters')} style={{ color: '#8c8c8c' }}>
-          ← 返回平台
+        <Button type="text" size="small" onClick={() => navigate(viewMode === 'project' ? '/dashboard' : '/clusters')} style={{ color: '#8c8c8c' }}>
+          {viewMode === 'project' ? '← 返回项目' : '← 返回平台'}
         </Button>
         <Typography.Text strong style={{ fontSize: 15 }}>
           {loading ? '加载中…' : (cluster?.name || `集群 ${clusterId}`)}

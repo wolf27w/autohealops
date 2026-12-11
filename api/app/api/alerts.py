@@ -62,6 +62,7 @@ async def list_alerts(cluster_id: int | None = None, severity: str | None = None
                       fault_type: str | None = None, fault_family: str | None = None,
                       manual_required: bool | None = None,
                       env_tag: str | None = None,
+                      project_id: int | None = None,
                       page: int = 1, page_size: int = 20, with_total: bool = False,
                       group: bool = True,
                       user=Depends(require_any_user)):
@@ -118,6 +119,56 @@ async def list_alerts(cluster_id: int | None = None, severity: str | None = None
             conditions.append(or_(Alert.env == env_tag, cluster_match))
         if manual_required is not None:
             conditions.append(Alert.manual_required == manual_required)
+        if project_id is not None:
+            from app.models import DBConnection, ProjectClusterNS, ProjectDBConnection
+            if getattr(user, "role", None) != "admin":
+                from app.services.user_permission_service import visible_project_ids
+                vis_pids = await visible_project_ids(user)
+                if vis_pids is not None and int(project_id) not in vis_pids:
+                    conditions.append(Alert.id == -1)
+            proj_conds = []
+            ns_rows = (await session.execute(
+                select(ProjectClusterNS.cluster_id, ProjectClusterNS.namespace)
+                .where(ProjectClusterNS.project_id == int(project_id))
+            )).all()
+            by_cid: dict[int, set[str]] = {}
+            for cid, ns_val in ns_rows:
+                if cid is not None:
+                    by_cid.setdefault(int(cid), set()).add((ns_val or "").strip())
+            for cid, ns_set in by_cid.items():
+                if "" in ns_set:
+                    proj_conds.append(Alert.cluster_id == cid)
+                elif ns_set:
+                    proj_conds.append(and_(Alert.cluster_id == cid, Alert.namespace.in_(sorted(ns_set))))
+            proj_db_names = list((await session.execute(
+                select(DBConnection.name)
+                .join(ProjectDBConnection, ProjectDBConnection.db_connection_id == DBConnection.id)
+                .where(ProjectDBConnection.project_id == int(project_id))
+            )).scalars())
+            if proj_db_names:
+                proj_conds.append(and_(Alert.cluster_id.is_(None), Alert.resource_name.in_(proj_db_names)))
+            conditions.append(or_(*proj_conds) if proj_conds else Alert.id == -1)
+        if getattr(user, "role", None) != "admin":
+            from app.services.user_permission_service import visible_cluster_namespaces, visible_db_ids
+            scope = await visible_cluster_namespaces(user)
+            vis_conds = []
+            for cid, ns_set in (scope or {}).items():
+                if ns_set is None:
+                    vis_conds.append(Alert.cluster_id == cid)
+                elif ns_set:
+                    vis_conds.append(and_(Alert.cluster_id == cid, Alert.namespace.in_(sorted(ns_set))))
+            db_ids = await visible_db_ids(user)
+            if db_ids:
+                from app.models import DBConnection
+                db_names = list((await session.execute(
+                    select(DBConnection.name).where(DBConnection.id.in_(db_ids))
+                )).scalars())
+                if db_names:
+                    vis_conds.append(and_(Alert.cluster_id.is_(None), Alert.resource_name.in_(db_names)))
+            if vis_conds:
+                conditions.append(or_(*vis_conds))
+            else:
+                conditions.append(Alert.id == -1)
         if conditions:
             query = query.where(and_(*conditions))
         if page < 1:
@@ -241,6 +292,9 @@ async def get_alert(alert_id: int, user=Depends(require_any_user)):
         )).scalar_one_or_none()
     if not a:
         return {"code": 404, "message": "告警不存在", "data": None}
+    from app.services.user_permission_service import can_access_alert
+    if not await can_access_alert(user, a, required="read"):
+        return {"code": 403, "message": "无权查看该告警", "data": None}
     return {"code": 200, "message": "success", "data": {
         "alert": {"id": a.id, "cluster_id": a.cluster_id, "resource_name": a.resource_name,
                   "fault_type": a.fault_type, "severity": a.severity, "status": a.status, "message": a.message},
@@ -250,11 +304,14 @@ async def get_alert(alert_id: int, user=Depends(require_any_user)):
 
 
 @router.post("/{alert_id}/resolve")
-async def resolve_alert(alert_id: int, user=Depends(require_operator)):
+async def resolve_alert(alert_id: int, user=Depends(require_any_user)):
+    from app.services.user_permission_service import can_access_alert
     async with async_session() as session:
         a = await session.get(Alert, alert_id)
         if not a:
             return {"code": 404, "message": "告警不存在", "data": None}
+        if not await can_access_alert(user, a, required="operate"):
+            return {"code": 403, "message": "无权处理该告警", "data": None}
         a.status = "resolved"
         a.resolved_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         a.resolved_by = user.username if user else ""
@@ -275,7 +332,7 @@ async def resolve_alert(alert_id: int, user=Depends(require_operator)):
 
 
 @router.post("/{alert_id}/manual-resolve")
-async def manual_resolve(alert_id: int, payload: dict, user=Depends(require_operator)):
+async def manual_resolve(alert_id: int, payload: dict, user=Depends(require_any_user)):
     """人工解决告警：输入解决方法 + 根因类型，沉淀知识库"""
     resolution = payload.get("resolution", "")
     root_cause_type = payload.get("root_cause_type", "")  # 环境问题 / 服务问题
@@ -283,10 +340,13 @@ async def manual_resolve(alert_id: int, payload: dict, user=Depends(require_oper
     if not resolution:
         return {"code": 400, "message": "请填写解决方法", "data": None}
 
+    from app.services.user_permission_service import can_access_alert
     async with async_session() as session:
         a = await session.get(Alert, alert_id)
         if not a:
             return {"code": 404, "message": "告警不存在", "data": None}
+        if not await can_access_alert(user, a, required="operate"):
+            return {"code": 403, "message": "无权处理该告警", "data": None}
         a.status = "resolved"
         a.resolved_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         a.resolved_by = user.username if user else ""
@@ -318,7 +378,7 @@ async def manual_resolve(alert_id: int, payload: dict, user=Depends(require_oper
 
 
 @router.post("/batch-resolve")
-async def batch_resolve(payload: dict, user=Depends(require_operator)):
+async def batch_resolve(payload: dict, user=Depends(require_any_user)):
     """批量解决告警（需填写统一解决方法，并沉淀知识库）"""
     alert_ids = payload.get("alert_ids", [])
     resolution = payload.get("resolution", "")
@@ -327,9 +387,13 @@ async def batch_resolve(payload: dict, user=Depends(require_operator)):
         return {"code": 400, "message": "alert_ids 不能为空", "data": None}
     if not resolution or not resolution.strip():
         return {"code": 400, "message": "请填写解决方法", "data": None}
+    from app.services.user_permission_service import can_access_alert
     async with async_session() as session:
         result = await session.execute(select(Alert).where(Alert.id.in_(alert_ids)))
-        alerts = list(result.scalars())
+        all_alerts = list(result.scalars())
+        alerts = [a for a in all_alerts if await can_access_alert(user, a, required="operate")]
+        if all_alerts and not alerts:
+            return {"code": 403, "message": "无权处理所选告警", "data": None}
         for a in alerts:
             a.status = "resolved"
             a.resolved_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -369,17 +433,20 @@ async def batch_resolve(payload: dict, user=Depends(require_operator)):
 
 
 @router.post("/{alert_id}/diagnose")
-async def diagnose_alert(alert_id: int, user=Depends(require_operator)):
+async def diagnose_alert(alert_id: int, user=Depends(require_any_user)):
     """触发 AI 诊断
 
     2026-11-23 老板反馈：服务启动失败只诊断出「探针问题」。原来这里只传告警基本信息，
     events/日志/退出码/探针/指标全为空 → 模型只能猜探针。现在按自动诊断同一口径采集
     容器退出证据（Last State/exitCode）、容器日志（含 --previous）、探针实测、指标趋势。
     """
+    from app.services.user_permission_service import can_access_alert
     async with async_session() as session:
         a = await session.get(Alert, alert_id)
         if not a:
             return {"code": 404, "message": "告警不存在", "data": None}
+        if not await can_access_alert(user, a, required="operate"):
+            return {"code": 403, "message": "无权诊断该告警", "data": None}
         # 2026-11-25：ReAct 需要 alert 对象（任务记忆/日志），先把属性拷出来避免 session 关闭后失效
         _alert_like = SimpleNamespace(
             id=a.id, cluster_id=a.cluster_id, namespace=a.namespace or "",
@@ -478,14 +545,17 @@ async def diagnose_alert(alert_id: int, user=Depends(require_operator)):
 
 
 @router.post("/{alert_id}/assign")
-async def assign_alert(alert_id: int, payload: dict | None = None, user=Depends(require_operator)):
+async def assign_alert(alert_id: int, payload: dict | None = None, user=Depends(require_any_user)):
     """认领告警：assignee 为空则认领给自己；传空字符串则取消认领"""
     payload = payload or {}
     assignee = payload.get("assignee", None)
+    from app.services.user_permission_service import can_access_alert
     async with async_session() as session:
         a = await session.get(Alert, alert_id)
         if not a:
             return {"code": 404, "message": "告警不存在", "data": None}
+        if not await can_access_alert(user, a, required="operate"):
+            return {"code": 403, "message": "无权认领该告警", "data": None}
         if assignee is None:
             assignee = user.username if user else ""
         a.assigned_to = assignee or ""
@@ -495,14 +565,17 @@ async def assign_alert(alert_id: int, payload: dict | None = None, user=Depends(
 
 
 @router.post("/{alert_id}/ack")
-async def ack_alert(alert_id: int, payload: dict | None = None, user=Depends(require_operator)):
+async def ack_alert(alert_id: int, payload: dict | None = None, user=Depends(require_any_user)):
     """确认告警（已阅/已知悉）：acknowledged=true；body {acknowledged:false} 可取消"""
     payload = payload or {}
     acked = payload.get("acknowledged", True)
+    from app.services.user_permission_service import can_access_alert
     async with async_session() as session:
         a = await session.get(Alert, alert_id)
         if not a:
             return {"code": 404, "message": "告警不存在", "data": None}
+        if not await can_access_alert(user, a, required="operate"):
+            return {"code": 403, "message": "无权确认该告警", "data": None}
         a.acknowledged = bool(acked)
         a.acknowledged_by = (user.username if user else "") if acked else ""
         a.acknowledged_at = datetime.now() if acked else None
@@ -513,7 +586,11 @@ async def ack_alert(alert_id: int, payload: dict | None = None, user=Depends(req
 @router.get("/{alert_id}/comments")
 async def list_alert_comments(alert_id: int, user=Depends(require_any_user)):
     """告警备注/协作记录"""
+    from app.services.user_permission_service import can_access_alert
     async with async_session() as session:
+        a = await session.get(Alert, alert_id)
+        if a and not await can_access_alert(user, a, required="read"):
+            return {"code": 403, "message": "无权查看该告警备注", "data": None}
         result = await session.execute(
             select(AlertComment).where(AlertComment.alert_id == alert_id).order_by(AlertComment.id)
         )
@@ -525,15 +602,18 @@ async def list_alert_comments(alert_id: int, user=Depends(require_any_user)):
 
 
 @router.post("/{alert_id}/comments")
-async def add_alert_comment(alert_id: int, payload: dict, user=Depends(require_operator)):
+async def add_alert_comment(alert_id: int, payload: dict, user=Depends(require_any_user)):
     """新增告警备注（协作记录）"""
     content = (payload.get("content") or "").strip()
     if not content:
         return {"code": 400, "message": "备注内容不能为空", "data": None}
+    from app.services.user_permission_service import can_access_alert
     async with async_session() as session:
         a = await session.get(Alert, alert_id)
         if not a:
             return {"code": 404, "message": "告警不存在", "data": None}
+        if not await can_access_alert(user, a, required="operate"):
+            return {"code": 403, "message": "无权评论该告警", "data": None}
         c = AlertComment(alert_id=alert_id, username=user.username if user else "", content=content[:2000])
         session.add(c)
         await session.commit()
@@ -587,6 +667,10 @@ async def get_diagnosis(alert_id: int, user=Depends(require_any_user)):
         )
         d = result.scalars().first()
         a = await session.get(Alert, alert_id)
+    if a is not None:
+        from app.services.user_permission_service import can_access_alert
+        if not await can_access_alert(user, a, required="read"):
+            return {"code": 403, "message": "无权查看该告警诊断", "data": None}
     if not d:
         return {"code": 404, "message": "无诊断结果", "data": None}
     # 2026-11-26：诊断是否属于「上一轮故障」
@@ -656,6 +740,9 @@ async def get_alert_describe(alert_id: int, user=Depends(require_any_user)):
         a = await session.get(Alert, alert_id)
     if not a or a.resource_type != "pod":
         return {"code": 400, "message": "仅容器故障支持查看容器信息", "data": None}
+    from app.services.user_permission_service import can_access_alert
+    if not await can_access_alert(user, a, required="read"):
+        return {"code": 403, "message": "无权查看该告警容器信息", "data": None}
     result = await executor_client.acall(executor_client.execute_command, a.cluster_id, a.namespace, f"describe pod {a.resource_name}")
     return {"code": 200, "message": "success", "data": {
         "describe": result.get("output", "") if result.get("success") else "",

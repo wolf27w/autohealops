@@ -5,7 +5,8 @@ import type { Key, ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { Table, Select, Button, Space, Drawer, message, Modal, Form, Input, Tag, Tooltip, Badge, Collapse, Alert as AntAlert } from 'antd'
-import { getAlertsPaged, getDiagnosis, getAlertDescribe, batchResolveAlerts, manualResolveAlert, searchLogs, assignAlert, ackAlert, getAlertComments, addAlertComment } from '../services/api'
+import { getAlertsPaged, getDiagnosis, getAlertDescribe, batchResolveAlerts, manualResolveAlert, searchLogs, assignAlert, ackAlert, getAlertComments, addAlertComment, getProjectResources } from '../services/api'
+import { useProject } from '../components/ProjectContext'
 import { canWrite } from '../utils/auth'
 import StatusTag from '../components/StatusTag'
 import SeverityTag from '../components/SeverityTag'
@@ -49,10 +50,58 @@ export default function AlertList() {
   const [commentText, setCommentText] = useState('')
   const [sendingComment, setSendingComment] = useState(false)
 
-  // react-query：告警列表查询（5s 轮询 + 缓存 + 筛选变化自动重查；服务端分页）
+  const { viewMode, activeProjectId } = useProject()
+
+  useEffect(() => {
+    setPage(1)
+    setSelectedRowKeys([])
+  }, [viewMode, activeProjectId])
+
+  // react-query：告警列表查询（5s 轮询 + 缓存 + 筛选/项目变化自动重查；平台视角服务端分页，项目视角按 namespace 白名单严格过滤）
   const { data: alertsData, isLoading: loading, refetch } = useQuery({
-    queryKey: ['alerts', severity, status, env, manualOnly, faultType, faultFamily, page],
-    queryFn: () => getAlertsPaged({ severity, status, env_tag: env, manual_required: manualOnly, fault_type: faultType, fault_family: faultFamily, page, page_size: PAGE_SIZE }),
+    queryKey: ['alerts', viewMode, activeProjectId, severity, status, env, manualOnly, faultType, faultFamily, page],
+    queryFn: async () => {
+      if (viewMode === 'project') {
+        if (!activeProjectId) {
+          return { items: [] as Alert[], total: 0 }
+        }
+        const resources = await getProjectResources(activeProjectId)
+        const allowedKeys = new Set(
+          (resources?.cluster_ns ?? []).map((c) => `${c.cluster_id}::${c.namespace}`),
+        )
+        if (allowedKeys.size === 0) {
+          return { items: [] as Alert[], total: 0 }
+        }
+        const res = await getAlertsPaged({
+          severity,
+          status,
+          env_tag: env,
+          manual_required: manualOnly,
+          fault_type: faultType,
+          fault_family: faultFamily,
+          page: 1,
+          page_size: 200,
+        })
+        const filtered = (res?.items ?? []).filter((item) =>
+          allowedKeys.has(`${item.cluster_id}::${item.namespace}`),
+        )
+        const start = (page - 1) * PAGE_SIZE
+        return {
+          items: filtered.slice(start, start + PAGE_SIZE),
+          total: filtered.length,
+        }
+      }
+      return getAlertsPaged({
+        severity,
+        status,
+        env_tag: env,
+        manual_required: manualOnly,
+        fault_type: faultType,
+        fault_family: faultFamily,
+        page,
+        page_size: PAGE_SIZE,
+      })
+    },
     refetchInterval: 5000,
   })
   const alerts = alertsData?.items ?? []

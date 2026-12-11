@@ -31,7 +31,7 @@ def _pods_ready(pods: list) -> tuple[bool, str]:
         ready = p.get("ready")
         if status not in ("Running", "Succeeded"):
             bad.append(f"{p.get('name')}={status}")
-        elif ready is False:
+        elif status == "Running" and ready is not True:
             bad.append(f"{p.get('name')}=NotReady")
         elif status == "Running" and str(p.get("reason") or "") in (
             "CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull", "CreateContainerConfigError"
@@ -44,11 +44,10 @@ def _pods_ready(pods: list) -> tuple[bool, str]:
 
 async def _list_workload_pods(cluster_id: int, namespace: str, name: str) -> list:
     from app.clients.executor_client import executor_client
-    r = await executor_client.acall(executor_client.list_pods, cluster_id, namespace)
+    r = await executor_client.acall(executor_client.list_deployment_pods, cluster_id, namespace, name)
     if not (r or {}).get("success"):
-        return []
-    pods = (r or {}).get("pods") or []
-    return [p for p in pods if str(p.get("name") or "").startswith(f"{name}-")]
+        raise RuntimeError("工作负载 Pod 查询失败")
+    return (r or {}).get("pods") or []
 
 
 async def verify_action(action_key: str, alert) -> tuple[bool, str, float]:
@@ -59,30 +58,47 @@ async def verify_action(action_key: str, alert) -> tuple[bool, str, float]:
     started = time.monotonic()
     ns = alert.namespace or ""
     name = alert.resource_name or ""
-    deadline = {
-        "pod_ready_180s": 180,
-        "pods_ready_and_no_crash_300s": 300,
-        "all_pods_ready_300s": 300,
+    kind = str(getattr(alert, "resource_type", "pod") or "pod").lower()
+    workload = getattr(alert, "deployment_name", "") or (name if kind == "deployment" else "")
+    from app.services.action_registry import get_action
+    action = get_action(action_key)
+    rule = action.get("verify") if action else action_key
+    deadlines = {
+        "pod_ready_180s": 180, "pods_ready_180s": 180,
+        "pods_ready_and_no_crash_300s": 300, "all_pods_ready_300s": 300,
         "pod_gone_or_recreated_120s": 120,
-        "endpoint_removed_60s": 60,
-    }.get(action_key, 180)
+    }
+    if rule not in deadlines:
+        return False, f"验证规则未实现：{rule}", time.monotonic() - started
+    deadline = deadlines[rule]
 
     from app.clients.executor_client import executor_client
     try:
         while time.monotonic() - started <= deadline:
-            if action_key in ("pod_ready_180s", "pod_gone_or_recreated_120s"):
+            if rule == "pod_ready_180s" and workload:
+                ok, detail = _pods_ready(await _list_workload_pods(alert.cluster_id, ns, workload))
+                if ok:
+                    return True, detail, time.monotonic() - started
+            elif rule == "pod_gone_or_recreated_120s":
+                response = await executor_client.acall(executor_client.list_pods, alert.cluster_id, ns)
+                if not (response or {}).get("success"):
+                    return False, "Pod 列表查询失败，无法确认删除", time.monotonic() - started
+                pod = next((p for p in response.get("pods", []) if p.get("name") == name), None)
+                if pod is None:
+                    return True, "已确认原 Pod 不存在", time.monotonic() - started
+                if pod.get("phase") == "Running" and pod.get("ready") is True:
+                    return True, "Pod 已就绪", time.monotonic() - started
+            elif rule == "pod_ready_180s":
                 r = await executor_client.acall(executor_client.get_pod_status, alert.cluster_id, ns, name)
                 phase = str((r or {}).get("phase") or "")
-                if action_key == "pod_gone_or_recreated_120s":
-                    if not (r or {}).get("success") or phase in ("", "NotFound"):
-                        return True, "Pod 已删除/重建", time.monotonic() - started
-                    if phase == "Running" and (r or {}).get("ready"):
-                        return True, f"Pod 已重建并就绪（{phase}）", time.monotonic() - started
-                else:
-                    if (r or {}).get("success") and phase == "Running" and (r or {}).get("ready"):
-                        return True, "Pod 已就绪", time.monotonic() - started
+                if not (r or {}).get("success") and phase != "NotFound":
+                    return False, "Pod 查询失败，无法确认恢复", time.monotonic() - started
+                if (r or {}).get("success") and phase == "Running" and (r or {}).get("ready"):
+                    return True, "Pod 已就绪", time.monotonic() - started
             else:
-                pods = await _list_workload_pods(alert.cluster_id, ns, name)
+                if not workload:
+                    return False, "缺少可验证的工作负载引用", time.monotonic() - started
+                pods = await _list_workload_pods(alert.cluster_id, ns, workload)
                 ok, detail = _pods_ready(pods)
                 if ok:
                     return True, detail, time.monotonic() - started

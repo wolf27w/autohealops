@@ -645,6 +645,7 @@ async def _evaluate_autonomy_gate(alert: Alert, steps: list, confidence) -> dict
         mode=_mode,
         thresholds=policy.get("thresholds"),
         overrides=policy.get("actions"),
+        freeze_window=bool(policy.get("freeze_window", False)),
     )
     # 既定口径例外（2026-09-22）：卡 Terminating 的 Pod「审不审都要删」→ 免审批
     if action_key == "delete_stuck_pod":
@@ -1278,6 +1279,7 @@ async def _execute_auto_plan(alert: Alert, plan_id: int, plan_json: str, trace_i
         # 计划执行统一走 plan_runner（支持「平台内置动作」步骤，如探针调参）
         from app.services import plan_runner
         progresses = await asyncio.to_thread(plan_runner.run_plan, alert.cluster_id, plan_id, plan_json, trace_id)
+        result = "failed" if plan_runner.execution_error(progresses) else "success"
         failed_steps = []
         for progress in progresses:
             ok = bool(progress.get("success"))
@@ -1323,7 +1325,8 @@ async def _execute_auto_plan(alert: Alert, plan_id: int, plan_json: str, trace_i
                 else:
                     logger.info("告警 %d 动作 %s 验证通过（%.1fs）", alert.id, _action_key, _elapsed)
         except Exception as e:  # noqa: BLE001
-            logger.warning("告警 %d 动作验证链路异常（不影响执行结果记录）: %s", alert.id, e)
+            result = "failed"
+            logger.warning("告警 %d 动作验证链路异常，转人工确认: %s", alert.id, e)
 
     if result == "failed":
         await _set_plan_status(plan_id, "failed")

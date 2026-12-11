@@ -1,3 +1,4 @@
+import { useProject } from '../components/ProjectContext'
 // 独立整页 SQL 终端（新标签页打开，不套平台 MainLayout）：客户端级界面。
 // 布局：顶部工具栏 + 左侧资源树（实例→库→表/视图/函数/事件）+ 右侧上半 SQL 编辑器 + 下半多结果区。
 // 支持：切换当前库、表级操作（DDL/导出/删除）、Ctrl/Cmd+Enter 执行、多结果标签、导入 SQL、导出、备份。
@@ -17,7 +18,7 @@ import { supportsCapability, type DbCapability } from '../utils/dbCapabilities'
 import type { DbImportChunkBody } from '../services/api'
 import type { Dayjs } from 'dayjs'
 import {
-  getDBConnections, queryDBConnection, execDBConnection, getObjectDDL, exportDBObjects,
+  getDBConnections, getProjectResources, queryDBConnection, execDBConnection, getObjectDDL, exportDBObjects,
   importSqlScript, importChunk, downloadDBBackup, getDBSchema, createDatabase, dropDatabase, type SqlImportResult,
   createDbApproval, type DbApprovalKind, getDatabaseInfo, alterDatabase, testDBConnection, getTableSchema,
   exportQueryResult,
@@ -344,11 +345,24 @@ export default function SqlTerminal() {
     message.info(`已断开：${cur.name}`)
   }
 
+  const { viewMode, activeProjectId } = useProject()
+
   const load = () => {
+    if (viewMode === 'project' && !activeProjectId) {
+      setConns([])
+      setSelectedId(null)
+      return
+    }
     setLoading(true)
-    getDBConnections()
-      .then((d) => {
-        const rows = (d as unknown as ConnRow[]) || []
+    const req = viewMode === 'project' && activeProjectId
+      ? Promise.all([getDBConnections(), getProjectResources(activeProjectId)]).then(([d, res]) => {
+          const allowed = new Set((res?.db || []).map((x) => x.db_connection_id).filter((id): id is number => id != null))
+          return ((d as unknown as ConnRow[]) || []).filter((r) => allowed.has(r.id))
+        })
+      : getDBConnections().then((d) => (d as unknown as ConnRow[]) || [])
+
+    req
+      .then((rows) => {
         const mapped = rows.map(toTreeConn)
         setConns(mapped)
         setSelectedId((prev) => (mapped.some((c) => c.id === prev) ? prev : (mapped[0]?.id ?? null)))
@@ -357,7 +371,7 @@ export default function SqlTerminal() {
       .finally(() => setLoading(false))
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [viewMode, activeProjectId])
 
   // 切换实例：重置当前库/选中对象，并拉取库列表（导出/备份用）
   useEffect(() => {
@@ -390,7 +404,17 @@ export default function SqlTerminal() {
       setCurrentDb(node.db ?? null)
       setSelObj(null)
     } else {
+      if (node.db) setCurrentDb(node.db)
       setSelObj({ kind: node.kind, db: node.db ?? '', name: node.name ?? '' })
+      if ((node.kind === 'table' || node.kind === 'view') && node.name) {
+        const dbType = (cur?.db_type || '').toLowerCase()
+        const isPgOrOra = dbType.includes('postgre') || dbType.includes('pg') || dbType.includes('oracle')
+        const target = isPgOrOra ? `"${node.name}"` : `\`${node.name}\``
+        const genSql = dbType.includes('oracle')
+          ? `SELECT * FROM ${target} FETCH FIRST 100 ROWS ONLY;`
+          : `SELECT * FROM ${target} LIMIT 100;`
+        setSql(genSql)
+      }
     }
   }
   const handleSelectNode = (node: DbTreeSelectNode) => {

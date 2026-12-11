@@ -38,11 +38,16 @@ async def execute(approval) -> str:
     from app.services.approval_engine_service import parse_target
 
     target, params = parse_target(approval.target_json)
-    unit = str(params.get("unit") or target.get("unit") or target.get("unit_name") or "").strip()
     action = approval.action or str(params.get("action") or "").strip()
-    command, err = build_systemctl_command(action, unit)
-    if err:
-        raise ValueError(err)
+    if action == "exec_command":
+        command = str(params.get("command") or "").strip()
+        if not command:
+            raise ValueError("params.command 不能为空")
+    else:
+        unit = str(params.get("unit") or target.get("unit") or target.get("unit_name") or "").strip()
+        command, err = build_systemctl_command(action, unit)
+        if err:
+            raise ValueError(err)
 
     try:
         host_id = int(target.get("host_id"))

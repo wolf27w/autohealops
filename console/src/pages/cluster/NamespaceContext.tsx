@@ -3,7 +3,9 @@
 // 选择结果按集群记住（localStorage），刷新/来回切页不丢。
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { getClusterNamespaces } from '../../services/api'
+import { useSearchParams } from 'react-router-dom'
+import { getClusterNamespaces, getProjectResources } from '../../services/api'
+import { useProject } from '../../components/ProjectContext'
 
 /** 「全部命名空间」的哨兵值（不要用空串，避免和后端"未指定"混淆） */
 export const NS_ALL = '__all__'
@@ -24,17 +26,75 @@ interface ClusterNamespaceCtx {
 const Ctx = createContext<ClusterNamespaceCtx | null>(null)
 
 export function ClusterNamespaceProvider({ clusterId, children }: { clusterId: number; children: ReactNode }) {
+  const { viewMode, activeProjectId } = useProject()
+  const [searchParams] = useSearchParams()
+  const lockNs = searchParams.get('lock_ns') || ''
+  const allowedNsRaw = searchParams.get('allowed_ns') || ''
+  const urlAllowed = useMemo(() => {
+    const arr = allowedNsRaw.split(',').map((s) => s.trim()).filter(Boolean)
+    if (lockNs && !arr.includes(lockNs)) arr.unshift(lockNs)
+    return arr
+  }, [allowedNsRaw, lockNs])
+  const [projectAllowed, setProjectAllowed] = useState<string[] | null>(null)
+  const allowedList = useMemo(() => {
+    if (viewMode === 'project' && projectAllowed !== null) return projectAllowed
+    return urlAllowed
+  }, [viewMode, projectAllowed, urlAllowed])
+  const urlNs = searchParams.get('ns') || searchParams.get('namespace') || lockNs || urlAllowed[0] || ''
   const [namespaces, setNamespaces] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
-  const [ns, setNsState] = useState<string>(() => localStorage.getItem(storageKey(clusterId)) || DEFAULT_NS)
+  const [ns, setNsState] = useState<string>(() => urlNs || localStorage.getItem(storageKey(clusterId)) || DEFAULT_NS)
+
+  useEffect(() => {
+    if (urlNs) {
+      setNsState(urlNs)
+      localStorage.setItem(storageKey(clusterId), urlNs)
+    }
+  }, [urlNs, clusterId])
 
   const reload = useCallback(() => {
+    if (viewMode === 'project') {
+      if (!activeProjectId) {
+        setProjectAllowed([])
+        setNamespaces([])
+        setLoading(false)
+        return
+      }
+      setLoading(true)
+      getProjectResources(activeProjectId)
+        .then((res) => {
+          const list = Array.from(new Set(
+            (res?.cluster_ns || [])
+              .filter((c) => c.cluster_id === clusterId && c.namespace)
+              .map((c) => c.namespace),
+          ))
+          setProjectAllowed(list)
+          setNamespaces(list)
+          setNsState((prev) => {
+            const next = list.includes(prev) ? prev : (list[0] || '')
+            if (next) localStorage.setItem(storageKey(clusterId), next)
+            return next
+          })
+        })
+        .catch(() => {
+          setProjectAllowed([])
+          setNamespaces([])
+        })
+        .finally(() => setLoading(false))
+      return
+    }
+    setProjectAllowed(null)
+    if (urlAllowed.length > 0) {
+      setNamespaces(urlAllowed)
+      setLoading(false)
+      return
+    }
     setLoading(true)
     getClusterNamespaces(clusterId)
       .then((d) => setNamespaces(((d || []) as string[]).filter(Boolean)))
       .catch(() => setNamespaces([]))
       .finally(() => setLoading(false))
-  }, [clusterId])
+  }, [clusterId, viewMode, activeProjectId, urlAllowed])
 
   useEffect(() => { reload() }, [reload])
 
@@ -49,9 +109,10 @@ export function ClusterNamespaceProvider({ clusterId, children }: { clusterId: n
   }, [loading, namespaces, ns, clusterId])
 
   const setNs = useCallback((v: string) => {
+    if (allowedList.length > 0 && !allowedList.includes(v)) return
     setNsState(v)
     localStorage.setItem(storageKey(clusterId), v)
-  }, [clusterId])
+  }, [clusterId, allowedList])
 
   const value = useMemo<ClusterNamespaceCtx>(
     () => ({ clusterId, ns, setNs, namespaces, loading, reload }),

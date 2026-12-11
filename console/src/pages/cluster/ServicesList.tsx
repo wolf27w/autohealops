@@ -5,6 +5,7 @@ import { Card, Table, Button, Dropdown, Modal, message, Select, Space } from 'an
 import { MoreOutlined } from '@ant-design/icons'
 import { getMiscResources, deleteObject, batchDeleteObjects } from '../../services/api'
 import { useClusterNamespace, NS_ALL, nsParam } from './NamespaceContext'
+import { useProject } from '../../components/ProjectContext'
 import ConfigObjectYamlModal, { type ConfigObjectTarget } from '../../components/ConfigObjectYamlModal'
 import ServiceSettingsModal from '../../components/ServiceSettingsModal'
 import ObjectMetaModal from '../../components/ObjectMetaModal'
@@ -30,6 +31,8 @@ const portForInternal = (ports?: unknown): string =>
 
 export default function ServicesList({ clusterId }: { clusterId: number }) {
   const { ns, setNs, namespaces, loading: nsLoading } = useClusterNamespace()
+  const { viewMode } = useProject()
+  const isProjectView = viewMode === 'project'
   const [misc, setMisc] = useState<MiscData>({ services: [], ingresses: [], configmaps: [], secrets: [], pvcs: [] })
   const [loading, setLoading] = useState(false)
   const [yamlObj, setYamlObj] = useState<ConfigObjectTarget | null>(null)
@@ -46,7 +49,7 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
       .finally(() => setLoading(false))
   }
   useEffect(() => { load() }, [clusterId, ns]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setSel([]) }, [clusterId, ns])
+  useEffect(() => { setSel([]) }, [clusterId, ns, isProjectView])
 
   const selItems = useMemo(() => {
     const picked = new Set(sel.map(String))
@@ -105,8 +108,10 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
         { key: 'yaml', label: '编辑 YAML' },
         { key: 'service', label: '编辑服务' },
         { key: 'external', label: '编辑外部访问' },
-        { type: 'divider' as const },
-        { key: 'delete', label: '删除', danger: true },
+        ...(!isProjectView ? [
+          { type: 'divider' as const },
+          { key: 'delete', label: '删除', danger: true },
+        ] : []),
       ],
       onClick: ({ key }) => {
         const t = { clusterId, kind: 'service', namespace: r.namespace, name: r.name }
@@ -155,12 +160,14 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
               ]}
             />
           </Space>
-          <Button type="primary" size="small"
-            onClick={() => { setSvcMode('service'); setSvcObj({ clusterId, kind: 'service', namespace: ns === NS_ALL ? 'default' : ns, name: '', create: true }) }}>
-            创建服务
-          </Button>
+          {!isProjectView && (
+            <Button type="primary" size="small"
+              onClick={() => { setSvcMode('service'); setSvcObj({ clusterId, kind: 'service', namespace: ns === NS_ALL ? 'default' : ns, name: '', create: true }) }}>
+              创建服务
+            </Button>
+          )}
         </div>
-        {sel.length > 0 && (
+        {!isProjectView && sel.length > 0 && (
           <Space size={8} wrap style={{ marginBottom: 12 }}>
             <span>已选 <b>{sel.length}</b> 个服务</span>
             <Button size="small" danger onClick={confirmBatchDelete}>批量删除</Button>
@@ -173,7 +180,7 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
           loading={loading}
           dataSource={misc.services}
           columns={columns}
-          rowSelection={{ selectedRowKeys: sel, onChange: (keys: Key[]) => setSel(keys) }}
+          rowSelection={isProjectView ? undefined : { selectedRowKeys: sel, onChange: (keys: Key[]) => setSel(keys) }}
           pagination={{ pageSize: 20, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'], showTotal: (t: number) => `共 ${t} 条`, size: 'small' }}
           locale={{ emptyText: '无 Service' }}
         />

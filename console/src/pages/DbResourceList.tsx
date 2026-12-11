@@ -1,5 +1,5 @@
 // 数据库资源列表页（资源中心 → 数据库）：纳管实例的列表 + 筛选 + 增删改 + 采集/巡检状态
-import { useEffect, useMemo, useState, type Key, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type Key, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { DBConnection } from '../types'
 import {
@@ -9,10 +9,11 @@ import {
 import { PlusOutlined, ReloadOutlined, SearchOutlined, MoreOutlined, CodeOutlined, ExperimentOutlined } from '@ant-design/icons'
 import {
   getDBConnections, createDBConnection, updateDBConnection,
-  deleteDBConnection, testDBConnection, collectSlowSQL, listDbGroups,
+  deleteDBConnection, testDBConnection, collectSlowSQL, listDbGroups, getProjectResources,
 } from '../services/api'
 import { isAdmin } from '../utils/auth'
 import { ENV_OPTIONS } from '../utils/env'
+import { useProject } from '../components/ProjectContext'
 import DbBatchDiagnoseModal, { type BatchDiagTarget } from '../components/db/DbBatchDiagnoseModal'
 
 // 本地行类型：后端返回字段（types.ts 里的 DBConnection 未覆盖这些，这里补全）
@@ -51,6 +52,7 @@ function fmtTime(s?: string): string {
 export default function DbResourceList() {
   const navigate = useNavigate()
   const admin = isAdmin()
+  const { viewMode, activeProjectId } = useProject()
   const [conns, setConns] = useState<DbRow[]>([])
   const [groups, setGroups] = useState<{ id: number; name: string }[]>([])
   const [loading, setLoading] = useState(false)
@@ -75,16 +77,33 @@ export default function DbResourceList() {
   const dbType: string = Form.useWatch('db_type', form) || 'mysql'
   const oracleMode: string = Form.useWatch('connect_mode', form) || 'service_name'
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true)
+    if (viewMode === 'project' && activeProjectId) {
+      Promise.all([getDBConnections(), getProjectResources(activeProjectId)])
+        .then(([d, res]) => {
+          const allowedIds = new Set(
+            (res?.db || [])
+              .map((item) => item.db_connection_id)
+              .filter((id): id is number => typeof id === 'number'),
+          )
+          setConns(((d || []) as DbRow[]).filter((c) => allowedIds.has(c.id)))
+        })
+        .catch(() => setConns([]))
+        .finally(() => setLoading(false))
+      return
+    }
     getDBConnections()
       .then((d) => setConns((d || []) as DbRow[]))
       .catch(() => {})
       .finally(() => setLoading(false))
-  }
+  }, [viewMode, activeProjectId])
   const loadGroups = () => listDbGroups().then((d) => setGroups((d || []) as { id: number; name: string }[])).catch(() => setGroups([]))
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    setSelectedKeys([])
+    load()
+  }, [load])
   useEffect(() => { loadGroups() }, [])
   // 搜索防抖
   useEffect(() => {
@@ -280,7 +299,7 @@ export default function DbResourceList() {
   return (
     <Card size="small" title="数据库管理"
       extra={<Space>
-        <Button icon={<CodeOutlined />} onClick={() => window.open('/sql-terminal', '_blank', 'noopener')}>数据库连接</Button>
+        <Button icon={<CodeOutlined />} onClick={() => window.open('/sql-terminal', '_blank', 'noopener')}>SQL 终端</Button>
         <Button
           icon={<ExperimentOutlined />} disabled={selectedKeys.length === 0} onClick={() => setBatchOpen(true)}
         >

@@ -205,6 +205,68 @@ async def visible_cluster_ids(user) -> list[int] | None:
     return list({row[0] for row in direct} | {row[0] for row in project})
 
 
+async def visible_cluster_namespaces(user) -> dict[int, set[str] | None] | None:
+    """返回用户可见的集群与命名空间映射；admin 返回 None（全部可见）。
+
+    返回结构：{cluster_id: None（全集群可见） | set[str]（仅指定 namespace 集合）}。
+    """
+    if getattr(user, "role", None) == "admin":
+        return None
+    scope: dict[int, set[str] | None] = {}
+    async with async_session() as session:
+        direct = (await session.execute(
+            select(UserClusterPermission.cluster_id, UserClusterPermission.namespace)
+            .where(UserClusterPermission.user_id == user.id)
+        )).all()
+        project = (await session.execute(
+            select(ProjectClusterNS.cluster_id, ProjectClusterNS.namespace)
+            .join(UserProjectPermission, UserProjectPermission.project_id == ProjectClusterNS.project_id)
+            .where(UserProjectPermission.user_id == user.id)
+        )).all()
+    for cid, ns in list(direct) + list(project):
+        if cid is None:
+            continue
+        cid = int(cid)
+        ns_str = (ns or "").strip()
+        if not ns_str:
+            scope[cid] = None
+        elif cid not in scope:
+            scope[cid] = {ns_str}
+        elif scope[cid] is not None:
+            scope[cid].add(ns_str)
+    return scope
+
+
+async def can_access_alert(user, alert, required: str = "read") -> bool:
+    """校验用户对单条告警的访问/操作权限；admin 全量放行。"""
+    if getattr(user, "role", None) == "admin":
+        return True
+    if alert is None:
+        return False
+    cid = getattr(alert, "cluster_id", None)
+    ns = (getattr(alert, "namespace", "") or "").strip()
+    if cid:
+        return await check_cluster_permission(user, int(cid), ns, required=required)
+    res_name = (getattr(alert, "resource_name", "") or "").strip()
+    if not res_name:
+        return False
+    db_ids = await visible_db_ids(user)
+    if not db_ids:
+        return False
+    from app.models import DBConnection
+    async with async_session() as session:
+        rows = (await session.execute(
+            select(DBConnection.id).where(
+                DBConnection.id.in_(db_ids),
+                DBConnection.name == res_name,
+            )
+        )).scalars().all()
+    for db_id in rows:
+        if await check_db_permission(user, int(db_id), required=required):
+            return True
+    return False
+
+
 async def get_project_role(user, project_id: int) -> str | None:
     """用户在项目内的角色（read/operate/manager）；非成员返回 None。"""
     async with async_session() as session:

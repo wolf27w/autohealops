@@ -1,9 +1,10 @@
 // 集群管理页：列表 + 添加（kubeconfig 上传落库）+ 健康检查 + 删除 + env_tag
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Table, Button, Modal, Form, Input, Upload, Space, message, Select, Tag, Switch, Tooltip, Dropdown, Checkbox, Alert, Typography } from 'antd'
 import { PlusOutlined, ReloadOutlined, MoreOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
-import { getClusters, createCluster, updateCluster, deleteCluster, healthCheckCluster, replaceClusterKubeconfig, parseClusterKubeconfig, importMultiClusters, agentOnboardCluster, getAgentImage, agentUpgrade, agentsBatchUpgrade, setClusterAutoHeal, regenerateClusterAgentToken } from '../services/api'
+import { getClusters, createCluster, updateCluster, deleteCluster, healthCheckCluster, replaceClusterKubeconfig, parseClusterKubeconfig, importMultiClusters, agentOnboardCluster, getAgentImage, agentUpgrade, agentsBatchUpgrade, setClusterAutoHeal, regenerateClusterAgentToken, getProjectResources } from '../services/api'
+import { useProject } from '../components/ProjectContext'
 import StatusTag from '../components/StatusTag'
 import { ENV_OPTIONS } from '../utils/env'
 import type { Cluster } from '../types'
@@ -44,7 +45,10 @@ const RBAC_MODE_COLOR: Record<string, string> = {
 
 export default function ClusterList() {
   const navigate = useNavigate()
+  const { viewMode, activeProjectId } = useProject()
+  const isProjectView = viewMode === 'project'
   const [clusters, setClusters] = useState<ClusterWithExtra[]>([])
+  const [projectNsMap, setProjectNsMap] = useState<Record<number, string[]>>({})
   const [loading, setLoading] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<ClusterWithExtra | null>(null)
@@ -78,12 +82,62 @@ export default function ClusterList() {
   const [agentUpResult, setAgentUpResult] = useState<string>('')
   const [agentBusy, setAgentBusy] = useState(false)
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true)
+    if (viewMode === 'project') {
+      if (!activeProjectId) {
+        setClusters([])
+        setProjectNsMap({})
+        setLoading(false)
+        return
+      }
+      Promise.all([getClusters(), getProjectResources(activeProjectId)])
+        .then(([allClusters, res]) => {
+          const nsMap: Record<number, string[]> = {}
+          const boundClusterIds = new Set<number>()
+          for (const item of res?.cluster_ns || []) {
+            const cid = Number(item.cluster_id)
+            if (!Number.isFinite(cid)) continue
+            boundClusterIds.add(cid)
+            const ns = (item.namespace || '').trim()
+            if (!ns) continue
+            if (!nsMap[cid]) nsMap[cid] = []
+            if (!nsMap[cid].includes(ns)) {
+              nsMap[cid].push(ns)
+            }
+          }
+          setProjectNsMap(nsMap)
+          setClusters((allClusters || []).filter((c) => boundClusterIds.has(Number(c.id))))
+        })
+        .catch(() => {
+          setClusters([])
+          setProjectNsMap({})
+        })
+        .finally(() => setLoading(false))
+      return
+    }
+    setProjectNsMap({})
     getClusters().then((d) => setClusters(d)).finally(() => setLoading(false))
-  }
+  }, [viewMode, activeProjectId])
 
-  useEffect(load, [])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const openClusterDetail = (clusterId: number) => {
+    if (viewMode === 'project' && activeProjectId) {
+      const allowedNs = projectNsMap[Number(clusterId)] || []
+      if (allowedNs.length > 0) {
+        const params = new URLSearchParams({
+          ns: allowedNs[0],
+          allowed_ns: allowedNs.join(','),
+        })
+        navigate(`/clusters/${clusterId}?${params.toString()}`)
+        return
+      }
+    }
+    navigate(`/clusters/${clusterId}`)
+  }
 
   const openCreate = () => {
     setEditing(null)
@@ -225,10 +279,14 @@ export default function ClusterList() {
   return (
     <div>
       <Space style={{ marginBottom: 16 }}>
-        <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>添加集群</Button>
-        <Button onClick={() => { setBatchOpen(true); setBatchKc(''); setBatchCtxs([]); setBatchSel([]); setBatchEnv('prod') }}>批量接入（多 context）</Button>
-        <Button onClick={() => { setAgentOpen(true); setAgentName(''); setAgentEnv('prod'); setAgentResult(null); setAgentMode('push'); setAgentPullUrl(''); setAgentPullToken('') }}>Agent 接入</Button>
-        <Button onClick={() => openAgentUpgrade(null)}>Agent 升级 / 回退</Button>
+        {!isProjectView && (
+          <>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>添加集群</Button>
+            <Button onClick={() => { setBatchOpen(true); setBatchKc(''); setBatchCtxs([]); setBatchSel([]); setBatchEnv('prod') }}>批量接入（多 context）</Button>
+            <Button onClick={() => { setAgentOpen(true); setAgentName(''); setAgentEnv('prod'); setAgentResult(null); setAgentMode('push'); setAgentPullUrl(''); setAgentPullToken('') }}>Agent 接入</Button>
+            <Button onClick={() => openAgentUpgrade(null)}>Agent 升级 / 回退</Button>
+          </>
+        )}
         <Button icon={<ReloadOutlined />} onClick={load}>刷新</Button>
       </Space>
       <Table
@@ -238,7 +296,7 @@ export default function ClusterList() {
         columns={[
           { title: '名称', dataIndex: 'name', render: (name, record) => (
             <Tooltip title={record.description || undefined}>
-              <a onClick={() => navigate(`/clusters/${record.id}`)} style={{ whiteSpace: 'nowrap' }}>{name}</a>
+              <a onClick={() => openClusterDetail(record.id)} style={{ whiteSpace: 'nowrap' }}>{name}</a>
             </Tooltip>
           ) },
           { title: '环境', dataIndex: 'env_tag', render: (t) => <Tag color={ENV_TAG_COLOR[t] || 'default'}>{t}</Tag> },
@@ -288,7 +346,7 @@ export default function ClusterList() {
               </Space>
             )
           } },
-          { title: '自愈', dataIndex: 'auto_heal_enabled', width: 80, render: (v: boolean, r: ClusterWithExtra) => (
+          ...(!isProjectView ? [{ title: '自愈', dataIndex: 'auto_heal_enabled', width: 80, render: (v: boolean, r: ClusterWithExtra) => (
             <Tooltip title={v ? '开：异常自动 AI 诊断/自愈' : '关：只通知，不自动 AI 诊断/自愈'}>
               <Switch size="small" checked={!!v} onChange={async (checked) => {
                 try {
@@ -298,38 +356,43 @@ export default function ClusterList() {
                 } catch { /* 拦截器提示 */ }
               }} />
             </Tooltip>
-          ) },
+          ) }] : []),
           { title: '创建时间', dataIndex: 'created_at' },
           {
-            title: '操作', width: 70, render: (_, record) => (
-              <Dropdown
-                trigger={['click']}
-                menu={{
-                  items: [
-                    { key: 'health', label: '健康检查' },
-                    { key: 'edit', label: '编辑' },
-                    ...(record.source === 'agent' ? [{ key: 'agentUpgrade', label: '升级 / 回退 Agent' }] : []),
-                    { type: 'divider' as const },
-                    { key: 'delete', label: '删除', danger: true },
-                  ],
-                  onClick: ({ key }) => {
-                    if (key === 'agentUpgrade') openAgentUpgrade(record as ClusterWithExtra)
-                    else if (key === 'health') handleHealthCheck(record.id)
-                    else if (key === 'edit') openEdit(record)
-                    else if (key === 'delete') Modal.confirm({
-                      title: `确认删除集群「${record.name}」？`,
-                      okButtonProps: { danger: true },
-                      onOk: async () => { await deleteCluster(record.id); load() },
-                    })
-                  },
-                }}
-              >
-                <Button size="small" type="link"><MoreOutlined /></Button>
-              </Dropdown>
+            title: '操作', width: isProjectView ? 96 : 70, render: (_, record) => (
+              isProjectView ? (
+                <Button size="small" type="link" onClick={() => openClusterDetail(record.id)}>进入集群</Button>
+              ) : (
+                <Dropdown
+                  trigger={['click']}
+                  menu={{
+                    items: [
+                      { key: 'health', label: '健康检查' },
+                      { key: 'edit', label: '编辑' },
+                      ...(record.source === 'agent' ? [{ key: 'agentUpgrade', label: '升级 / 回退 Agent' }] : []),
+                      { type: 'divider' as const },
+                      { key: 'delete', label: '删除', danger: true },
+                    ],
+                    onClick: ({ key }) => {
+                      if (key === 'agentUpgrade') openAgentUpgrade(record as ClusterWithExtra)
+                      else if (key === 'health') handleHealthCheck(record.id)
+                      else if (key === 'edit') openEdit(record)
+                      else if (key === 'delete') Modal.confirm({
+                        title: `确认删除集群「${record.name}」？`,
+                        okButtonProps: { danger: true },
+                        onOk: async () => { await deleteCluster(record.id); load() },
+                      })
+                    },
+                  }}
+                >
+                  <Button size="small" type="link"><MoreOutlined /></Button>
+                </Dropdown>
+              )
             ),
           },
         ]}
       />
+      {!isProjectView && (<>
       <Modal title={editing ? '编辑集群' : '添加集群'} open={modalOpen} onOk={handleSubmit} onCancel={() => setModalOpen(false)}>
         <Form form={form} layout="vertical">
           {!editing && (
@@ -497,6 +560,7 @@ export default function ClusterList() {
           </div>
         )}
       </Modal>
+      </>)}
     </div>
   )
 }

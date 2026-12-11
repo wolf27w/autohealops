@@ -1,7 +1,7 @@
 // 单实例数据库监控面板（详情页「监控」Tab）
 // 仅指标 + 趋势，不含慢 SQL / 异常列表（由其它面板负责）
 import { useEffect, useState } from 'react'
-import { Card, Table, Tag, Empty, Spin, Select, Space } from 'antd'
+import { Card, Table, Tag, Empty, Spin, Select, Space, Row, Col, Progress } from 'antd'
 import { Line } from '@ant-design/charts'
 import { getDbLatestMetrics, getDbTrends } from '../../services/api'
 
@@ -19,20 +19,35 @@ interface Props {
   dbType?: string
 }
 
+interface OverviewMetricItem {
+  key: string
+  label: string
+  valueText: string
+  subText?: string
+  percent?: number
+  alert: boolean
+  alertText?: string
+}
+
 const TYPE_LABEL: Record<string, string> = {
   connections: '连接', throughput: '吞吐', network: '网络', cache: '缓存/缓冲池',
   query_quality: '查询质量', innodb: 'InnoDB', tablespace: '表空间/文件',
   config: '参数配置', lock_wait: '锁等待', replication: '主从复制', rate: '速率', memory: '内存',
-  vacuum: '自动清理', wait: '等待事件', info: '基本信息',
+  vacuum: '自动清理', wait: '等待事件', info: '基本信息', host: '节点资源', node: '节点资源',
 }
 const TYPE_COLOR: Record<string, string> = {
   connections: 'blue', throughput: 'geekblue', network: 'cyan', cache: 'green',
   query_quality: 'orange', innodb: 'purple', tablespace: 'magenta', config: 'default',
   lock_wait: 'red', replication: 'gold', rate: 'lime', memory: 'volcano', info: 'default',
-  vacuum: '#87d068', wait: '#c41d7f',
+  vacuum: '#87d068', wait: '#c41d7f', host: 'geekblue', node: 'geekblue',
 }
 
-const NAME_LABEL: Record<string, string> = {  connections_used: '当前连接数', max_connections: '最大连接数', connection_usage_pct: '连接使用率(%)',
+const NAME_LABEL: Record<string, string> = {
+  // 节点资源指标
+  cpu_usage_pct: 'CPU 使用率(%)', host_cpu_pct: '节点 CPU 使用率(%)', node_cpu_pct: '节点 CPU 使用率(%)',
+  mem_usage_pct: '内存使用率(%)', memory_usage_pct: '内存使用率(%)', host_mem_pct: '节点内存使用率(%)', node_mem_pct: '节点内存使用率(%)',
+  // MySQL / 通用健康指标
+  connections_used: '当前连接数', max_connections: '最大连接数', connection_usage_pct: '连接使用率(%)',
   active_connections: '活跃连接', threads_cached: '线程缓存', threads_created: '已创建线程',
   aborted_connects: '累计连接失败(次)', aborted_clients: '累计客户端异常断开(次)', max_used_connections: '历史最大连接', thread_cache_size: '线程缓存大小',
   queries_total: '总查询数', tps_total: '事务累计', qps: 'QPS', tps: 'TPS',
@@ -108,6 +123,16 @@ export default function DbMonitorPanel({ connId, dbType }: Props) {
   const types = Array.from(new Set(metrics.map((m) => m.metric_type)))
   const sampledAt = metrics[0]?.sampled_at || '-'
 
+  const findMetric = (names: string[]): Metric | undefined => {
+    for (const name of names) {
+      const found = metrics.find((m) => m.metric_name === name)
+      if (found) return found
+    }
+    return undefined
+  }
+
+  const fmtPct = (v: number) => `${Number.isInteger(v) ? v : Number(v.toFixed(1))}%`
+
   const fmt = (m: Metric) => {
     const v = m.value
     if (m.metric_name.endsWith('_bytes')) return `${(v / 1048576).toFixed(2)} MB`
@@ -128,6 +153,142 @@ export default function DbMonitorPanel({ connId, dbType }: Props) {
     return '次'
   }
 
+  // 顶部综合监控概览：节点资源（CPU / 内存）
+  const cpuMetric = findMetric(['cpu_usage_pct', 'host_cpu_pct', 'node_cpu_pct', 'cpu_pct', 'cpu_usage'])
+  const memPctMetric = findMetric(['mem_usage_pct', 'memory_usage_pct', 'host_mem_pct', 'node_mem_pct', 'mem_pct', 'memory_pct'])
+  const memMbMetric = findMetric(['mysql_memory_total_mb', 'sga_size_mb', 'shared_buffers_mb'])
+
+  const nodeResourceItems: OverviewMetricItem[] = [
+    {
+      key: 'cpu',
+      label: 'CPU 使用率',
+      valueText: cpuMetric ? fmtPct(cpuMetric.value) : '-',
+      subText: cpuMetric ? (cpuMetric.detail || '阈值 ≥ 80% 告警') : '暂未采集节点 CPU',
+      percent: cpuMetric ? Math.min(100, Math.max(0, cpuMetric.value)) : undefined,
+      alert: Boolean(cpuMetric && cpuMetric.value >= 80),
+      alertText: '≥ 80%',
+    },
+    {
+      key: 'memory',
+      label: '内存使用率',
+      valueText: memPctMetric
+        ? fmtPct(memPctMetric.value)
+        : (memMbMetric ? `${fmt(memMbMetric)} MB` : '-'),
+      subText: memPctMetric
+        ? (memMbMetric ? `进程/缓冲 ${fmt(memMbMetric)} MB` : '阈值 ≥ 85% 告警')
+        : (memMbMetric ? (NAME_LABEL[memMbMetric.metric_name] || memMbMetric.metric_name) : '暂未采集节点内存'),
+      percent: memPctMetric ? Math.min(100, Math.max(0, memPctMetric.value)) : undefined,
+      alert: Boolean(memPctMetric && memPctMetric.value >= 85),
+      alertText: '≥ 85%',
+    },
+  ]
+
+  // 顶部综合监控概览：数据库核心参数（连接使用率 / 活跃连接 / 缓存命中率 / 慢查询 / 锁等待）
+  const connUsageMetric = findMetric(['connection_usage_pct', 'sessions_usage_pct', 'processes_usage_pct'])
+  const activeConnMetric = findMetric(['active_connections', 'sessions_active', 'connections_used'])
+  const cacheHitMetric = findMetric(['buffer_pool_hit_rate', 'cache_hit_pct', 'buffer_cache_hit_rate'])
+  const slowQueryMetric = findMetric(['slow_queries_per_sec', 'long_running_queries', 'slow_queries'])
+  const lockWaitMetric = findMetric(['lock_wait_count', 'row_lock_current_waits', 'blocked_queries', 'blocked_sessions', 'row_lock_waits', 'table_locks_waited'])
+
+  const dbCoreItems: OverviewMetricItem[] = [
+    {
+      key: 'conn_usage',
+      label: '连接使用率',
+      valueText: connUsageMetric ? fmtPct(connUsageMetric.value) : '-',
+      subText: connUsageMetric ? '阈值 ≥ 80% 告警' : '暂无连接占比数据',
+      percent: connUsageMetric ? Math.min(100, Math.max(0, connUsageMetric.value)) : undefined,
+      alert: Boolean(connUsageMetric && connUsageMetric.value >= 80),
+      alertText: '≥ 80%',
+    },
+    {
+      key: 'active_conn',
+      label: '活跃连接',
+      valueText: activeConnMetric ? String(fmt(activeConnMetric)) : '-',
+      subText: activeConnMetric ? (NAME_LABEL[activeConnMetric.metric_name] || activeConnMetric.metric_name) : '暂无活跃连接数据',
+      alert: false,
+    },
+    {
+      key: 'cache_hit',
+      label: '缓存命中率',
+      valueText: cacheHitMetric ? fmtPct(cacheHitMetric.value) : '-',
+      subText: cacheHitMetric ? '阈值 < 90% 告警' : '暂无缓存命中数据',
+      percent: cacheHitMetric ? Math.min(100, Math.max(0, cacheHitMetric.value)) : undefined,
+      alert: Boolean(cacheHitMetric && cacheHitMetric.value < 90),
+      alertText: '< 90%',
+    },
+    {
+      key: 'slow_query',
+      label: '慢查询',
+      valueText: slowQueryMetric
+        ? `${fmt(slowQueryMetric)}${slowQueryMetric.metric_name.endsWith('_per_sec') ? ' /s' : ''}`
+        : '-',
+      subText: slowQueryMetric ? (NAME_LABEL[slowQueryMetric.metric_name] || slowQueryMetric.metric_name) : '暂无慢查询数据',
+      alert: Boolean(slowQueryMetric && slowQueryMetric.value > 0),
+      alertText: '> 0',
+    },
+    {
+      key: 'lock_wait',
+      label: '锁等待',
+      valueText: lockWaitMetric ? String(fmt(lockWaitMetric)) : '-',
+      subText: lockWaitMetric ? (NAME_LABEL[lockWaitMetric.metric_name] || lockWaitMetric.metric_name) : '暂无锁等待数据',
+      alert: Boolean(lockWaitMetric && lockWaitMetric.value > 0),
+      alertText: '> 0',
+    },
+  ]
+
+  const alertCount = [...nodeResourceItems, ...dbCoreItems].filter((item) => item.alert).length
+
+  const renderMetricTile = (item: OverviewMetricItem) => (
+    <div
+      key={item.key}
+      style={{
+        padding: '10px 12px',
+        borderRadius: 6,
+        border: item.alert ? '1px solid #ffccc7' : '1px solid #f0f0f0',
+        background: item.alert ? '#fff2f0' : '#fafafa',
+        height: '100%',
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+        <span style={{ fontSize: 12, color: item.alert ? '#cf1322' : '#595959', fontWeight: 500 }}>
+          {item.label}
+        </span>
+        {item.alert && (
+          <Tag color="error" style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px', padding: '0 5px' }}>
+            告警 {item.alertText}
+          </Tag>
+        )}
+      </div>
+      <div style={{ fontSize: 20, fontWeight: 600, color: item.alert ? '#cf1322' : '#262626', lineHeight: 1.3 }}>
+        {item.valueText}
+      </div>
+      {item.percent !== undefined && (
+        <Progress
+          percent={item.percent}
+          showInfo={false}
+          size="small"
+          strokeColor={item.alert ? '#ff4d4f' : '#1677ff'}
+          style={{ marginTop: 4, marginBottom: 2 }}
+        />
+      )}
+      {item.subText && (
+        <div
+          style={{
+            fontSize: 11,
+            color: item.alert ? '#cf1322' : '#8c8c8c',
+            marginTop: 2,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+          title={item.subText}
+        >
+          {item.subText}
+        </div>
+      )}
+    </div>
+  )
+
   const metricCols = [
     { title: '监控项', dataIndex: 'metric_name', width: 240, render: (n: string) => NAME_LABEL[n] || n },
     { title: '值', width: 170, render: (_: unknown, m: Metric) => <><b>{fmt(m)}</b> <span style={{ color: '#999', fontSize: 12 }}>{unitOf(m.metric_name)}</span></> },
@@ -145,10 +306,51 @@ export default function DbMonitorPanel({ connId, dbType }: Props) {
 
   return (
     <div>
-      <div style={{ marginBottom: 12, fontSize: 12, color: '#8c8c8c' }}>
-        {dbType && <Tag color="blue" style={{ marginRight: 8 }}>{dbType}</Tag>}
-        采集时间：{sampledAt}（不同数据库类型采集项不同）
+      <div style={{ marginBottom: 12, fontSize: 12, color: '#8c8c8c', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+        <div>
+          {dbType && <Tag color="blue" style={{ marginRight: 8 }}>{dbType}</Tag>}
+          采集时间：{sampledAt}（不同数据库类型采集项不同）
+        </div>
+        {alertCount > 0 ? (
+          <Tag color="error" style={{ marginInlineEnd: 0 }}>当前 {alertCount} 项核心指标超过阈值</Tag>
+        ) : (
+          <Tag color="success" style={{ marginInlineEnd: 0 }}>核心指标状态正常</Tag>
+        )}
       </div>
+
+      {/* 顶部综合监控概览 */}
+      <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
+        <Col xs={24} lg={8}>
+          <Card
+            size="small"
+            title={<Space size={6}><span>节点资源（CPU / 内存）</span></Space>}
+            style={{ height: '100%' }}
+          >
+            <Row gutter={[10, 10]}>
+              {nodeResourceItems.map((item) => (
+                <Col key={item.key} xs={12}>
+                  {renderMetricTile(item)}
+                </Col>
+              ))}
+            </Row>
+          </Card>
+        </Col>
+        <Col xs={24} lg={16}>
+          <Card
+            size="small"
+            title={<Space size={6}><span>数据库核心参数</span></Space>}
+            style={{ height: '100%' }}
+          >
+            <Row gutter={[10, 10]}>
+              {dbCoreItems.map((item) => (
+                <Col key={item.key} xs={12} sm={8} xl={Math.floor(24 / 5)} style={{ flex: '1 1 130px' }}>
+                  {renderMetricTile(item)}
+                </Col>
+              ))}
+            </Row>
+          </Card>
+        </Col>
+      </Row>
 
       {types.map((t) => {
         const items = metrics.filter((m) => m.metric_type === t)

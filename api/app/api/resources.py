@@ -28,9 +28,35 @@ NS_CACHE_TTL = 300  # namespace 列表缓存秒数（批二·提速）
 NS_LOOKBACK_MIN = 60  # namespace 列表只看最近 N 分钟快照（executor 每 60s 采集一次）
 
 
+_READONLY_OBJECT_KINDS = {"ingress", "ingresses", "serviceaccount", "serviceaccounts", "sa"}
+_NON_ADMIN_EDITABLE_OBJECT_KINDS = {"service", "configmap", "secret"}
+
+
+def _deny_non_admin(user, message: str = "仅超级管理员允许执行此操作"):
+    """仅超级管理员（admin）允许执行；非 admin 返回 403。"""
+    if getattr(user, "role", None) != "admin":
+        return {"code": 403, "message": message, "data": None}
+    return None
+
+
+def _deny_object_write_kind(user, *kinds: str):
+    """非超级管理员对象写类型校验：Ingress/ServiceAccount 强制只读，仅放行 Service/ConfigMap/Secret。"""
+    if getattr(user, "role", None) == "admin":
+        return None
+    normalized = {str(k or "").strip().lower() for k in kinds if str(k or "").strip()}
+    if normalized & _READONLY_OBJECT_KINDS:
+        return {"code": 403, "message": "应用路由与服务账户仅允许查看，禁止修改", "data": None}
+    if not normalized or not normalized.issubset(_NON_ADMIN_EDITABLE_OBJECT_KINDS):
+        return {"code": 403, "message": "仅超级管理员允许修改该类型资源", "data": None}
+    return None
+
+
 async def _deny_cluster(user, cluster_id: int, namespace: str = "", required: str = "read"):
-    """集群资源级鉴权：无权限返回 403，否则返回 None"""
-    if not await check_cluster_permission(user, cluster_id, namespace, required):
+    """集群资源级鉴权：无权限返回 403，否则返回 None。
+    只读且未指定 namespace 的概览/命名空间列表查询，允许在该集群下有任意项目 namespace 授权的用户通过。
+    """
+    allow_any = (required == "read" and not namespace)
+    if not await check_cluster_permission(user, cluster_id, namespace, required, allow_any_namespace=allow_any):
         return {"code": 403, "message": "无权限访问该集群", "data": None}
     return None
 
@@ -437,8 +463,10 @@ async def deployments(cluster_id: int, namespace: str, user=Depends(require_any_
 
 
 @router.post("/clusters/{cluster_id}/pods/evicted/cleanup")
-async def cleanup_evicted(cluster_id: int, user=Depends(require_operator)):
-    """清理该集群已驱逐（Evicted）的 Pod（终态对象，删除无影响；记录审计）。"""
+async def cleanup_evicted(cluster_id: int, user=Depends(require_any_user)):
+    """清理该集群已驱逐（Evicted）的 Pod（终态对象，删除无影响；仅超级管理员可用，记录审计）。"""
+    if denied := _deny_non_admin(user, "仅超级管理员允许清理驱逐 Pod"):
+        return denied
     if denied := await _deny_cluster(user, cluster_id, required="operate"):
         return denied
     r = await executor_client.acall(executor_client.cleanup_evicted, cluster_id)
@@ -470,7 +498,7 @@ async def collect(cluster_id: int, user=Depends(require_operator)):
 
 
 @router.post("/clusters/{cluster_id}/namespaces/{namespace}/pods/{pod_name}/jvm/diagnose")
-async def jvm_diagnose(cluster_id: int, namespace: str, pod_name: str, payload: dict, user=Depends(require_operator)):
+async def jvm_diagnose(cluster_id: int, namespace: str, pod_name: str, payload: dict, user=Depends(require_any_user)):
     """JVM 一键诊断（R2）：action=jstack/jfr/heapdump/jcmd；jfr/heapdump 产物落盘返回 file_path 本地下载"""
     if denied := await _deny_cluster(user, cluster_id, namespace, "operate"):
         return denied
@@ -608,8 +636,8 @@ async def pod_yaml(cluster_id: int, namespace: str, pod_name: str, user=Depends(
 
 
 @router.put("/clusters/{cluster_id}/namespaces/{namespace}/pods/{pod_name}/yaml")
-async def apply_pod_yaml(cluster_id: int, namespace: str, pod_name: str, payload: dict, user=Depends(require_operator)):
-    """应用 Pod YAML（修改配置后应用，需操作员权限）"""
+async def apply_pod_yaml(cluster_id: int, namespace: str, pod_name: str, payload: dict, user=Depends(require_any_user)):
+    """应用 Pod YAML（修改配置后应用，需集群/项目 operate 权限）"""
     if denied := await _deny_cluster(user, cluster_id, namespace, required="operate"):
         return denied
     yaml_content = (payload.get("yaml") or "").strip()
@@ -765,11 +793,13 @@ async def object_yaml(cluster_id: int, kind: str, namespace: str, name: str, use
 
 
 @router.put("/clusters/{cluster_id}/objects/{kind}/yaml")
-async def apply_object_yaml(cluster_id: int, kind: str, payload: dict, user=Depends(require_operator)):
-    """创建/编辑配置类对象（ConfigMap/Secret）：server-side apply（需操作员权限）
+async def apply_object_yaml(cluster_id: int, kind: str, payload: dict, user=Depends(require_any_user)):
+    """创建/编辑配置类对象（ConfigMap/Secret/Service）：server-side apply（需集群/项目 operate 权限）
 
-    kind 从路径取（configmap/secret）；name/namespace 从 YAML 解析。创建与编辑同一个接口。
+    kind 从路径取；name/namespace 从 YAML 解析。非 admin 仅允许修改 Service/ConfigMap/Secret，Ingress/ServiceAccount 只读。
     """
+    if denied := _deny_object_write_kind(user, kind):
+        return denied
     if kind not in _CONFIG_OBJECT_KINDS:
         return {"code": 400, "message": f"不支持的对象类型 {kind}", "data": None}
     yaml_content = (payload.get("yaml") or "").strip()
@@ -782,6 +812,10 @@ async def apply_object_yaml(cluster_id: int, kind: str, payload: dict, user=Depe
         parsed = _yaml.safe_load(yaml_content) or {}
     except Exception as e:  # noqa: BLE001
         return {"code": 400, "message": f"YAML 解析失败: {e}", "data": None}
+    yaml_kind = str(parsed.get("kind") or "").strip()
+    if yaml_kind:
+        if denied := _deny_object_write_kind(user, kind, yaml_kind):
+            return denied
     ns = ((parsed.get("metadata") or {}).get("namespace") or "")
     if denied := await _deny_cluster(user, cluster_id, ns, required="operate"):
         return denied
@@ -792,8 +826,10 @@ async def apply_object_yaml(cluster_id: int, kind: str, payload: dict, user=Depe
 
 
 @router.delete("/clusters/{cluster_id}/objects/{kind}/{namespace}/{name}")
-async def delete_object(cluster_id: int, kind: str, namespace: str, name: str, user=Depends(require_operator)):
-    """删除配置类对象（ConfigMap/Secret）（需操作员权限）"""
+async def delete_object(cluster_id: int, kind: str, namespace: str, name: str, user=Depends(require_any_user)):
+    """删除配置类对象（仅超级管理员可用）"""
+    if denied := _deny_non_admin(user, "仅超级管理员允许删除集群资源"):
+        return denied
     if kind not in _CONFIG_OBJECT_KINDS:
         return {"code": 400, "message": f"不支持的对象类型 {kind}", "data": None}
     if kind in _CLUSTER_SCOPED_KINDS and namespace in ("-", "_"):
@@ -811,13 +847,15 @@ _BATCH_DELETABLE_OBJECT_KINDS = {"configmap", "secret", "service", "ingress", "p
 
 
 @router.post("/clusters/{cluster_id}/objects/batch-delete")
-async def batch_delete_objects(cluster_id: int, payload: dict, user=Depends(require_operator)):
-    """批量删除配置类对象（Service/Ingress/ConfigMap/Secret/PVC/ServiceAccount）
+async def batch_delete_objects(cluster_id: int, payload: dict, user=Depends(require_any_user)):
+    """批量删除配置类对象（Service/Ingress/ConfigMap/Secret/PVC/ServiceAccount，仅超级管理员可用）
 
     body: {"kind": "service", "items": [{"namespace": "ns", "name": "name"}], "confirm": true}
-    - 逐命名空间鉴权（operate）；单次最多 200 个；逐条返回结果
+    - 仅超级管理员允许执行；单次最多 200 个；逐条返回结果
     - 删除失败不影响其他对象，前端按 results 展示成功/失败明细
     """
+    if denied := _deny_non_admin(user, "仅超级管理员允许删除集群资源"):
+        return denied
     kind = (payload.get("kind") or "").strip()
     items = payload.get("items") or []
     if kind not in _BATCH_DELETABLE_OBJECT_KINDS:
@@ -917,9 +955,11 @@ async def _load_object_or_err(cluster_id, kind, namespace, name):
 
 @router.put("/clusters/{cluster_id}/objects/{kind}/{namespace}/{name}/metadata")
 async def object_update_metadata(cluster_id: int, kind: str, namespace: str, name: str, payload: dict,
-                                 user=Depends(require_operator)):
-    """编辑信息：更新 labels / annotations（需操作员权限）"""
+                                 user=Depends(require_any_user)):
+    """编辑信息：更新 labels / annotations（非 admin 仅允许 Service/ConfigMap/Secret，需 operate 权限）"""
     import yaml as _yaml
+    if denied := _deny_object_write_kind(user, kind):
+        return denied
     if kind not in _CONFIG_OBJECT_KINDS:
         return {"code": 400, "message": f"不支持的对象类型 {kind}", "data": None}
     if denied := await _deny_cluster(user, cluster_id, namespace, required="operate"):
@@ -947,9 +987,11 @@ async def object_update_metadata(cluster_id: int, kind: str, namespace: str, nam
 
 @router.put("/clusters/{cluster_id}/objects/{kind}/{namespace}/{name}/data")
 async def object_update_data(cluster_id: int, kind: str, namespace: str, name: str, payload: dict,
-                             user=Depends(require_operator)):
-    """编辑设置：更新数据键值（ConfigMap→data；Secret→明文 stringData），保留 type（需操作员权限）"""
+                             user=Depends(require_any_user)):
+    """编辑设置：更新数据键值（ConfigMap→data；Secret→明文 stringData），保留 type（需 operate 权限）"""
     import yaml as _yaml
+    if denied := _deny_object_write_kind(user, kind):
+        return denied
     if kind not in _DATA_KINDS:
         return {"code": 400, "message": f"该类型不支持编辑数据 {kind}", "data": None}
     if denied := await _deny_cluster(user, cluster_id, namespace, required="operate"):
@@ -975,9 +1017,11 @@ async def object_update_data(cluster_id: int, kind: str, namespace: str, name: s
 
 @router.put("/clusters/{cluster_id}/objects/{kind}/{namespace}/{name}/spec")
 async def object_update_spec(cluster_id: int, kind: str, namespace: str, name: str, payload: dict,
-                             user=Depends(require_operator)):
-    """编辑设置（服务/路由）：合并更新 spec（浅合并，保留未提交字段如 clusterIP）（需操作员权限）"""
+                             user=Depends(require_any_user)):
+    """编辑设置（服务/路由）：合并更新 spec（浅合并，保留未提交字段如 clusterIP；非 admin 仅允许 Service）"""
     import yaml as _yaml
+    if denied := _deny_object_write_kind(user, kind):
+        return denied
     if kind not in ("service", "ingress"):
         return {"code": 400, "message": f"该类型不支持编辑 spec {kind}", "data": None}
     if denied := await _deny_cluster(user, cluster_id, namespace, required="operate"):
@@ -999,12 +1043,18 @@ async def object_update_spec(cluster_id: int, kind: str, namespace: str, name: s
 
 
 @router.post("/clusters/{cluster_id}/objects/{kind}/apply")
-async def object_apply(cluster_id: int, kind: str, payload: dict, user=Depends(require_operator)):
-    """按结构化对象（body.object 为 k8s 对象 JSON）创建/更新（需操作员权限）
+async def object_apply(cluster_id: int, kind: str, payload: dict, user=Depends(require_any_user)):
+    """按结构化对象（body.object 为 k8s 对象 JSON）创建/更新（仅超级管理员可用）
 
     用于 结构化创建表单：前端拼好对象，后端转 YAML 后 server-side apply。
     """
     import yaml as _yaml
+    obj_preview = payload.get("object") if isinstance(payload, dict) else None
+    obj_kind = str(obj_preview.get("kind") or "").strip() if isinstance(obj_preview, dict) else ""
+    if getattr(user, "role", None) != "admin":
+        if {str(kind or "").strip().lower(), obj_kind.lower()} & _READONLY_OBJECT_KINDS:
+            return {"code": 403, "message": "应用路由与服务账户仅允许查看，禁止修改", "data": None}
+        return {"code": 403, "message": "仅超级管理员允许新建集群资源", "data": None}
     if kind not in _CONFIG_OBJECT_KINDS:
         return {"code": 400, "message": f"不支持的对象类型 {kind}", "data": None}
     obj = payload.get("object") or {}
@@ -1067,8 +1117,8 @@ async def workload_service_info(cluster_id: int, kind: str, namespace: str, name
 
 @router.put("/clusters/{cluster_id}/workloads/{kind}/{namespace}/{name}/yaml")
 async def apply_workload_yaml(cluster_id: int, kind: str, namespace: str, name: str, payload: dict,
-                              user=Depends(require_operator)):
-    """应用工作负载（整个服务）YAML（需操作员权限）"""
+                              user=Depends(require_any_user)):
+    """应用工作负载（整个服务）YAML（需集群/项目 operate 权限）"""
     if denied := await _deny_cluster(user, cluster_id, namespace, required="operate"):
         return denied
     yaml_content = (payload.get("yaml") or "").strip()
@@ -1089,11 +1139,13 @@ _BATCH_RESTARTABLE_KINDS = {"deployment", "statefulset", "daemonset"}
 
 
 @router.post("/clusters/{cluster_id}/workloads/apply")
-async def apply_workload(cluster_id: int, payload: dict, user=Depends(require_operator)):
-    """创建/编辑工作负载（deployment/statefulset/daemonset/cronjob/pod）YAML（需操作员权限）
+async def apply_workload(cluster_id: int, payload: dict, user=Depends(require_any_user)):
+    """创建/编辑工作负载（deployment/statefulset/daemonset/cronjob/pod）YAML（仅超级管理员可用）
 
     name 留空 = 以 YAML 内 metadata.name 为准（创建）；传 name = 校验并更新指定对象。
     """
+    if denied := _deny_non_admin(user, "仅超级管理员允许新建工作负载"):
+        return denied
     kind = (payload.get("kind") or "").strip()
     namespace = (payload.get("namespace") or "").strip()
     name = (payload.get("name") or "").strip()
@@ -1111,7 +1163,7 @@ async def apply_workload(cluster_id: int, payload: dict, user=Depends(require_op
 
 
 @router.post("/clusters/{cluster_id}/workloads/batch")
-async def batch_workload_op(cluster_id: int, payload: dict, user=Depends(require_operator)):
+async def batch_workload_op(cluster_id: int, payload: dict, user=Depends(require_any_user)):
     """批量操作工作负载（无状态/有状态/守护集，2026-11-04）
 
     body: {
@@ -1122,13 +1174,16 @@ async def batch_workload_op(cluster_id: int, payload: dict, user=Depends(require
       "confirm": true      # delete 必传
     }
     - scale：统一改副本，0=停止、N=启动/扩缩容；改为 0 时记住原副本（Redis 30 天，列表接口回带 last_replicas）
-    - restart：滚动重启；delete：删除
+    - restart：滚动重启；delete：删除（仅超级管理员可用）
     """
     kind = (payload.get("kind") or "").strip()
     action = (payload.get("action") or "").strip()
     items = payload.get("items") or []
-    if denied := await _deny_cluster(user, cluster_id, required="operate"):
-        return denied
+    if action == "delete":
+        if denied := _deny_non_admin(user, "仅超级管理员允许删除集群资源"):
+            return denied
+    if not await check_cluster_permission(user, cluster_id, "", "operate", allow_any_namespace=True):
+        return {"code": 403, "message": "无权限访问该集群", "data": None}
     if kind not in _WORKLOAD_KINDS:
         return _bad(f"不支持的负载类型 {kind}")
     if action not in _BATCH_WORKLOAD_ACTIONS:
@@ -1224,8 +1279,10 @@ async def _forget_prev_replicas(cluster_id: int, kind: str, ns: str, name: str) 
 
 
 @router.delete("/clusters/{cluster_id}/workloads/{kind}/{namespace}/{name}")
-async def delete_workload(cluster_id: int, kind: str, namespace: str, name: str, user=Depends(require_operator)):
-    """删除工作负载（deployment/statefulset/daemonset/cronjob/pod）（需操作员权限）"""
+async def delete_workload(cluster_id: int, kind: str, namespace: str, name: str, user=Depends(require_any_user)):
+    """删除工作负载（deployment/statefulset/daemonset/cronjob/pod）（仅超级管理员可用）"""
+    if denied := _deny_non_admin(user, "仅超级管理员允许删除集群资源"):
+        return denied
     if kind not in _WORKLOAD_KINDS:
         return {"code": 400, "message": f"不支持删除的类型 {kind}", "data": None}
     if denied := await _deny_cluster(user, cluster_id, namespace, required="operate"):
@@ -1237,7 +1294,7 @@ async def delete_workload(cluster_id: int, kind: str, namespace: str, name: str,
 
 
 @router.post("/clusters/{cluster_id}/namespaces/{namespace}/pods/{pod_name}/exec")
-async def exec_pod(cluster_id: int, namespace: str, pod_name: str, payload: dict, user=Depends(require_operator)):
+async def exec_pod(cluster_id: int, namespace: str, pod_name: str, payload: dict, user=Depends(require_any_user)):
     """进入容器执行命令（只读白名单，需操作员权限）"""
     if denied := await _deny_cluster(user, cluster_id, namespace, required="operate"):
         return denied
@@ -1356,8 +1413,8 @@ async def list_workloads(cluster_id: int, namespace: str = "", user=Depends(requ
 
 
 @router.post("/clusters/{cluster_id}/workloads/scale")
-async def scale_workload(cluster_id: int, payload: dict, user=Depends(require_operator)):
-    """副本增减（deployment/statefulset，允许降到 0）"""
+async def scale_workload(cluster_id: int, payload: dict, user=Depends(require_any_user)):
+    """副本增减（deployment/statefulset，允许降到 0，需集群/项目 operate 权限）"""
     kind = payload.get("kind", "")
     namespace = payload.get("namespace", "")
     name = payload.get("name", "")
@@ -1391,7 +1448,7 @@ async def list_hpa(cluster_id: int, namespace: str, target_kind: str = "", targe
 
 
 @router.post("/clusters/{cluster_id}/hpa/apply")
-async def apply_hpa(cluster_id: int, payload: dict, user=Depends(require_operator)):
+async def apply_hpa(cluster_id: int, payload: dict, user=Depends(require_any_user)):
     """创建/更新 HPA（需操作员权限）"""
     namespace = (payload.get("namespace") or "").strip()
     name = (payload.get("name") or "").strip()
@@ -1451,8 +1508,10 @@ async def get_hpa(cluster_id: int, namespace: str, hpa_name: str, user=Depends(r
 
 
 @router.delete("/clusters/{cluster_id}/hpa/{namespace}/{hpa_name}")
-async def delete_hpa(cluster_id: int, namespace: str, hpa_name: str, user=Depends(require_operator)):
+async def delete_hpa(cluster_id: int, namespace: str, hpa_name: str, user=Depends(require_any_user)):
     """删除 HPA（需操作员权限）"""
+    if denied := _deny_non_admin(user, "仅超级管理员允许删除集群资源"):
+        return denied
     if denied := await _deny_cluster(user, cluster_id, namespace, required="operate"):
         return denied
     r = await executor_client.acall(executor_client.delete_hpa, cluster_id, namespace, hpa_name)
@@ -1465,8 +1524,8 @@ async def delete_hpa(cluster_id: int, namespace: str, hpa_name: str, user=Depend
 
 
 @router.post("/clusters/{cluster_id}/workloads/rollout")
-async def rollout_workload(cluster_id: int, payload: dict, user=Depends(require_operator)):
-    """回滚/重启（action=restart|undo，revision 用于 undo）"""
+async def rollout_workload(cluster_id: int, payload: dict, user=Depends(require_any_user)):
+    """回滚/重启（action=restart|undo，revision 用于 undo，需集群/项目 operate 权限）"""
     kind = payload.get("kind", "")
     namespace = payload.get("namespace", "")
     name = payload.get("name", "")
@@ -1484,7 +1543,7 @@ async def rollout_workload(cluster_id: int, payload: dict, user=Depends(require_
 
 @router.post("/clusters/{cluster_id}/namespaces/{namespace}/workloads/{kind}/{name}/rollback")
 async def rollback_workload(cluster_id: int, namespace: str, kind: str, name: str,
-                            payload: dict, user=Depends(require_operator)):
+                            payload: dict, user=Depends(require_any_user)):
     """工作负载回滚执行通道（等价 kubectl rollout undo，仅 deployment）。
 
     body: {to_revision: int}（0 = 回滚到上一个 revision）
@@ -1536,8 +1595,10 @@ async def rollback_workload(cluster_id: int, namespace: str, kind: str, name: st
 
 
 @router.post("/clusters/{cluster_id}/workloads/recreate")
-async def recreate_workload(cluster_id: int, payload: dict, user=Depends(require_operator)):
-    """重新创建服务（deployment=先建新后删旧；statefulset/daemonset=滚动重启）"""
+async def recreate_workload(cluster_id: int, payload: dict, user=Depends(require_any_user)):
+    """重新创建服务（deployment=先建新后删旧；statefulset/daemonset=滚动重启；仅超级管理员可用）"""
+    if denied := _deny_non_admin(user, "仅超级管理员允许重新创建工作负载"):
+        return denied
     kind = payload.get("kind", "")
     namespace = payload.get("namespace", "")
     name = payload.get("name", "")
@@ -1561,7 +1622,7 @@ async def rollout_history(cluster_id: int, namespace: str, name: str, user=Depen
 
 
 @router.post("/clusters/{cluster_id}/workloads/probe")
-async def update_probe(cluster_id: int, payload: dict, user=Depends(require_operator)):
+async def update_probe(cluster_id: int, payload: dict, user=Depends(require_any_user)):
     """探针便捷编辑（liveness/readiness/startup）"""
     namespace = payload.get("namespace", "")
     name = payload.get("name", "")
@@ -1575,7 +1636,7 @@ async def update_probe(cluster_id: int, payload: dict, user=Depends(require_oper
 
 @router.post("/clusters/{cluster_id}/workloads/{kind}/{namespace}/{name}/image")
 async def update_workload_image(cluster_id: int, kind: str, namespace: str, name: str, payload: dict,
-                                user=Depends(require_operator)):
+                                user=Depends(require_any_user)):
     """更新工作负载容器镜像（R3 镜像更新核心）：取 YAML → 改 image → apply"""
     if denied := await _deny_cluster(user, cluster_id, namespace, required="operate"):
         return denied
@@ -1639,7 +1700,7 @@ def build_schedule_doc(doc: dict, node: str) -> tuple[dict, dict]:
 
 @router.post("/clusters/{cluster_id}/workloads/{kind}/{namespace}/{name}/schedule")
 async def schedule_workload(cluster_id: int, kind: str, namespace: str, name: str, payload: dict,
-                            user=Depends(require_operator)):
+                            user=Depends(require_any_user)):
     """把工作负载调度到指定节点（pod template 加 nodeSelector[kubernetes.io/hostname]）。
 
     body: { node: str, preview?: bool }
@@ -1807,7 +1868,7 @@ async def _load_workload_doc(cluster_id: int, kind: str, namespace: str, name: s
 
 @router.post("/clusters/{cluster_id}/workloads/{kind}/{namespace}/{name}/mounts")
 async def add_workload_mount(cluster_id: int, kind: str, namespace: str, name: str,
-                            payload: dict, user=Depends(require_operator)):
+                            payload: dict, user=Depends(require_any_user)):
     """给工作负载（Deployment/StatefulSet/DaemonSet）的 Pod 配置 配置字典/密钥/PVC。
 
     body: mode=volume|env（默认 volume）
@@ -1941,7 +2002,7 @@ async def add_workload_mount(cluster_id: int, kind: str, namespace: str, name: s
 async def remove_workload_mount(cluster_id: int, kind: str, namespace: str, name: str,
                                 volume_name: str = "", source_name: str = "", mode: str = "volume",
                                 container: str = "", mount_path: str = "",
-                                user=Depends(require_operator)):
+                                user=Depends(require_any_user)):
     """移除挂载/环境变量注入。
 
     mode=volume（默认）：按 volume_name 删各容器 volumeMount；若无容器引用该卷则一并删掉 volume。
@@ -2030,7 +2091,7 @@ def _find_container(tmpl: dict, cname: str):
 
 @router.post("/clusters/{cluster_id}/workloads/{kind}/{namespace}/{name}/env")
 async def upsert_env(cluster_id: int, kind: str, namespace: str, name: str,
-                    payload: dict, user=Depends(require_operator)):
+                    payload: dict, user=Depends(require_any_user)):
     """新增/编辑单个环境变量（env）。
 
     body: container, name, old_name?(改名时传旧名), value?, value_from?{type:configMap|secret|field|resource, name?, key?, field_path?, resource?}
@@ -2082,7 +2143,7 @@ async def upsert_env(cluster_id: int, kind: str, namespace: str, name: str,
 
 @router.put("/clusters/{cluster_id}/workloads/{kind}/{namespace}/{name}/env")
 async def replace_env(cluster_id: int, kind: str, namespace: str, name: str,
-                      payload: dict, user=Depends(require_operator)):
+                      payload: dict, user=Depends(require_any_user)):
     """批量替换某容器的环境变量批量编辑器用）。
 
     body: container, envs:[{name, value?, value_from?{type,name,key,field_path,resource}}]
@@ -2142,7 +2203,7 @@ async def replace_env(cluster_id: int, kind: str, namespace: str, name: str,
 
 @router.delete("/clusters/{cluster_id}/workloads/{kind}/{namespace}/{name}/env")
 async def delete_env(cluster_id: int, kind: str, namespace: str, name: str,
-                     container: str, var_name: str, user=Depends(require_operator)):
+                     container: str, var_name: str, user=Depends(require_any_user)):
     """删除单个环境变量（env）"""
     if denied := await _deny_cluster(user, cluster_id, namespace, required="operate"):
         return denied
@@ -2169,7 +2230,7 @@ async def delete_env(cluster_id: int, kind: str, namespace: str, name: str,
 
 @router.put("/clusters/{cluster_id}/workloads/{kind}/{namespace}/{name}/mounts")
 async def edit_workload_mount(cluster_id: int, kind: str, namespace: str, name: str,
-                              payload: dict, user=Depends(require_operator)):
+                              payload: dict, user=Depends(require_any_user)):
     """编辑某个卷的挂载：容器内路径/子路径/只读/目标容器，或卷来源。
 
     body: volume_name(必填), mount_path?, sub_path?(传空串=清除), read_only?,
@@ -2273,7 +2334,7 @@ _ISO_SUFFIX = "-ALERT"
 
 
 @router.post("/clusters/{cluster_id}/namespaces/{namespace}/pods/{pod_name}/isolate")
-async def isolate_pod(cluster_id: int, namespace: str, pod_name: str, payload: dict, user=Depends(require_operator)):
+async def isolate_pod(cluster_id: int, namespace: str, pod_name: str, payload: dict, user=Depends(require_any_user)):
     """Pod 隔离（R8）：把可用的 app 类标签改为 <原值>-ALERT，脱离 Service 流量、保留现场排查。
 
     兼容普通 `app` 与 k8s 推荐的 `app.kubernetes.io/name` 等标签键（按优先级取第一个存在的）。
@@ -2310,7 +2371,7 @@ async def isolate_pod(cluster_id: int, namespace: str, pod_name: str, payload: d
 
 @router.post("/clusters/{cluster_id}/namespaces/{namespace}/pods/{pod_name}/unisolate")
 async def unisolate_pod(cluster_id: int, namespace: str, pod_name: str, payload: dict | None = None,
-                        user=Depends(require_operator)):
+                        user=Depends(require_any_user)):
     """取消 Pod 隔离：把带 -ALERT 后缀的 app 类标签恢复为原值（回到 Service 流量）。"""
     if denied := await _deny_cluster(user, cluster_id, namespace, required="operate"):
         return denied
@@ -2541,6 +2602,8 @@ async def diagnose_node(cluster_id: int, node_name: str, fault_type: str = "", u
 
 @router.post("/clusters/{cluster_id}/nodes/{node_name}/cordon")
 async def cordon_node(cluster_id: int, node_name: str, user=Depends(require_operator)):
+    if denied := _deny_non_admin(user, "仅超级管理员允许操作集群节点"):
+        return denied
     if denied := await _deny_cluster(user, cluster_id, required="operate"):
         return denied
     r = await executor_client.acall(executor_client.execute_command, cluster_id, "", f"cordon {node_name}")
@@ -2551,6 +2614,8 @@ async def cordon_node(cluster_id: int, node_name: str, user=Depends(require_oper
 
 @router.post("/clusters/{cluster_id}/nodes/{node_name}/uncordon")
 async def uncordon_node(cluster_id: int, node_name: str, user=Depends(require_operator)):
+    if denied := _deny_non_admin(user, "仅超级管理员允许操作集群节点"):
+        return denied
     if denied := await _deny_cluster(user, cluster_id, required="operate"):
         return denied
     r = await executor_client.acall(executor_client.execute_command, cluster_id, "", f"uncordon {node_name}")
@@ -2562,6 +2627,8 @@ async def uncordon_node(cluster_id: int, node_name: str, user=Depends(require_op
 @router.post("/clusters/{cluster_id}/nodes/batch")
 async def batch_node_op(cluster_id: int, payload: dict, user=Depends(require_operator)):
     """批量 cordon/uncordon。body: {op: cordon|uncordon, names: [node...]}"""
+    if denied := _deny_non_admin(user, "仅超级管理员允许操作集群节点"):
+        return denied
     if denied := await _deny_cluster(user, cluster_id, required="operate"):
         return denied
     op = (payload.get("op") or "").strip()
@@ -2619,6 +2686,8 @@ async def set_node_labels(cluster_id: int, node_name: str, payload: dict, user=D
     body: {"labels": {"k": "v"}, "force": false}
     保留域（*.kubernetes.io）默认拒绝，force=true 才允许。
     """
+    if denied := _deny_non_admin(user, "仅超级管理员允许操作集群节点"):
+        return denied
     if denied := await _deny_cluster(user, cluster_id, required="operate"):
         return denied
     if not _NODE_NAME_RE.match(node_name or ""):
@@ -2676,6 +2745,8 @@ async def set_node_taints(cluster_id: int, node_name: str, payload: dict, user=D
 
     保留域（*.kubernetes.io，如 disk-pressure/not-ready）一律拒绝：那是 kubelet 根据实际情况自动加的。
     """
+    if denied := _deny_non_admin(user, "仅超级管理员允许操作集群节点"):
+        return denied
     if denied := await _deny_cluster(user, cluster_id, required="operate"):
         return denied
     if not _NODE_NAME_RE.match(node_name or ""):
@@ -2752,6 +2823,8 @@ async def isolate_node(cluster_id: int, node_name: str, payload: dict | None = N
 
     body: {"reason": "磁盘告警-待处理", "taint": true}
     """
+    if denied := _deny_non_admin(user, "仅超级管理员允许操作集群节点"):
+        return denied
     if denied := await _deny_cluster(user, cluster_id, required="operate"):
         return denied
     if not _NODE_NAME_RE.match(node_name or ""):
@@ -2793,6 +2866,8 @@ async def isolate_node(cluster_id: int, node_name: str, payload: dict | None = N
 @router.post("/clusters/{cluster_id}/nodes/{node_name}/unisolate")
 async def unisolate_node(cluster_id: int, node_name: str, user=Depends(require_operator)):
     """解除隔离：uncordon + 去掉隔离标记（及平台加的污点，如存在）"""
+    if denied := _deny_non_admin(user, "仅超级管理员允许操作集群节点"):
+        return denied
     if denied := await _deny_cluster(user, cluster_id, required="operate"):
         return denied
     if not _NODE_NAME_RE.match(node_name or ""):
@@ -2904,6 +2979,8 @@ async def node_drain_preview(cluster_id: int, node: str, user=Depends(require_an
 @router.post("/clusters/{cluster_id}/nodes/{node}/drain")
 async def node_drain(cluster_id: int, node: str, payload: dict, user=Depends(require_operator)):
     """执行节点排空：cordon + 驱逐该节点上的 Pod（PDB 感知，跳过 DaemonSet/mirror）。需 confirm=true。"""
+    if denied := _deny_non_admin(user, "仅超级管理员允许操作集群节点"):
+        return denied
     if denied := await _deny_cluster(user, cluster_id, required="operate"):
         return denied
     if not (payload or {}).get("confirm"):

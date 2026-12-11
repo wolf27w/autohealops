@@ -1,8 +1,9 @@
 // 处理记录页：任务+审批合并，展示告警处理闭环（处理方式 + 审核人）+ 一键回滚
 import { envLabel, envColor } from '../utils/env'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Table, Tag, Select, Space, Button, Popconfirm, message } from 'antd'
-import { getRepairRecords, rollbackExecution } from '../services/api'
+import { getProjectResources, getRepairRecords, rollbackExecution } from '../services/api'
+import { useProject } from '../components/ProjectContext'
 import SeverityTag from '../components/SeverityTag'
 
 const handleTypeColor: Record<string, string> = {
@@ -24,6 +25,8 @@ interface ExecutionStep {
 }
 interface RepairRecord {
   alert_id: number
+  cluster_id?: number | null
+  namespace?: string | null
   handle_type?: string
   rollbackable?: boolean
   plan_id?: number
@@ -39,16 +42,48 @@ const stepStatusColor: Record<string, string> = {
 }
 
 export default function ProcessingRecords() {
+  const { viewMode, activeProjectId } = useProject()
   const [records, setRecords] = useState<RepairRecord[]>([])
   const [handleType, setHandleType] = useState<string>()
   const [loading, setLoading] = useState(false)
   const [rollingId, setRollingId] = useState<number | null>(null)
 
-  const load = () => {
+  const load = useCallback(async () => {
+    if (viewMode === 'project' && !activeProjectId) {
+      setRecords([])
+      return
+    }
     setLoading(true)
-    getRepairRecords().then((d) => setRecords(d as RepairRecord[])).finally(() => setLoading(false))
-  }
-  useEffect(load, [])
+    try {
+      if (viewMode === 'project' && activeProjectId) {
+        const [allRecords, projectRes] = await Promise.all([
+          getRepairRecords() as Promise<RepairRecord[]>,
+          getProjectResources(activeProjectId),
+        ])
+        const bindings = projectRes?.cluster_ns ?? []
+        const allowedClusterNs = new Set(bindings.map((b) => `${b.cluster_id}::${b.namespace}`))
+        const allowedNamespaces = new Set(bindings.map((b) => b.namespace))
+        const scoped = (allRecords || []).filter((r) => {
+          const ns = r.namespace
+          if (!ns) return false
+          if (r.cluster_id !== undefined && r.cluster_id !== null) {
+            return allowedClusterNs.has(`${r.cluster_id}::${ns}`)
+          }
+          return allowedNamespaces.has(ns)
+        })
+        setRecords(scoped)
+      } else {
+        const d = await getRepairRecords()
+        setRecords((d as RepairRecord[]) || [])
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [viewMode, activeProjectId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
 
   const handleRollback = async (planId: number) => {
     setRollingId(planId)

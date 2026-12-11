@@ -42,7 +42,7 @@ async def get_ticket_stats(year: int | None = None, user=Depends(require_any_use
 
 @router.post("")
 async def create_ticket(payload: dict, idempotency_key: str = Header("", alias="Idempotency-Key"),
-                       user=Depends(require_operator)):
+                       user=Depends(require_any_user)):
     """手动建单（支持 Idempotency-Key：重复请求返回首次结果）"""
     from app.services import idempotency_service
     key = idempotency_service.normalize_key(idempotency_key)
@@ -70,7 +70,7 @@ async def create_ticket(payload: dict, idempotency_key: str = Header("", alias="
 
 
 @router.post("/from-alert/{alert_id}")
-async def create_from_alert(alert_id: int, user=Depends(require_operator)):
+async def create_from_alert(alert_id: int, user=Depends(require_any_user)):
     """告警转工单（不改动告警状态）"""
     r = await ticket_service.create_from_alert(alert_id, user)
     if not r.get("ok"):
@@ -81,7 +81,7 @@ async def create_from_alert(alert_id: int, user=Depends(require_operator)):
 
 
 @router.post("/from-approval/{approval_id}")
-async def create_from_approval(approval_id: int, user=Depends(require_operator)):
+async def create_from_approval(approval_id: int, user=Depends(require_any_user)):
     """审批转工单（不改动审批状态）"""
     r = await ticket_service.create_from_approval(approval_id, user)
     if not r.get("ok"):
@@ -92,12 +92,14 @@ async def create_from_approval(approval_id: int, user=Depends(require_operator))
 
 
 @router.post("/{ticket_id}/request-approval")
-async def request_ticket_approval(ticket_id: int, payload: dict, user=Depends(require_operator)):
+async def request_ticket_approval(ticket_id: int, payload: dict, user=Depends(require_any_user)):
     """F2：工单发起审批（biz_type=ticket），并发后工单置 pending_approval。"""
     async with async_session() as session:
         ticket = await session.get(Ticket, ticket_id)
     if not ticket:
         return {"code": 404, "message": "工单不存在", "data": None}
+    if not await ticket_service._check_can_operate(ticket, user):
+        return {"code": 403, "message": "无权操作该工单", "data": None}
     if ticket.status in ("resolved", "closed", "rejected"):
         return {"code": 400, "message": f"工单状态 {ticket.status} 不允许发起审批", "data": None}
     result = await approval_engine_service.create_generic(
@@ -123,6 +125,9 @@ async def list_ticket_approvals(ticket_id: int, user=Depends(require_any_user)):
     """工单关联的审批单（biz_type=ticket）。"""
     from sqlalchemy import select
     async with async_session() as session:
+        ticket = await session.get(Ticket, ticket_id)
+        if ticket and not await ticket_service._check_visible(ticket, user):
+            return {"code": 403, "message": "无权限访问该工单", "data": None}
         rows = list((await session.execute(
             select(Approval).where(Approval.biz_type == "ticket", Approval.biz_id == ticket_id)
             .order_by(Approval.id.desc())
@@ -168,7 +173,7 @@ async def get_ticket(ticket_id: int, user=Depends(require_any_user)):
 
 
 @router.patch("/{ticket_id}")
-async def update_ticket(ticket_id: int, payload: dict, user=Depends(require_operator)):
+async def update_ticket(ticket_id: int, payload: dict, user=Depends(require_any_user)):
     """更新工单：状态流转 / 优先级 / 标题 / 描述"""
     r = await ticket_service.update_ticket(ticket_id, payload, user)
     if not r.get("ok"):
@@ -179,7 +184,7 @@ async def update_ticket(ticket_id: int, payload: dict, user=Depends(require_oper
 
 
 @router.post("/{ticket_id}/assign")
-async def assign_ticket(ticket_id: int, payload: dict, user=Depends(require_operator)):
+async def assign_ticket(ticket_id: int, payload: dict, user=Depends(require_any_user)):
     """指派处理人（assignee_id 为 0/null 表示取消指派）"""
     assignee_id = payload.get("assignee_id")
     r = await ticket_service.assign_ticket(ticket_id, assignee_id, user)
@@ -202,7 +207,7 @@ async def list_comments(ticket_id: int, user=Depends(require_any_user)):
 
 
 @router.post("/{ticket_id}/comments")
-async def add_comment(ticket_id: int, payload: dict, user=Depends(require_operator)):
+async def add_comment(ticket_id: int, payload: dict, user=Depends(require_any_user)):
     """新增留言"""
     r = await ticket_service.add_comment(ticket_id, payload.get("content", ""), user)
     if not r.get("ok"):

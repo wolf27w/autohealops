@@ -1,7 +1,7 @@
 // 主布局：Sider 菜单 + Header + Content（全屏 + 现代配色）
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Layout, Menu, Dropdown, Avatar, Space, Badge, Popover, Button, List, Empty, Tabs, theme, AutoComplete, Input, message } from 'antd'
+import { Layout, Menu, Dropdown, Avatar, Space, Badge, Popover, Button, List, Empty, Tabs, theme, AutoComplete, Input, Select, Segmented, message } from 'antd'
 import type { MenuProps } from 'antd'
 import {
   DashboardOutlined, ClusterOutlined, AlertOutlined, WarningOutlined,
@@ -12,7 +12,7 @@ import {
   MenuFoldOutlined, MenuUnfoldOutlined, DatabaseOutlined, MessageOutlined,
   ControlOutlined, SunOutlined, MoonOutlined, StopOutlined, DesktopOutlined, CalendarOutlined,
   CodeOutlined, RocketOutlined, AuditOutlined, NodeIndexOutlined,
-  AppstoreOutlined, ThunderboltOutlined,
+  ApiOutlined, AppstoreOutlined, ThunderboltOutlined,
   SearchOutlined, ReloadOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
@@ -20,8 +20,9 @@ import { getUnreadCount, getInAppMessages, markInAppRead, markAllInAppRead, getH
 import { getCurrentUser, isAdmin } from '../utils/auth'
 import { useThemeMode } from '../utils/theme'
 import { useGlobalRefresh } from './GlobalRefreshContext'
+import { useProject } from './ProjectContext'
 import {
-  NAV, OVERVIEW, visibleNav, matchNavKey, navOpenKeys, searchItems, flattenNav, needsHostGrant,
+  NAV, OVERVIEW, visibleNav, visibleProjectNav, matchNavKey, navOpenKeys, searchItems, flattenNav, needsHostGrant,
 } from '../constants/nav'
 import type { NavGroup } from '../constants/nav'
 
@@ -39,6 +40,7 @@ interface InAppMessage {
 const ICONS: Record<string, ReactNode> = {
   DashboardOutlined: <DashboardOutlined />,
   ClusterOutlined: <ClusterOutlined />,
+  ApiOutlined: <ApiOutlined />,
   AppstoreOutlined: <AppstoreOutlined />,
   DesktopOutlined: <DesktopOutlined />,
   DatabaseOutlined: <DatabaseOutlined />,
@@ -100,12 +102,17 @@ export default function MainLayout() {
       .then((d) => setHostGrant(!!(d?.groups ?? []).some((g) => g.my_role)))
       .catch(() => setHostGrant(false)) // 请求失败按「无授权」处理，不阻塞渲染
   }, [])
-  const navItems = visibleNav(user.role || 'viewer', { hostGrant: !!hostGrant })
+  const { viewMode, setViewMode, projects, activeProjectId, activeProject, setActiveProjectId } = useProject()
+  const isPlatformAdmin = user.role === 'admin'
+  const effectiveHostGrant = !!hostGrant || (viewMode === 'project' && (activeProject?.host_count ?? 0) > 0)
+  const projectRole = activeProject?.my_role ?? null
+  const navItems = visibleNav(user.role || 'viewer', { hostGrant: effectiveHostGrant, projectRole })
+  const projectNavItems = visibleProjectNav(user.role || 'viewer', { hostGrant: effectiveHostGrant, projectRole })
 
   // 直链拦截：命中「需要主机授权」页面且无授权 → 弹回首页（只提示一次，避免循环）
   const grantWarnedPath = useRef<string | null>(null)
   useEffect(() => {
-    if (hostGrant !== false) return // 未加载完 / 已授权 / admin 不拦截
+    if (hostGrant !== false || effectiveHostGrant) return // 未加载完 / 已授权 / 项目绑有主机 / admin 不拦截
     const leaf = flattenNav().find((n) => n.key === matchNavKey(location.pathname))
     if (leaf && needsHostGrant(leaf)) {
       if (grantWarnedPath.current !== location.pathname) {
@@ -115,7 +122,7 @@ export default function MainLayout() {
       navigate('/dashboard', { replace: true })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hostGrant, location.pathname])
+  }, [hostGrant, effectiveHostGrant, location.pathname])
 
   // 左侧菜单折叠（默认收起，记忆折叠状态）
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sider_collapsed') === '1')
@@ -268,7 +275,11 @@ export default function MainLayout() {
             theme="light"
             mode="inline"
             selectedKeys={[matchNavKey(location.pathname) ?? location.pathname]}
-            items={toMenuItems(navItems)}
+            items={
+              viewMode === 'project'
+                ? projectNavItems.map((n) => ({ key: n.key, icon: iconOf(n.icon), label: n.label }))
+                : toMenuItems(navItems)
+            }
             inlineIndent={18}
             onClick={({ key }) => navigate(key)}
             {...(collapsed ? {} : { openKeys, onOpenChange: handleOpenChange })}
@@ -282,6 +293,36 @@ export default function MainLayout() {
             <Button type="text" onClick={() => handleCollapse(!collapsed)}
               icon={collapsed ? <MenuUnfoldOutlined style={{ color: token.colorText, fontSize: 16 }} /> : <MenuFoldOutlined style={{ color: token.colorText, fontSize: 16 }} />} />
             <div style={{ fontSize: 16, fontWeight: 700, color: token.colorText }}>AutoHealOps 自愈平台</div>
+            {isPlatformAdmin && (
+              <Segmented
+                size="small"
+                value={viewMode}
+                onChange={(v) => {
+                  const next = v as 'platform' | 'project'
+                  setViewMode(next)
+                  navigate('/dashboard')
+                }}
+                options={[
+                  { label: '平台管理', value: 'platform' },
+                  { label: '项目工作台', value: 'project' },
+                ]}
+              />
+            )}
+            {viewMode === 'project' && (
+              <Select
+                size="small"
+                showSearch
+                optionFilterProp="label"
+                placeholder="选择项目"
+                style={{ width: 180 }}
+                value={activeProjectId ?? undefined}
+                onChange={(pid: number) => {
+                  setActiveProjectId(pid)
+                  navigate('/dashboard')
+                }}
+                options={projects.map((p) => ({ value: p.id, label: p.name }))}
+              />
+            )}
             <AutoComplete
               value={searchVal}
               options={searchOptions}
@@ -315,7 +356,7 @@ export default function MainLayout() {
             <Dropdown menu={userMenu}>
               <Space style={{ cursor: 'pointer' }}>
                 <Avatar size="small" style={{ background: 'linear-gradient(135deg,#34d399,#0d9488)' }} icon={<UserOutlined />} />
-                <span style={{ color: token.colorText }}>{user.username}（{user.role}）</span>
+                <span style={{ color: token.colorText }}>{user.username}{isPlatformAdmin ? '（管理员）' : ''}</span>
                 <DownOutlined style={{ color: token.colorTextSecondary, fontSize: 12 }} />
               </Space>
             </Dropdown>

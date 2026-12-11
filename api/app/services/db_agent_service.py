@@ -201,7 +201,7 @@ async def handle_db_metrics(cluster_id: int, rows: list[dict]) -> None:
                 for it in slow[:20]:
                     if not isinstance(it, dict):
                         continue
-                    text = str(it.get("sql_text") or "")[:2000]
+                    text = str(it.get("sql_text") or "")[:65535]
                     if not text:
                         continue
                     session.add(SlowSQLRecord(

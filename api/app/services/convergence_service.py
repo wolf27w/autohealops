@@ -117,7 +117,7 @@ async def converge(run_id: int, threshold: float = 80.0, apply: bool = False) ->
         return None
     incident_id = incident_id_for_run(run_id)
     evidence = await evidence_service.list_findings(incident_id=incident_id, page=1, page_size=500)
-    assessment = assess(evidence["items"], run.get("resource_type") or "")
+    assessment = assess(evidence["items"], run.get("resource_type") or "", threshold=threshold)
 
     applied = False
     if apply:

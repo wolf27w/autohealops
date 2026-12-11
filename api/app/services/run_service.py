@@ -267,13 +267,14 @@ async def append_step(run_id: int, agent: str, action: str, status: str = "runni
 
 
 async def finish_step(step_id: int, status: str = "done", result_summary: str | None = None,
-                      tokens: int | None = None, result: dict | None = None) -> dict | None:
+                      tokens: int | None = None, result: dict | None = None,
+                      run_id: int | None = None) -> dict | None:
     if status not in STEP_STATUSES:
         raise ValueError(f"status 仅支持 {', '.join(STEP_STATUSES)}")
     from app.services.agent_protocol import consume_tokens
     async with async_session() as session:
         s = await session.get(AgentStep, step_id)
-        if s is None:
+        if s is None or (run_id is not None and s.run_id != run_id):
             return None
         if tokens:
             try:

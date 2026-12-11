@@ -12,11 +12,12 @@ import {
   getHostGroupMembers, addHostGroupMember, removeHostGroupMember, getUsers,
   importHosts, getHostImportTemplate,
   listHostCredentials, createHostCredential, deleteHostCredential,
+  getProjectHosts,
 } from '../services/api'
 import type { HostItem, HostCheckResult, HostGroup, HostGroupMember, HostImportResult, HostCredentialItem } from '../services/api'
 import type { User } from '../types'
-import { HostCommandAuditPanel } from '../components/HostCommandAuditDrawer'
 import HostSessionListPanel from '../components/host/HostSessionListPanel'
+import { useProject } from '../components/ProjectContext'
 
 const STATUS: Record<string, { color: string; label: string }> = {
   online: { color: 'green', label: '在线' }, offline: { color: 'red', label: '离线' }, unknown: { color: 'default', label: '未知' },
@@ -32,6 +33,7 @@ const IMPORT_STATUS: Record<string, { color: string; label: string }> = {
 
 export default function HostManagement() {
   const navigate = useNavigate()
+  const { viewMode, activeProjectId } = useProject()
   const [hosts, setHosts] = useState<HostItem[]>([])
   const [groups, setGroups] = useState<HostGroup[]>([])
   const [ungroupedCount, setUngroupedCount] = useState(0)
@@ -84,20 +86,40 @@ export default function HostManagement() {
   )
 
   // 2026-11-23 R62：主机/分组/凭据管理统一入口权限 = 平台 admin 或任一分组的组 admin
-  const canManageHosts = isAdmin || groups.some((g) => g.my_role === 'admin')
+  const canManageHosts = viewMode !== 'project' && (isAdmin || groups.some((g) => g.my_role === 'admin'))
 
   const loadGroups = () => {
     getHostGroups().then((d) => { setGroups(d?.groups || []); setIsAdmin(!!d?.is_admin); setUngroupedCount(Number((d as unknown as { ungrouped_count?: number })?.ungrouped_count || 0)) }).catch(() => {})
   }
 
-  const load = () => {
+  const load = async () => {
     setLoading(true)
     const params: Record<string, unknown> = {}
     if (groupFilter === 'ungrouped') params.group_id = 0
     else if (groupFilter !== 'all') params.group_id = Number(groupFilter)
     if (sourceFilter) params.source = sourceFilter
     if (keyword.trim()) params.keyword = keyword.trim()
-    getHosts(params).then((d) => setHosts(d || [])).catch(() => {}).finally(() => setLoading(false))
+    try {
+      if (viewMode === 'project') {
+        if (!activeProjectId) {
+          setHosts([])
+          return
+        }
+        const [allHosts, bindings] = await Promise.all([
+          getHosts(params),
+          getProjectHosts(activeProjectId),
+        ])
+        const allowedIds = new Set((bindings || []).map((b) => b.host_id))
+        setHosts((allHosts || []).filter((h) => allowedIds.has(h.id)))
+      } else {
+        const d = await getHosts(params)
+        setHosts(d || [])
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { loadGroups() }, [])
@@ -111,7 +133,7 @@ export default function HostManagement() {
     return () => clearTimeout(t)
   }, [kwInput])
 
-  useEffect(() => { load() }, [groupFilter, sourceFilter, keyword])
+  useEffect(() => { load() }, [groupFilter, sourceFilter, keyword, viewMode, activeProjectId])
   useEffect(() => { loadCredentials() }, [])
 
   const openCreate = () => {
@@ -198,9 +220,13 @@ export default function HostManagement() {
 
   // 2026-11-26（老板）：没有未分组主机时，这个虚拟分类直接不出现（不让它占位/碍眼）
   const menuItems = [
-    { key: 'all', label: '全部主机' },
-    ...(ungroupedCount > 0 ? [{ key: 'ungrouped', label: `未分组（${ungroupedCount}）` }] : []),
-    ...groups.map((g) => ({ key: String(g.id), label: `${g.name}（${g.host_count}）` })),
+    ...(viewMode === 'project'
+      ? [{ key: 'all', label: `本项目主机（${hosts.length}）` }]
+      : [
+          { key: 'all', label: '全部主机' },
+          ...(ungroupedCount > 0 ? [{ key: 'ungrouped', label: `未分组（${ungroupedCount}）` }] : []),
+          ...groups.map((g) => ({ key: String(g.id), label: `${g.name}（${g.host_count}）` })),
+        ]),
   ]
 
   const groupOptions = createableGroups.map((g) => ({ value: g.id, label: g.name }))
@@ -243,7 +269,7 @@ export default function HostManagement() {
   const noPerm = !isAdmin && groups.length === 0
 
   return (
-    <Card size="small" title="节点管理"
+    <Card size="small" title="主机与虚拟机"
       extra={<Space>
         {!noPerm && <Button icon={<CodeOutlined />} onClick={() => window.open('/terminal', '_blank', 'noopener')}>Web 终端</Button>}
         <Button icon={<ReloadOutlined />} onClick={() => { load(); loadGroups() }}>刷新</Button>
@@ -311,19 +337,7 @@ export default function HostManagement() {
       </>
             ),
           },
-          // 命令审计 / 会话录制：仅平台管理员可见（老板 2026-11-18 口径）
-          ...(isAdmin ? [
-            {
-              key: 'audit',
-              label: '命令审计',
-              children: <HostCommandAuditPanel active={tab === 'audit'} />,
-            },
-            {
-              key: 'sessions',
-              label: '会话录制',
-              children: <HostSessionListPanel />,
-            },
-          ] : []),
+
         ]}
       />
 

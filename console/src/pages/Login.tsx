@@ -11,10 +11,27 @@ const REMEMBER_KEY = 'remembered_credentials'
 export default function Login() {
   const navigate = useNavigate()
   const [form] = Form.useForm()
+  const [ldapEnabled, setLdapEnabled] = useState(false)
   const [ldapLogin, setLdapLogin] = useState(false)
   const [remember, setRemember] = useState(() => {
     try { return !!localStorage.getItem(REMEMBER_KEY) } catch { return false }
   })
+
+  // 获取公开认证配置，判断后端是否开启 LDAP 登录
+  useEffect(() => {
+    let active = true
+    fetch('/api/v1/auth/config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (active) {
+          setLdapEnabled(Boolean(res?.data?.ldap_enabled))
+        }
+      })
+      .catch(() => {
+        if (active) setLdapEnabled(false)
+      })
+    return () => { active = false }
+  }, [])
 
   // 进入登录页时，若之前勾选过「记住密码」，自动回填账号密码
   useEffect(() => {
@@ -30,7 +47,7 @@ export default function Login() {
 
   const onFinish = async (values: { username: string; password: string }) => {
     try {
-      const data = await login({ ...values, auth_type: ldapLogin ? 'ldap' : 'local' })
+      const data = await login({ ...values, auth_type: ldapEnabled && ldapLogin ? 'ldap' : 'local' })
       localStorage.setItem('token', data.token)
       localStorage.setItem('user', JSON.stringify(data.user))
       // 记住密码：勾选则存，未勾选则清掉
@@ -97,9 +114,11 @@ export default function Login() {
             </Form.Item>
             <Form.Item style={{ marginBottom: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Checkbox checked={ldapLogin} onChange={(e) => setLdapLogin(e.target.checked)}>
-                  LDAP 登录
-                </Checkbox>
+                {ldapEnabled && (
+                  <Checkbox checked={ldapLogin} onChange={(e) => setLdapLogin(e.target.checked)}>
+                    LDAP 登录
+                  </Checkbox>
+                )}
                 <Checkbox checked={remember} onChange={(e) => setRemember(e.target.checked)}>
                   记住密码
                 </Checkbox>

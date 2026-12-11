@@ -117,3 +117,91 @@ async def quality_stats(days: int = 7) -> dict:
         "useful": useful, "useless": useless,
         "useful_rate": round(useful / judged * 100, 1) if judged else None,
     }
+
+
+async def submit_feedback_and_learn(
+    diagnosis_id: int,
+    is_accurate: bool,
+    corrected_root_cause: str = "",
+    corrected_solution: str = "",
+    operator: str = "",
+) -> dict:
+    """提交诊断准确性反馈，并在人工纠正根因时一键沉淀到知识库"""
+    import json
+    from app.services import knowledge_service
+
+    root_cause = (corrected_root_cause or "").strip()
+    solution = (corrected_solution or "").strip()
+
+    async with async_session() as session:
+        diag = (await session.execute(
+            select(AIDiagnosisResult).where(AIDiagnosisResult.id == diagnosis_id)
+        )).scalar_one_or_none()
+        if diag is None:
+            return {"ok": False, "message": "诊断记录不存在"}
+
+        diag.is_useful = 1 if is_accurate else -1
+        if is_accurate:
+            comment = "诊断准确"
+        else:
+            parts = []
+            if root_cause:
+                parts.append(f"纠正根因：{root_cause}")
+            if solution:
+                parts.append(f"纠正方案：{solution}")
+            comment = "；".join(parts) if parts else "诊断不准确"
+
+        session.add(AiFeedback(
+            alert_id=diag.alert_id,
+            diagnosis_id=diag.id,
+            rating=1 if is_accurate else -1,
+            comment=comment[:500],
+            username=(operator or "")[:50],
+        ))
+        tpl_id = diag.template_id
+        diag_json_raw = diag.diagnosis_json or ""
+        await session.commit()
+
+    if not is_accurate and tpl_id:
+        await _bump_template_invalid(tpl_id, "人工纠正诊断结果")
+
+    if is_accurate:
+        return {"ok": True, "learned": False}
+
+    if not root_cause:
+        return {"ok": True, "learned": False}
+
+    parsed: dict = {}
+    if diag_json_raw:
+        try:
+            loaded = json.loads(diag_json_raw)
+            if isinstance(loaded, dict):
+                parsed = loaded
+        except Exception:  # noqa: BLE001
+            parsed = {}
+
+    fault_type = str(
+        parsed.get("fault_type")
+        or parsed.get("title")
+        or parsed.get("category")
+        or f"diagnosis_{diagnosis_id}"
+    ).strip()
+
+    repair_steps = solution
+    if not repair_steps:
+        fallback_steps = parsed.get("repair_steps") or parsed.get("solution") or ""
+        if isinstance(fallback_steps, list):
+            repair_steps = "\n".join(str(s) for s in fallback_steps if s)
+        else:
+            repair_steps = str(fallback_steps).strip()
+
+    knowledge_id = await knowledge_service.add_knowledge(
+        fault_type=fault_type,
+        root_cause=root_cause,
+        repair_steps=repair_steps,
+        tags=f"feedback_corrected,diagnosis_{diagnosis_id}",
+        source="manual",
+        is_locked=False,
+    )
+    logger.info("诊断 %d 纠正反馈已沉淀知识库 knowledge_id=%s", diagnosis_id, knowledge_id)
+    return {"ok": True, "learned": True, "knowledge_id": knowledge_id}

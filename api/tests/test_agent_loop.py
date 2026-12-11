@@ -371,7 +371,7 @@ class TestTaskMemory(unittest.IsolatedAsyncioTestCase):
         ]
         text = await self._run(rows)
         self.assertIn("OOMKilled", text)
-        self.assertIn("已自愈", text)
+        self.assertIn("已治愈", text)
         self.assertIn("CrashLoopBackOff", text)
         self.assertIn("转工单", text)
 

@@ -18,8 +18,15 @@ from __future__ import annotations
 
 import re
 
-# 引号包裹的断言（4~80 字符，避免把短词误当断言）
-_QUOTED_RE = re.compile(r"[「『\"'`“]([^「」『』\"'`“”]{4,80})[」』\"'`”]")
+# 引号包裹的断言（4~80 字符，成对匹配，避免双引号内含单引号如 can't 时错配截断）
+_QUOTED_RE = re.compile(
+    r"「([^「」]{4,80})」"
+    r"|『([^『』]{4,80})』"
+    r"|“([^“”]{4,80})”"
+    r'|"([^"\n]{4,80})"'
+    r"|`([^`\n]{4,80})`"
+    r"|'([^'\n]{4,80})'"
+)
 # 异常类名（含全限定名）
 _EXC_RE = re.compile(r"[A-Za-z_][\w.]*(?:Exception|Error|Throwable)")
 
@@ -33,7 +40,7 @@ def _norm(text: str) -> str:
 def extract_claims(root_cause: str) -> tuple[list[str], list[str]]:
     """从结论里抽出可验证断言 → (引文列表, 异常类名列表)"""
     rc = root_cause or ""
-    quoted = [m.group(1).strip() for m in _QUOTED_RE.finditer(rc) if m.group(1).strip()]
+    quoted = [g.strip() for m in _QUOTED_RE.finditer(rc) for g in m.groups() if g and g.strip()]
     excs = [m.group(0) for m in _EXC_RE.finditer(rc)]
     # 去重保序
     def _dedup(xs):

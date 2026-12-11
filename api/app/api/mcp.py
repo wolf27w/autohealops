@@ -5,7 +5,9 @@
 - 鉴权：复用平台 JWT（Authorization: Bearer <token>，require_any_user）。
 - 工具：来自统一工具注册表 TOOL_REGISTRY（exec_in_pod/describe_pod/search_logs/get_pod_metrics/
         query_db_health/rag_search/get_hpa/get_deployment）。
-- 写类工具（permission=operate）经 MCP 调用同样执行；如需审批控制，后续可在 tools/call 加拦截。
+- 安全策略：只读工具（permission=readonly）经 Action Gateway 校验后直接执行；
+        写/变更类工具（permission!=readonly）严禁绕过审批直接执行，统一经
+        approval_engine_service.create_generic 创建 pending 审批单，审批通过后再执行。
 """
 import json
 
@@ -13,7 +15,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from app.middleware.permission import require_any_user
-from app.services import action_gateway
+from app.services import action_gateway, approval_engine_service
 from app.services.tool_registry import TOOL_REGISTRY, coerce_args, validate_args
 
 router = APIRouter(prefix="/mcp")
@@ -26,6 +28,7 @@ _CONTEXT_PARAMS = {
     "cluster_id": {"type": "integer", "description": "集群 ID（操作目标集群）"},
     "namespace": {"type": "string", "description": "命名空间"},
     "pod_name": {"type": "string", "description": "Pod 名"},
+    "project_id": {"type": "integer", "description": "项目 ID（写类工具发起审批时可选传入）"},
 }
 
 
@@ -107,6 +110,7 @@ async def mcp_endpoint(request: Request, user=Depends(require_any_user)):
 
         # ---- 统一动作网关（Action Gateway）：角色 + 资源级权限 + 审计 ----
         permission = td.get("permission", "readonly")
+        is_write_tool = permission != "readonly"
         try:
             if name == "query_db_health":
                 try:
@@ -124,24 +128,77 @@ async def mcp_endpoint(request: Request, user=Depends(require_any_user)):
                     cluster_id = int(cluster_id)
                 except (TypeError, ValueError):
                     return _resp(req_id, error={"code": -32602, "message": "cluster_id 非法"})
-                act = "mcp.tool.operate" if permission == "operate" else "mcp.tool.read"
+                context["cluster_id"] = cluster_id
+                act = "mcp.tool.operate" if is_write_tool else "mcp.tool.read"
                 await action_gateway.guard(
                     user, act, cluster_id=cluster_id, namespace=context.get("namespace", "") or ""
                 )
         except action_gateway.ActionDenied as e:
             return _resp(req_id, error={"code": -32003, "message": str(e)})
 
-        # 写类工具落审计（失败则拒绝执行，保证变更可追溯）
-        if permission == "operate":
+        # 写/变更类工具禁止绕过审批直接执行：先落审计，再创建统一审批单（pending）
+        if is_write_tool:
+            raw_project_id = arguments.get("project_id")
+            project_id = None
+            if raw_project_id is not None and raw_project_id != "":
+                try:
+                    project_id = int(raw_project_id)
+                except (TypeError, ValueError):
+                    return _resp(req_id, error={"code": -32602, "message": "project_id 非法"})
+
             try:
                 await action_gateway.audit(
                     user, "mcp.tool.operate",
                     cluster_id=context.get("cluster_id"),
                     namespace=context.get("namespace", "") or "",
-                    params={"tool": name, "args": args},
+                    params={"tool": name, "args": args, "mode": "approval_required"},
                 )
             except Exception as e:  # noqa: BLE001
                 return _resp(req_id, error={"code": -32000, "message": f"审计写入失败，已拒绝执行：{e}"})
+
+            target = {}
+            if context.get("cluster_id") is not None:
+                target["cluster_id"] = context["cluster_id"]
+            if context.get("namespace"):
+                target["namespace"] = context["namespace"]
+            if context.get("pod_name"):
+                target["pod_name"] = context["pod_name"]
+            if not target:
+                target = {"tool": name}
+
+            biz_type = "k8s_change" if "cluster_id" in target else "general"
+            approval_res = await approval_engine_service.create_generic(
+                biz_type=biz_type,
+                biz_id=None,
+                project_id=project_id,
+                target=target,
+                action=f"mcp.{name}",
+                params={"tool": name, "args": args},
+                risk="high",
+                user=user,
+                comment=f"MCP 写类工具 {name} 审批申请",
+            )
+            if not approval_res.get("ok"):
+                err_msg = approval_res.get("message") or "请通过统一审批单发起审批"
+                return _resp(
+                    req_id,
+                    error={
+                        "code": -32003,
+                        "message": f"写类工具 {name} 禁止绕过审批直接执行，无法自动创建审批单：{err_msg}",
+                    },
+                )
+
+            approval_id = approval_res.get("id")
+            payload = {
+                "approval_id": approval_id,
+                "status": approval_res.get("status", "pending"),
+                "tool": name,
+                "message": "已提交审批，等待审批通过后执行",
+            }
+            return _resp(req_id, result={
+                "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
+                "isError": False,
+            })
 
         try:
             r = await td["handler"](args, context)

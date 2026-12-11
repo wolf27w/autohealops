@@ -14,6 +14,27 @@ from app.services.decision_engine import evaluate_plan
 router = APIRouter(prefix="/api/v1/approvals")
 
 
+async def _can_view_approval(user, a: Approval, vis_pids: list[int] | None, alert: Alert | None = None) -> bool:
+    """校验用户是否可查看该审批单：admin 全量；非 admin 限所属项目 / 本人发起 / 本人审批 / 可见告警。"""
+    if getattr(user, "role", None) == "admin":
+        return True
+    username = getattr(user, "username", "") or ""
+    if a.requested_by and a.requested_by == username:
+        return True
+    try:
+        approvers = json.loads(a.approvers or "[]")
+        if isinstance(approvers, list) and username in approvers:
+            return True
+    except (TypeError, ValueError):
+        pass
+    if a.project_id is not None:
+        return vis_pids is None or int(a.project_id) in vis_pids
+    if alert is not None:
+        from app.services.user_permission_service import can_access_alert
+        return await can_access_alert(user, alert, required="read")
+    return False
+
+
 def _approval_target(a: Approval):
     """读取 target_json：兼容 {target,params} 包装与裸 target。"""
     try:
@@ -27,7 +48,7 @@ def _approval_target(a: Approval):
 
 @router.post("")
 async def create_approval(payload: dict, idempotency_key: str = Header("", alias="Idempotency-Key"),
-                         user=Depends(require_operator)):
+                         user=Depends(require_any_user)):
     """创建审批。
 
     - 传 `biz_type`（且无 plan_id）：走统一审批引擎（A2）
@@ -116,11 +137,21 @@ async def list_approvals(status: str | None = None, biz_type: str | None = None,
             aresult = await session.execute(select(Alert).where(Alert.id.in_(alert_ids)))
             alert_map = {x.id: x for x in aresult.scalars()}
 
+    # 非 admin 按项目/本人/可见告警收敛可见范围，防横向越权
+    vis_pids = None
+    if getattr(user, "role", None) != "admin":
+        from app.services.user_permission_service import visible_project_ids
+        vis_pids = await visible_project_ids(user)
+        if project_id is not None and (vis_pids is not None and int(project_id) not in vis_pids):
+            return {"code": 200, "message": "success", "data": {"items": [], "total": 0, "page": page, "page_size": page_size}}
+
     # 同一 pod（命名空间 + 资源名）去重，保留最新一张（id desc 首个即最新）
     seen: set = set()
     deduped: list[Approval] = []
     for a in approvals:
         al = alert_map.get(a.alert_id)
+        if not await _can_view_approval(user, a, vis_pids, al):
+            continue
         ns = al.namespace if al else ""
         res = al.resource_name if al else ""
         key = (ns, res) if (ns or res) else ("alert", a.alert_id or a.id)
@@ -176,7 +207,7 @@ async def update_comment_templates(payload: dict, user=Depends(require_admin)):
 
 
 @router.post("/batch-decide")
-async def batch_decide(payload: dict, user=Depends(require_operator)):
+async def batch_decide(payload: dict, user=Depends(require_any_user)):
     """批量审批：ids + action(approve|reject) + comment"""
     ids = payload.get("ids") or []
     action = payload.get("action", "")
@@ -193,7 +224,7 @@ async def batch_decide(payload: dict, user=Depends(require_operator)):
 
 
 @router.post("/{approval_id}/add-approver")
-async def add_approver(approval_id: int, payload: dict, user=Depends(require_operator)):
+async def add_approver(approval_id: int, payload: dict, user=Depends(require_any_user)):
     """加签：追加审批人"""
     username = (payload.get("username") or "").strip()
     if not username:
@@ -203,13 +234,115 @@ async def add_approver(approval_id: int, payload: dict, user=Depends(require_ope
 
 
 @router.post("/{approval_id}/transfer")
-async def transfer(approval_id: int, payload: dict, user=Depends(require_operator)):
+async def transfer(approval_id: int, payload: dict, user=Depends(require_any_user)):
     """转办：把审批转给指定用户"""
     to_username = (payload.get("to_username") or "").strip()
     if not to_username:
         return {"code": 400, "message": "to_username 不能为空", "data": None}
     r = await approval_service.transfer(approval_id, to_username, user.username, user.role == "admin")
     return {"code": 200 if r.get("ok") else 400, "message": "success" if r.get("ok") else r.get("reason", "失败"), "data": r}
+
+
+
+@router.get("/summary")
+async def approval_summary(
+    project_id: int | None = None,
+    year: int | None = None,
+    user=Depends(require_any_user),
+):
+    """工单与审批统一聚合统计（按自然年，排除已取消审批单，后端权威口径）。"""
+    from app.models import Ticket
+    from app.services import ticket_service
+
+    pending_app = {"pending", "approved", "executing", "failed"}
+    done_app = {"executed"}
+    pending_tkt = {"open", "processing", "pending", "in_progress", "pending_approval"}
+    done_tkt = {"resolved", "closed"}
+
+    is_admin = getattr(user, "role", None) == "admin"
+    username = getattr(user, "username", "") or ""
+    vis_pids = None
+    if not is_admin:
+        from app.services.user_permission_service import visible_project_ids
+        vis_pids = await visible_project_ids(user)
+        if project_id is not None and vis_pids is not None and int(project_id) not in vis_pids:
+            return {
+                "code": 200,
+                "message": "success",
+                "data": {
+                    "total": 0, "pending": 0, "done": 0, "rejected": 0,
+                    "approval_count": 0, "ticket_count": 0, "year": year,
+                },
+            }
+
+    async with async_session() as session:
+        aq = select(Approval).where(
+            Approval.kind != "manual_assist",
+            Approval.status != "cancelled",
+        ).order_by(Approval.id.desc())
+        if project_id is not None:
+            aq = aq.where(Approval.project_id == project_id)
+        all_apps = list((await session.execute(aq)).scalars())
+        alert_ids = [a.alert_id for a in all_apps if a.alert_id]
+        alert_map = {}
+        if alert_ids:
+            alert_map = {
+                x.id: x
+                for x in (await session.execute(select(Alert).where(Alert.id.in_(alert_ids)))).scalars()
+            }
+
+        # 与列表口径一致：同一 pod 去重 + 可见性过滤 + 按年过滤
+        seen: set = set()
+        vis_apps: list[Approval] = []
+        for a in all_apps:
+            al = alert_map.get(a.alert_id)
+            if not await _can_view_approval(user, a, vis_pids, al):
+                continue
+            ns = al.namespace if al else ""
+            res = al.resource_name if al else ""
+            key = (ns, res) if (ns or res) else ("alert", a.alert_id or a.id)
+            if key in seen:
+                continue
+            seen.add(key)
+            if year and not str(a.created_at or "").startswith(str(year)):
+                continue
+            vis_apps.append(a)
+
+        # 工单统计（非 admin 仅统计本人创建/指派）
+        tq = select(Ticket)
+        scope_cond = await ticket_service._scope_conditions(user)
+        if scope_cond is not None:
+            tq = tq.where(scope_cond)
+        all_tkts = list((await session.execute(tq)).scalars())
+        vis_tkts: list[Ticket] = []
+        for t in all_tkts:
+            if not is_admin:
+                if t.created_by != user.id and t.assignee_id != user.id:
+                    continue
+            if year and not str(t.created_at or "").startswith(str(year)):
+                continue
+            vis_tkts.append(t)
+
+    app_pending = sum(1 for a in vis_apps if a.status in pending_app)
+    app_done = sum(1 for a in vis_apps if a.status in done_app)
+    app_rejected = sum(1 for a in vis_apps if a.status == "rejected")
+    tkt_pending = sum(1 for t in vis_tkts if t.status in pending_tkt)
+    tkt_done = sum(1 for t in vis_tkts if t.status in done_tkt)
+    tkt_rejected = sum(1 for t in vis_tkts if t.status == "rejected")
+
+    return {
+        "code": 200,
+        "message": "success",
+        "data": {
+            "total": len(vis_apps) + len(vis_tkts),
+            "pending": app_pending + tkt_pending,
+            "done": app_done + tkt_done,
+            "rejected": app_rejected + tkt_rejected,
+            "approval_count": len(vis_apps),
+            "ticket_count": len(vis_tkts),
+            "year": year,
+        },
+    }
 
 
 @router.get("/{approval_id}")
@@ -220,6 +353,11 @@ async def get_approval(approval_id: int, user=Depends(require_any_user)):
         alert = await session.get(Alert, a.alert_id) if (a and a.alert_id) else None
     if not a:
         return {"code": 404, "message": "审批不存在", "data": None}
+    if getattr(user, "role", None) != "admin":
+        from app.services.user_permission_service import visible_project_ids
+        vis_pids = await visible_project_ids(user)
+        if not await _can_view_approval(user, a, vis_pids, alert):
+            return {"code": 403, "message": "无权查看该审批单", "data": None}
     return {"code": 200, "message": "success", "data": {
         "approval": {"id": a.id, "plan_id": a.plan_id, "alert_id": a.alert_id, "kind": a.kind,
                      "biz_type": a.biz_type, "biz_id": a.biz_id, "project_id": a.project_id,
@@ -236,7 +374,7 @@ async def get_approval(approval_id: int, user=Depends(require_any_user)):
 
 
 @router.post("/{approval_id}/decide")
-async def decide(approval_id: int, payload: dict, user=Depends(require_operator)):
+async def decide(approval_id: int, payload: dict, user=Depends(require_any_user)):
     """平台内审批（action=approve|reject；approve 可指定 execute_mode=immediate|scheduled + scheduled_at）"""
     action = payload.get("action", "")
     comment = payload.get("comment", "")
@@ -270,13 +408,14 @@ async def cancel_approval(approval_id: int, payload: dict, user=Depends(require_
 
 
 @router.post("/{approval_id}/execute")
-async def execute_approval(approval_id: int, user=Depends(require_operator)):
+async def execute_approval(approval_id: int, user=Depends(require_any_user)):
     """手动触发已通过审批的执行（执行器幂等，重复调用不会二次执行）。"""
     async with async_session() as session:
         a = await session.get(Approval, approval_id)
     if not a:
         return {"code": 404, "message": "审批不存在", "data": None}
-    if user.role != "admin" and a.requested_by != user.username:
-        return {"code": 403, "message": "仅申请人或管理员可触发执行", "data": None}
+    is_mgr = await approval_service._is_admin_or_project_manager(user, a.project_id)
+    if not is_mgr and a.requested_by != user.username:
+        return {"code": 403, "message": "仅申请人、项目管理员或超级管理员可触发执行", "data": None}
     status = await approval_engine_service.execute_approval(approval_id)
     return {"code": 200, "message": "success", "data": {"status": status}}

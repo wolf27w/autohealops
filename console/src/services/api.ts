@@ -1490,6 +1490,17 @@ export interface ApprovalCenterQuery {
 }
 export const listApprovalCenter = (params?: ApprovalCenterQuery) =>
   http.get<PageResult<ApprovalListItem>>('/approvals', { params })
+export interface ApprovalSummary {
+  total: number
+  pending: number
+  done: number
+  rejected: number
+  approval_count: number
+  ticket_count: number
+  year?: number | null
+}
+export const getApprovalSummary = (params?: { project_id?: number; year?: number }) =>
+  http.get<ApprovalSummary>('/approvals/summary', { params })
 export const getApprovalDetail = (id: number) => http.get<ApprovalDetailData>(`/approvals/${id}`)
 export const cancelApproval = (id: number, reason = '') =>
   http.post<{ status: string }>(`/approvals/${id}/cancel`, { reason })

@@ -16,12 +16,15 @@ import time
 from sqlalchemy import select, update
 
 from app.core.database import async_session
+from app.core.logging import get_logger
+
+logger = get_logger("api-server.approval_engine")
 from app.core.security import generate_trace_id
 from app.models import Approval, DbApprovalRequest, Ticket, User
 from app.services import approval_service, audit_service
 from app.services.user_permission_service import check_permission, get_project_role
 
-BIZ_TYPES = ("alert_repair", "db_change", "k8s_change", "vm_change", "ticket", "app_release", "manual_assist")
+BIZ_TYPES = ("alert_repair", "db_change", "k8s_change", "vm_change", "ticket", "app_release", "manual_assist", "general")
 RISK_LEVELS = ("low", "medium", "high", "critical")
 
 
@@ -42,9 +45,15 @@ def next_state(state: str, event: str) -> str:
         ("pending", "approve"): "approved",
         ("pending", "reject"): "rejected",
         ("pending", "cancel"): "cancelled",
+        ("approved", "execute_start"): "executing",
         ("approved", "execute_ok"): "executed",
         ("approved", "execute_fail"): "failed",
         ("approved", "cancel"): "cancelled",
+        ("executing", "execute_ok"): "executed",
+        ("executing", "execute_fail"): "failed",
+        ("failed", "execute_start"): "executing",
+        ("executing", "cancel"): "cancelled",
+        ("failed", "cancel"): "cancelled",
     }
     return transitions.get((state, event), state)
 
@@ -88,22 +97,26 @@ async def create_generic(biz_type: str, biz_id: int | None, project_id: int | No
     if not (action or "").strip():
         return {"ok": False, "code": 422, "message": "action 必填"}
 
-    # 权限：项目内 operate；target 无法映射资源时仅 admin
+    # 权限（放宽提交，严控审批）：
+    # 用户发起审批本来就是为了申请超出自身直接操作权限的动作，因此只要求是项目成员或对目标有只读权限即可提交。
     resource = target_resource(target)
     if resource is None:
-        # 工单/人工类审批没有集群/主机/DB 目标：按项目角色校验
-        if biz_type == "ticket" and project_id:
+        if user.role != "admin":
+            if not project_id:
+                return {"ok": False, "code": 400, "message": "project_id 必填"}
             role = await get_project_role(user, project_id)
-            if role not in ("operate", "manager"):
-                return {"ok": False, "code": 403, "message": "需要项目 operate 及以上权限"}
-        elif user.role != "admin":
-            return {"ok": False, "code": 422, "message": "target 需包含 app_id/db_conn_id/host_id/cluster_id 之一"}
+            if role not in ("read", "operate", "manager"):
+                return {"ok": False, "code": 403, "message": "仅项目成员可发起该项目的审批申请"}
     else:
         rtype, rid, ns = resource
         if not project_id and user.role != "admin":
             return {"ok": False, "code": 400, "message": "project_id 必填"}
-        if not await check_permission(user, project_id or 0, rtype, rid, "operate", namespace=ns):
-            return {"ok": False, "code": 403, "message": "无权对该目标发起审批"}
+        if user.role != "admin":
+            has_read = await check_permission(user, project_id or 0, rtype, rid, "read", namespace=ns)
+            if not has_read:
+                role = await get_project_role(user, project_id) if project_id else None
+                if role not in ("read", "operate", "manager"):
+                    return {"ok": False, "code": 403, "message": "无权对该目标发起审批"}
 
     # 幂等：同业务对象只允许一张 pending
     if biz_id is not None:
@@ -120,10 +133,32 @@ async def create_generic(biz_type: str, biz_id: int | None, project_id: int | No
 
     decision_level = 4 if risk in ("high", "critical") else 3
     required_level = 5 if decision_level >= 4 else 3
-    flow = await approval_service._load_default_flow(
-        (target or {}).get("cluster_id"), (target or {}).get("namespace")
-    )
-    flow_nodes, approvers, _duty = await approval_service._expand_flow(flow, decision_level, user)
+    approvers: list[str] = []
+    flow_nodes: list[dict] = []
+    flow = None
+    if project_id:
+        from app.models.project import UserProjectPermission
+        async with async_session() as session:
+            mgr_rows = (await session.execute(
+                select(User.username)
+                .join(UserProjectPermission, UserProjectPermission.user_id == User.id)
+                .where(
+                    UserProjectPermission.project_id == int(project_id),
+                    UserProjectPermission.permission == "manager",
+                )
+            )).scalars().all()
+            approvers = [u for u in mgr_rows if u and u != getattr(user, "username", "")]
+    if not approvers:
+        flow = await approval_service._load_default_flow(
+            (target or {}).get("cluster_id"), (target or {}).get("namespace")
+        )
+        flow_nodes, approvers, _duty = await approval_service._expand_flow(flow, decision_level, user)
+    if not approvers:
+        async with async_session() as session:
+            admins = (await session.execute(select(User.username).where(User.role == "admin"))).scalars().all()
+            approvers = [u for u in admins if u and u != getattr(user, "username", "")]
+    if not flow_nodes and approvers:
+        flow_nodes = [{"level": 1, "name": "项目管理员审批", "receivers": approvers, "approve_count": 1}]
     digest = params_hash(action, target, params)
     now_str = time.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -142,8 +177,8 @@ async def create_generic(biz_type: str, biz_id: int | None, project_id: int | No
             status="pending",
             required_level=required_level,
             approvers=json.dumps(approvers, ensure_ascii=False),
-            flow_id=flow.id if flow.id else None,
-            flow_name=flow.name,
+            flow_id=flow.id if (flow and flow.id) else None,
+            flow_name=(flow.name if flow else "项目管理员审批"),
             flow_nodes=json.dumps(flow_nodes, ensure_ascii=False),
             current_node_index=0,
             current_approver_index=0,
@@ -169,7 +204,7 @@ async def create_generic(biz_type: str, biz_id: int | None, project_id: int | No
         }, ensure_ascii=False),
     )
     return {"ok": True, "id": approval_id, "status": "pending", "params_hash": digest,
-            "flow": {"id": flow.id if flow.id else None, "name": flow.name, "current_node": 0}}
+            "flow": {"id": (flow.id if (flow and flow.id) else None), "name": (flow.name if flow else "项目管理员审批"), "current_node": 0}}
 
 
 async def decide(approval_id: int, user_id: int, action: str, comment: str = "",
@@ -195,9 +230,8 @@ async def decide(approval_id: int, user_id: int, action: str, comment: str = "",
         return await approval_service.reject(approval_id, user_id, comment)
 
     user_row = await _get_user(user_id)
-    deny = approval_service._check_approver_permission(
-        approval, username, is_admin=bool(user_row and user_row.role == "admin")
-    )
+    is_mgr = await approval_service._is_admin_or_project_manager(user_row, approval.project_id)
+    deny = approval_service._check_approver_permission(approval, username, is_admin=is_mgr)
     if deny:
         return deny
 
@@ -216,8 +250,11 @@ async def decide(approval_id: int, user_id: int, action: str, comment: str = "",
             current.comments = comment
             current.decided_at = time.strftime("%Y-%m-%d %H:%M:%S")
             await session.commit()
-            await _sync_ticket(current.biz_type, current.biz_id, "rejected")
+            # 工单审批被拒：回到 open（待重新处理），并写入操作留言
+            reject_note = f"审批被 {username} 拒绝" + (f"：{comment}" if comment else "")
+            await _sync_ticket(current.biz_type, current.biz_id, "open", note=reject_note, actor=username)
             await _audit_decide(current, "reject", username, comment)
+            await _update_im_card(approval_id, "rejected", username)
             return "rejected"
 
         approved_by = json.loads(current.approved_by or "[]")
@@ -230,31 +267,42 @@ async def decide(approval_id: int, user_id: int, action: str, comment: str = "",
         current.comments = comment
         if status == "approved":
             current.decided_at = time.strftime("%Y-%m-%d %H:%M:%S")
+            current.execute_mode = execute_mode or "immediate"
+            if execute_mode == "scheduled" and scheduled_at:
+                current.scheduled_at = scheduled_at
         await session.commit()
         await session.refresh(current)
 
     await _audit_decide(current, "approve", username, comment)
+    await _update_im_card(approval_id, status if status != "pending" else "partially_approved", username)
     if status == "approved":
-        asyncio.create_task(execute_approval(approval_id))
+        if execute_mode == "scheduled" and scheduled_at:
+            _schedule_approval_execution(approval_id, scheduled_at)
+        else:
+            asyncio.create_task(execute_approval(approval_id))
     return status
 
 
 async def cancel(approval_id: int, user_id: int, reason: str = "") -> str:
     user_row = await _get_user(user_id)
     username = user_row.username if user_row else str(user_id)
-    is_admin = bool(user_row and user_row.role == "admin")
     async with async_session() as session:
         current = (await session.execute(
             select(Approval).where(Approval.id == approval_id).with_for_update()
         )).scalar_one_or_none()
         if not current:
             return "not_found"
-        if current.status not in ("pending", "approved"):
+        if current.status not in ("pending", "approved", "executing", "failed", "rejected"):
             return "已处理"
-        if not is_admin and current.requested_by and current.requested_by != username:
+        is_mgr = await approval_service._is_admin_or_project_manager(user_row, current.project_id)
+        if not is_mgr and current.requested_by and current.requested_by != username:
             return "forbidden"
-        if current.executed_at:
+        if current.executed_at and current.status != "failed":
             return "已处理"
+        if (current.status in ("pending", "rejected", "failed")) and (is_mgr or (current.requested_by and current.requested_by == username)):
+            await session.delete(current)
+            await session.commit()
+            return "deleted"
         current.status = next_state(current.status, "cancel")
         current.result = (current.result or "") + f"\n取消原因：{reason}" if reason else current.result
         await session.commit()
@@ -270,11 +318,16 @@ async def cancel(approval_id: int, user_id: int, reason: str = "") -> str:
 async def execute_approval(approval_id: int) -> str:
     """执行已通过审批：校验 params_hash → 按 biz_type 分发 → executed/failed（条件更新幂等）。"""
     async with async_session() as session:
+        claimed = await session.execute(
+            update(Approval)
+            .where(Approval.id == approval_id, Approval.status.in_(("executing", "approved")))
+            .values(status="executing")
+        )
+        await session.commit()
+        if claimed.rowcount == 0:
+            row = await session.get(Approval, approval_id)
+            return "not_found" if not row else "已处理"
         approval = await session.get(Approval, approval_id)
-    if not approval:
-        return "not_found"
-    if approval.status != "approved":
-        return "已处理"
 
     target, params = parse_target(approval.target_json)
     expected = approval.params_hash or params_hash(approval.action, target, params)
@@ -299,7 +352,7 @@ async def _finish(approval_id: int, status: str, result: str) -> None:
     async with async_session() as session:
         changed = await session.execute(
             update(Approval)
-            .where(Approval.id == approval_id, Approval.status == "approved")
+            .where(Approval.id == approval_id, Approval.status.in_(("executing", "approved", "failed")))
             .values(status=status, result=result,
                     executed_at=time.strftime("%Y-%m-%d %H:%M:%S"))
         )
@@ -343,15 +396,56 @@ async def _get_user(user_id: int):
         return await session.get(User, user_id)
 
 
-async def _sync_ticket(biz_type: str, biz_id: int | None, status: str) -> None:
-    """F2：审批结果回写工单状态（approved 由 ticket 执行器推进）。"""
+async def _sync_ticket(
+    biz_type: str,
+    biz_id: int | None,
+    status: str,
+    note: str = "",
+    actor: str = "system",
+) -> None:
+    """F2：审批结果回写工单状态（approved 由 ticket 执行器推进；拒绝/取消回退 open 并留痕）。"""
     if biz_type != "ticket" or not biz_id:
         return
+    from app.models.ticket import TicketComment
     async with async_session() as session:
         ticket = await session.get(Ticket, int(biz_id))
         if ticket:
+            old_status = ticket.status
             ticket.status = status
+            if note or old_status != status:
+                content = note or f"状态流转：{old_status} → {status}"
+                session.add(TicketComment(
+                    ticket_id=ticket.id,
+                    author_name=actor or "system",
+                    content=content,
+                    comment_type="action",
+                ))
             await session.commit()
+
+
+def _schedule_approval_execution(approval_id: int, scheduled_at: str) -> None:
+    """定时执行通用审批单（审批通过后指定时间执行）。"""
+    from datetime import datetime as dt
+    from apscheduler.triggers.date import DateTrigger
+    from app.services.scheduler_service import scheduler
+    try:
+        run_time = dt.strptime(scheduled_at, "%Y-%m-%d %H:%M:%S")
+        scheduler.add_job(
+            execute_approval, DateTrigger(run_date=run_time),
+            args=[approval_id], id=f"generic_approval_exec_{approval_id}",
+            replace_existing=True, coalesce=True, max_instances=1,
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def _update_im_card(approval_id: int, status: str, username: str) -> None:
+    """回写群审批消息卡片状态（失败不阻断主流程）。"""
+    try:
+        from app.services.notification_service import update_approval_message
+        await update_approval_message(approval_id, status, username)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # ============ 执行器注册（A2-3） ============
@@ -376,15 +470,35 @@ async def _run_alert_repair(approval: Approval) -> str:
 
 @register("db_change")
 async def _run_db_change(approval: Approval) -> str:
-    from app.services import db_approval_service
-    if not approval.biz_id:
-        raise ValueError("biz_id 为空")
+    from app.services import db_access_service, db_approval_service
+    if approval.biz_id:
+        async with async_session() as session:
+            req = await session.get(DbApprovalRequest, int(approval.biz_id))
+        if not req:
+            raise ValueError(f"数据库审核单 {approval.biz_id} 不存在")
+        await db_approval_service.execute_request(req)
+        return f"数据库审核单 {approval.biz_id} 已执行"
+    # 统一审批入口直提：无 biz_id 时按 target.db_conn_id + params.sql 直接执行
+    target, params = parse_target(approval.target_json)
+    try:
+        conn_id = int(target.get("db_conn_id"))
+    except (TypeError, ValueError):
+        raise ValueError("target 缺少合法 db_conn_id")
+    sql_text = str(params.get("sql") or "").strip()
+    if not sql_text:
+        raise ValueError("params.sql 不能为空")
+    database = str(params.get("database") or target.get("database") or "").strip()
+    from app.models.db_connection import DBConnection
     async with async_session() as session:
-        req = await session.get(DbApprovalRequest, int(approval.biz_id))
-    if not req:
-        raise ValueError(f"数据库审核单 {approval.biz_id} 不存在")
-    await db_approval_service.execute_request(req)
-    return f"数据库审核单 {approval.biz_id} 已执行"
+        conn = await session.get(DBConnection, conn_id)
+    if not conn:
+        raise ValueError(f"数据库连接 {conn_id} 不存在")
+    from app.api.db_connections import _run_sql
+    res = await _run_sql(conn, sql_text, allow_write=True, database=database or None)
+    if isinstance(res, dict) and res.get("error"):
+        raise RuntimeError(f"SQL 执行失败：{str(res['error'])[:300]}")
+    affected = res.get("affected_rows", res.get("row_count", 0)) if isinstance(res, dict) else 0
+    return f"已在数据库 {conn.name} 执行 SQL（影响/返回 {affected} 行）"
 
 
 @register("ticket")
@@ -422,3 +536,8 @@ async def _run_vm_change(approval: Approval) -> str:
 async def _run_app_release(approval: Approval) -> str:
     from app.services import app_release_service
     return await app_release_service.execute(approval)
+
+
+@register("general")
+async def _run_general(approval: Approval) -> str:
+    return "通用申请已审批通过并留痕"

@@ -63,6 +63,7 @@ DEFAULT_AUTOMATION_POLICY = {
     "mode": "by_env",
     "thresholds": {"prod": CONFIDENCE_THRESHOLD_PROD, "test": CONFIDENCE_THRESHOLD_TEST},
     "actions": {},
+    "freeze_window": False,
 }
 
 
@@ -101,7 +102,21 @@ async def load_automation_policy() -> dict:
         except (TypeError, ValueError):
             thresholds[bucket] = DEFAULT_AUTOMATION_POLICY["thresholds"][bucket]
     actions = data.get("actions") if isinstance(data.get("actions"), dict) else {}
-    return {"mode": mode, "thresholds": thresholds, "actions": actions}
+    fw_raw = data.get("freeze_window", DEFAULT_AUTOMATION_POLICY["freeze_window"])
+    if isinstance(fw_raw, bool):
+        freeze_window = fw_raw
+    elif isinstance(fw_raw, str):
+        freeze_window = fw_raw.strip().lower() in ("1", "true", "yes", "on")
+    elif fw_raw is None:
+        freeze_window = bool(DEFAULT_AUTOMATION_POLICY["freeze_window"])
+    else:
+        freeze_window = bool(fw_raw)
+    return {
+        "mode": mode,
+        "thresholds": thresholds,
+        "actions": actions,
+        "freeze_window": freeze_window,
+    }
 
 
 def evaluate(
@@ -113,6 +128,7 @@ def evaluate(
     mode: str = "assist",
     thresholds: Optional[dict] = None,
     overrides: Optional[dict] = None,
+    freeze_window: bool = False,
 ) -> dict:
     """三条件闸门判定。
 
@@ -126,6 +142,12 @@ def evaluate(
     """
     reasons: list[str] = []
     env_norm = str(env or "").strip().lower()
+
+    def _auto_or_freeze(level: str) -> dict:
+        if freeze_window:
+            reasons.append("当前处于封网/变更冻结窗口，禁止自动执行，强制转项目管理员审批")
+            return {"decision": DECISION_APPROVE, "level": level, "reasons": reasons}
+        return {"decision": DECISION_AUTO, "level": level, "reasons": reasons}
     is_prod = env_norm in PROD_ENVS
     full = str(mode or "assist").strip().lower() == "full"
 
@@ -159,11 +181,11 @@ def evaluate(
         if ov == "auto":
             # auto 仍受置信度底线约束（生产缺置信度不自动执行，避免无依据乱动手）
             thr = _threshold_for(is_prod, thresholds)
-            if is_prod and not full and (confidence is None or _to_conf_or_none(confidence) is None):
-                reasons.append(f"授权矩阵 auto 但置信度缺失（生产阈值 {thr}），转人工")
+            if not full and (_to_conf_or_none(confidence) is None or _to_conf_or_none(confidence) < thr):
+                reasons.append(f"授权矩阵 auto 但置信度缺失、无效或低于阈值 {thr}，转人工")
                 return {"decision": DECISION_MANUAL, "level": "L2", "reasons": reasons}
             reasons.append(f"授权矩阵：动作 {action_key} 在{('生产' if is_prod else '测试')}环境允许自动执行")
-            return {"decision": DECISION_AUTO, "level": "L5", "reasons": reasons}
+            return _auto_or_freeze("L5")
 
     # 3. red → 生产/测试都要人批（full 模式下放行，仅留 forbidden 红线）
     if risk == "red" and not full:
@@ -171,7 +193,7 @@ def evaluate(
         return {"decision": DECISION_APPROVE, "level": "L3", "reasons": reasons}
     if risk == "red" and full:
         reasons.append(f"动作 {action_key} 风险 red，但 full 自动化模式放行自动执行")
-        return {"decision": DECISION_AUTO, "level": "L3", "reasons": reasons}
+        return _auto_or_freeze("L3")
 
     # 4. confidence 缺失或 < 阈值 → manual（full 模式不因置信度拦截）
     threshold = _threshold_for(is_prod, thresholds)
@@ -182,9 +204,8 @@ def evaluate(
                 f"置信度缺失（{env_label}阈值 {threshold}），转人工"
             )
             return {"decision": DECISION_MANUAL, "level": "L2", "reasons": reasons}
-        try:
-            conf = float(confidence)
-        except (TypeError, ValueError):
+        conf = _to_conf_or_none(confidence)
+        if conf is None:
             reasons.append(f"置信度不合法（{confidence!r}），转人工")
             return {"decision": DECISION_MANUAL, "level": "L2", "reasons": reasons}
         if conf < threshold:
@@ -208,7 +229,7 @@ def evaluate(
         reasons.append(
             f"动作 {action_key} 风险 yellow，且{cond}，可自动执行"
         )
-        return {"decision": DECISION_AUTO, "level": "L5", "reasons": reasons}
+        return _auto_or_freeze("L5")
 
     # 7. green
     if risk == "green":
@@ -218,7 +239,7 @@ def evaluate(
             )
             return {"decision": DECISION_APPROVE, "level": "L4", "reasons": reasons}
         reasons.append(f"动作 {action_key} 风险 green 且无用户感知，可自动执行")
-        return {"decision": DECISION_AUTO, "level": "L5", "reasons": reasons}
+        return _auto_or_freeze("L5")
 
     # 兜底：未知风险等级
     reasons.append(f"动作 {action_key} 风险等级未知（{risk!r}），转人工")

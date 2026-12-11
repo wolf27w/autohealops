@@ -24,6 +24,9 @@ from app.main import app  # noqa: E402
 # 显式白名单：无角色守卫且无标准用户鉴权，但**各有专属保护**（改动时需同步更新并说明）
 PUBLIC_ALLOWLIST = {
     ("POST", "/api/v1/auth/login"),                       # 登录入口
+    ("GET", "/api/v1/auth/config"),                       # 登录页公开配置（是否启用 LDAP，无敏感数据）
+    ("GET", "/api/v1/web-proxy/{cluster_id}/open/{proxy_key}"),               # 内部 _auth_user_from_request（Bearer/Cookie/Query JWT + 集群鉴权）
+    ("GET", "/api/v1/web-proxy/{cluster_id}/open/{proxy_key}/{sub_path:path}"),  # 同上
     ("GET", "/health"),                                   # 存活探针
     ("GET", "/ready"),                                    # 就绪探针
     ("GET", "/metrics"),                                  # 平台指标（Prometheus 抓取）

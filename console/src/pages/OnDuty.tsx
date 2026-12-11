@@ -5,12 +5,13 @@ import {
 } from 'antd'
 import { PlusOutlined, SwapOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
-import { canWrite } from '../utils/auth'
-import {
+import { canWrite, isAdmin } from '../utils/auth'
+import { useProject } from '../components/ProjectContext'
+import api, {
   getOnDuty, createOnDuty, updateOnDuty, deleteOnDuty,
   getHolidays, createHoliday, deleteHoliday,
   getDutyCalendar, getDutyOverrides, createDutyOverride, deleteDutyOverride,
-  getUsers,
+  getProjectUsers, getUsers,
 } from '../services/api'
 import type { DutyCalendarData, DutyCalendarDay, DutyOverrideItem, Holiday, OnDutySchedule, User } from '../types'
 
@@ -24,6 +25,7 @@ const fmt = (d: Dayjs) => d.format('YYYY-MM-DD')
 
 // ============ 排班规则 ============
 function ScheduleTab({ users, writable }: { users: User[]; writable: boolean }) {
+  const { viewMode, activeProjectId } = useProject()
   const [data, setData] = useState<OnDutySchedule[]>([])
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState(false)
@@ -32,13 +34,20 @@ function ScheduleTab({ users, writable }: { users: User[]; writable: boolean }) 
   const [form] = Form.useForm()
 
   const load = () => {
+    if (viewMode === 'project' && activeProjectId == null) {
+      setData([])
+      return
+    }
     setLoading(true)
-    getOnDuty()
+    const req = viewMode === 'project' && activeProjectId != null
+      ? (api.get('/on-duty', { params: { project_id: activeProjectId } }) as unknown as Promise<OnDutySchedule[]>)
+      : (getOnDuty() as Promise<OnDutySchedule[]>)
+    req
       .then((d) => setData((d as OnDutySchedule[]) ?? []))
       .catch(() => {})
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [viewMode, activeProjectId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const userOptions = useMemo(() => users.map((u) => ({ value: u.username, label: u.username })), [users])
 
@@ -59,7 +68,13 @@ function ScheduleTab({ users, writable }: { users: User[]; writable: boolean }) 
     const v = await form.validateFields()
     setSaving(true)
     try {
-      const payload = { ...v, user_ids: Array.isArray(v.user_ids) ? v.user_ids.join(',') : (v.user_ids || '') }
+      const payload: Record<string, unknown> = {
+        ...v,
+        user_ids: Array.isArray(v.user_ids) ? v.user_ids.join(',') : (v.user_ids || ''),
+      }
+      if (!editing && viewMode === 'project' && activeProjectId != null) {
+        payload.project_id = activeProjectId
+      }
       if (editing) await updateOnDuty(editing.id, payload)
       else await createOnDuty(payload)
       message.success('已保存')
@@ -142,19 +157,27 @@ function ScheduleTab({ users, writable }: { users: User[]; writable: boolean }) 
 
 // ============ 值班日历 ============
 function CalendarTab({ writable, onNewOverride }: { writable: boolean; onNewOverride: (date: string) => void }) {
+  const { viewMode, activeProjectId } = useProject()
   const [month, setMonth] = useState<Dayjs>(dayjs())
   const [days, setDays] = useState<DutyCalendarDay[]>([])
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
+    if (viewMode === 'project' && activeProjectId == null) {
+      setDays([])
+      return
+    }
     setLoading(true)
     const start = month.startOf('month').format('YYYY-MM-DD')
     const end = month.endOf('month').format('YYYY-MM-DD')
-    getDutyCalendar({ start, end })
+    const params = viewMode === 'project' && activeProjectId != null
+      ? { start, end, project_id: activeProjectId }
+      : { start, end }
+    getDutyCalendar(params)
       .then((d) => setDays((d as DutyCalendarData)?.days ?? []))
       .catch(() => {})
       .finally(() => setLoading(false))
-  }, [month])
+  }, [month, viewMode, activeProjectId])
 
   const dayMap: Record<string, DutyCalendarDay> = {}
   days.forEach((d) => { dayMap[d.date] = d })
@@ -194,7 +217,7 @@ function CalendarTab({ writable, onNewOverride }: { writable: boolean; onNewOver
 }
 
 // ============ 换班/代班 + 节假日 ============
-function OverridesTab({ users, writable, prefillDate, onPrefillConsumed }: { users: User[]; writable: boolean; prefillDate?: string; onPrefillConsumed?: () => void }) {
+function OverridesTab({ users, writable, holidayWritable, projectId, prefillDate, onPrefillConsumed }: { users: User[]; writable: boolean; holidayWritable: boolean; projectId?: number | null; prefillDate?: string; onPrefillConsumed?: () => void }) {
   const [overrides, setOverrides] = useState<DutyOverrideItem[]>([])
   const [holidays, setHolidays] = useState<Holiday[]>([])
   const [loading, setLoading] = useState(false)
@@ -246,7 +269,7 @@ function OverridesTab({ users, writable, prefillDate, onPrefillConsumed }: { use
     const v = await overrideForm.validateFields()
     setSavingOverride(true)
     try {
-      await createDutyOverride({ ...v, date: v.date ? fmt(v.date as Dayjs) : '' })
+      await createDutyOverride({ ...v, date: v.date ? fmt(v.date as Dayjs) : '', ...(projectId ? { project_id: projectId } : {}) })
       message.success('已登记换班/代班')
       setOverrideOpen(false)
       loadOverrides()
@@ -303,7 +326,7 @@ function OverridesTab({ users, writable, prefillDate, onPrefillConsumed }: { use
 
       <Card
         title="节假日"
-        extra={writable ? <Button type="primary" icon={<PlusOutlined />} onClick={() => { holidayForm.resetFields(); setHolidayOpen(true) }}>新增节假日</Button> : null}
+        extra={holidayWritable ? <Button type="primary" icon={<PlusOutlined />} onClick={() => { holidayForm.resetFields(); setHolidayOpen(true) }}>新增节假日</Button> : null}
       >
         <Table
           rowKey="id" loading={holidayLoading} dataSource={holidays} size="small"
@@ -312,7 +335,7 @@ function OverridesTab({ users, writable, prefillDate, onPrefillConsumed }: { use
           columns={[
             { title: '日期', dataIndex: 'date', width: 160 },
             { title: '名称', dataIndex: 'name' },
-            ...(writable ? [{
+            ...(holidayWritable ? [{
               title: '操作', width: 70,
               render: (_: unknown, r: Holiday) => (
                 <Popconfirm title="确认删除该节假日？" onConfirm={() => removeHoliday(r.id)}>
@@ -371,14 +394,29 @@ function OverridesTab({ users, writable, prefillDate, onPrefillConsumed }: { use
 
 // ============ 页面入口 ============
 export default function OnDuty() {
-  const writable = canWrite()
+  const { viewMode, activeProject, activeProjectId } = useProject()
+  const isProjectView = viewMode === 'project'
+  const platformAdmin = isAdmin()
+  const isProjectManager = activeProject?.my_role === 'manager'
+  const writable = platformAdmin || canWrite() || (isProjectView && isProjectManager)
   const [users, setUsers] = useState<User[]>([])
-  const [activeTab, setActiveTab] = useState('schedule')
+  const [activeTab, setActiveTab] = useState(() => (isProjectView ? 'calendar' : 'schedule'))
   const [overrideDate, setOverrideDate] = useState<string | undefined>()
 
   useEffect(() => {
-    getUsers().then((d) => setUsers(d ?? [])).catch(() => {})
-  }, [])
+    if (isProjectView && activeTab === 'schedule') setActiveTab('calendar')
+  }, [isProjectView, activeTab])
+
+  useEffect(() => {
+    if (!writable) return
+    if (platformAdmin) {
+      getUsers().then((d) => setUsers(d ?? [])).catch(() => {})
+    } else if (activeProjectId) {
+      getProjectUsers(activeProjectId)
+        .then((list) => { const arr = Array.isArray(list) ? (list as Array<{ user_id: number; username: string }>) : []; setUsers(arr.map((u) => ({ id: u.user_id, username: u.username } as User))) })
+        .catch(() => setUsers([]))
+    }
+  }, [writable, platformAdmin, activeProjectId])
 
   // 从日历点击日期 → 切到换班页签并预填日期
   const handleNewOverride = (date: string) => {
@@ -391,9 +429,9 @@ export default function OnDuty() {
       activeKey={activeTab}
       onChange={setActiveTab}
       items={[
-        { key: 'schedule', label: '排班规则', children: <ScheduleTab users={users} writable={writable} /> },
+        ...(isProjectView ? [] : [{ key: 'schedule', label: '排班规则', children: <ScheduleTab users={users} writable={writable} /> }]),
         { key: 'calendar', label: '值班日历', children: <CalendarTab writable={writable} onNewOverride={handleNewOverride} /> },
-        { key: 'overrides', label: '换班/代班 + 节假日', children: <OverridesTab users={users} writable={writable} prefillDate={overrideDate} onPrefillConsumed={() => setOverrideDate(undefined)} /> },
+        { key: 'overrides', label: '换班/代班 + 节假日', children: <OverridesTab users={users} writable={writable} holidayWritable={platformAdmin} projectId={isProjectView ? activeProjectId : null} prefillDate={overrideDate} onPrefillConsumed={() => setOverrideDate(undefined)} /> },
       ]}
     />
   )

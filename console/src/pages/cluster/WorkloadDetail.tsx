@@ -26,6 +26,7 @@ import {
 import type { ClusterPod, WorkloadEventRow, WorkloadRealtimeEventRow } from '../../services/api'
 import type { PodTarget, Workload } from '../../types'
 import { podStatusColor, podReadyText } from '../../utils/podStatus'
+import { useProject } from '../../components/ProjectContext'
 
 // 卷类型 → Tag 颜色（元数据 Tab 的「挂载的卷 / 挂载的配置」用）
 const VOL_TYPE_COLOR: Record<string, string> = {
@@ -63,6 +64,7 @@ function strMap(n: YamlNode): Record<string, string> {
 
 export default function WorkloadDetail() {
   const { id, kind = 'deployment', namespace = '', name = '' } = useParams()
+  const { viewMode } = useProject()
   const navigate = useNavigate()
   const clusterId = Number(id)
 
@@ -307,8 +309,10 @@ export default function WorkloadDetail() {
             { key: 'events', label: '事件' },
             isolated.has(key) ? { key: 'unisolate', label: '取消隔离' } : { key: 'isolate', label: '隔离' },
             { key: 'yaml', label: '编辑 YAML' },
-            { type: 'divider' as const },
-            { key: 'delete', label: '删除', danger: true },
+            ...(viewMode !== 'project' ? [
+              { type: 'divider' as const },
+              { key: 'delete', label: '删除', danger: true },
+            ] : []),
           ],
           onClick: ({ key: k }) => {
             const t = { clusterId, namespace: r.namespace, name: r.name }
@@ -489,8 +493,10 @@ export default function WorkloadDetail() {
                 { key: 'yaml', label: '编辑 YAML（高级）' },
                 ...(scalable ? [{ key: 'scale', label: '变更副本' }] : []),
                 ...(restartable ? [{ key: 'restart', label: '滚动重启' }] : []),
-                { type: 'divider' as const },
-                { key: 'delete', label: '删除', danger: true },
+                ...(viewMode !== 'project' ? [
+                  { type: 'divider' as const },
+                  { key: 'delete', label: '删除', danger: true },
+                ] : []),
               ],
               onClick: ({ key: k }) => {
                 if (k === 'yaml') setWlYaml({ clusterId, kind, namespace, name })

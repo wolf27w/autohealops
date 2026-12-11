@@ -22,6 +22,7 @@ from app.models.audit import AuditRecord
 from app.models.consistency import IdempotencyKey, OutboxEvent
 from app.models.batch import BatchOperation, BatchOperationItem
 from app.models.cluster import Cluster
+from app.models.code_repo import CodeRepository, SecurityScanTask
 from app.models.custom_task import CustomTask, CustomTaskLog
 from app.models.db_connection import DBConnection
 from app.models.db_approval import DbApprovalPolicy, DbApprovalRequest
@@ -153,4 +154,6 @@ __all__ = [
     "SystemSetting",
     "Ticket",
     "TicketComment",
+    "CodeRepository",
+    "SecurityScanTask",
 ]

@@ -1,3 +1,4 @@
+import { useProject } from '../../components/ProjectContext'
 // 集群内「工作负载列表」页组件（独立于 ClusterDetail 的工作负载 Tab）
 // 数据来源：getClusterDetail（NamespaceDetail[]，按 kind 聚合），不请求新接口
 import { useEffect, useMemo, useState, type Key } from 'react'
@@ -21,6 +22,7 @@ import WorkloadCreateModal, { type WorkloadCreateTarget } from '../../components
 import { parseYaml, yamlToValues, stringifyYaml, asMap, asStr, type YamlNode } from '../../components/workloadYaml'
 import ReleaseHistoryModal from '../../components/ReleaseHistoryModal'
 import ReleaseModal from '../../components/ReleaseModal'
+import { getReleaseBranches, triggerRelease } from '../../services/api'
 
 interface ResourceItem {
   name: string
@@ -152,6 +154,62 @@ function EditInfoModal({ target, kindLabel, onClose, onSaved }: {
 }
 
 export default function WorkloadsList({ clusterId, kind }: { clusterId: number; kind: 'deployment' | 'statefulset' | 'daemonset' | 'cronjob' }) {
+  const { viewMode } = useProject()
+  const [batchRelOpen, setBatchRelOpen] = useState(false)
+  const [batchRelBranches, setBatchRelBranches] = useState<string[]>([])
+  const [batchRelBranch, setBatchRelBranch] = useState('')
+  const [batchRelLoading, setBatchRelLoading] = useState(false)
+  const [batchRelTriggering, setBatchRelTriggering] = useState(false)
+
+  const getSelectedWorkloads = () =>
+    rows.filter((r) => wlSel.includes(`${r.namespace}-${r.name}`))
+
+  const openBatchRelease = () => {
+    const picked = getSelectedWorkloads()
+    if (!picked.length) return
+    const first = picked[0]
+    setBatchRelOpen(true)
+    setBatchRelBranch('')
+    setBatchRelBranches([])
+    setBatchRelLoading(true)
+    getReleaseBranches({ cluster_id: clusterId, namespace: first.namespace, service_name: first.name })
+      .then((d) => {
+        const list = d?.choices || []
+        setBatchRelBranches(list)
+        if (d?.default) setBatchRelBranch(d.default)
+        else if (list.length) setBatchRelBranch(list[0])
+      })
+      .catch(() => {})
+      .finally(() => setBatchRelLoading(false))
+  }
+
+  const doBatchRelease = async () => {
+    const picked = getSelectedWorkloads()
+    if (!picked.length) return
+    const b = batchRelBranch.trim()
+    if (!b) {
+      message.warning('请选择或输入发布分支')
+      return
+    }
+    const targetNs = picked[0].namespace
+    const serviceNames = picked.map((w) => w.name).join(',')
+    setBatchRelTriggering(true)
+    try {
+      await triggerRelease({
+        cluster_id: clusterId,
+        namespace: targetNs,
+        service_name: serviceNames,
+        branch: b,
+      })
+      message.success(`已触发批量发布（${picked.length} 个服务，分支：${b}）`)
+      setBatchRelOpen(false)
+      setWlSel([])
+    } catch (e: unknown) {
+      message.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || '批量发布触发失败')
+    } finally {
+      setBatchRelTriggering(false)
+    }
+  }
   const navigate = useNavigate()
   const { ns, setNs, namespaces, loading: nsLoading } = useClusterNamespace()
   const [details, setDetails] = useState<NamespaceDetail[]>([])
@@ -447,10 +505,12 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
                 // 2026-11-23 R63：列表页只留低风险/唯一的动作；
                 // 编辑设置、编辑 YAML、伸缩副本、滚动重启 统一收敛到详情页（原与详情页 5 项全重复）
                 { key: 'info', label: '编辑信息' },
-                { key: 'recreate', label: '重新创建' },
+                ...(viewMode !== 'project' ? [{ key: 'recreate', label: '重新创建' }] : []),
                 ...(kind === 'deployment' ? [{ key: 'history', label: '发布历史' }] : []),
-                { type: 'divider' as const },
-                { key: 'delete', label: '删除', danger: true },
+                ...(viewMode !== 'project' ? [
+                  { type: 'divider' as const },
+                  { key: 'delete', label: '删除', danger: true },
+                ] : []),
               ],
               onClick: ({ key: k }) => {
                 if (k === 'info') setEditInfoTarget(tgt(r))
@@ -475,8 +535,9 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
     <Space size={8} wrap style={{ marginBottom: 12 }}>
       <span>已选 <b>{wlSel.length}</b> 个{kindLabel}</span>
       {scaleable && <Button size="small" onClick={openBatchScale}>批量改副本</Button>}
+      <Button size="small" type="primary" onClick={openBatchRelease}>批量发布</Button>
       <Button size="small" onClick={() => runBatch('restart')}>批量重启</Button>
-      <Button size="small" danger onClick={confirmBatchDelete}>批量删除</Button>
+      {viewMode !== 'project' && <Button size="small" danger onClick={confirmBatchDelete}>批量删除</Button>}
       <Button size="small" type="link" onClick={() => setWlSel([])}>清除选择</Button>
       <span style={{ fontSize: 12, color: '#999' }}>（改副本填 0 = 停止）</span>
     </Space>
@@ -519,10 +580,10 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
           />
-          <Button type="primary" size="small"
+          {viewMode !== 'project' && (<Button type="primary" size="small"
             onClick={() => setWlCreate({ clusterId, kind, namespace: ns === NS_ALL ? 'default' : ns })}>
             创建{kindLabel}
-          </Button>
+          </Button>)}
         </Space>
 
         {batchBar}
@@ -543,6 +604,44 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
       <WorkloadCreateModal target={wlEdit} onClose={() => setWlEdit(null)} onSaved={load} />
       <WorkloadYamlModal target={wlYaml} onClose={() => setWlYaml(null)} />
       <EditInfoModal target={editInfoTarget} kindLabel={kindLabel} onClose={() => setEditInfoTarget(null)} onSaved={load} />
+      <Modal
+        title={`批量发布（已选 ${wlSel.length} 个服务）`}
+        open={batchRelOpen}
+        onOk={doBatchRelease}
+        onCancel={() => setBatchRelOpen(false)}
+        confirmLoading={batchRelTriggering}
+        okText="开始发布"
+        destroyOnClose
+      >
+        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+          <div>
+            <div style={{ marginBottom: 6, color: '#666', fontSize: 12 }}>本次传递的服务名参数（逗号分隔）：</div>
+            <Space wrap size={[4, 6]}>
+              {getSelectedWorkloads().map((w) => <Tag key={`${w.namespace}-${w.name}`} color="blue">{w.name}</Tag>)}
+            </Space>
+          </div>
+          <div>
+            <div style={{ marginBottom: 6, color: '#666', fontSize: 12 }}>选择或输入发布分支：</div>
+            {batchRelBranches.length > 0 ? (
+              <Select
+                showSearch
+                loading={batchRelLoading}
+                style={{ width: '100%' }}
+                placeholder="选择分支"
+                value={batchRelBranch || undefined}
+                onChange={(v) => setBatchRelBranch(v)}
+                options={batchRelBranches.map((b) => ({ value: b, label: b }))}
+              />
+            ) : (
+              <Input
+                placeholder="输入发布分支名（如 main / release/1.0）"
+                value={batchRelBranch}
+                onChange={(e) => setBatchRelBranch(e.target.value)}
+              />
+            )}
+          </div>
+        </Space>
+      </Modal>
       {releaseTarget && (
         <ReleaseModal open clusterId={releaseTarget.clusterId} namespace={releaseTarget.namespace}
           serviceName={releaseTarget.name} onClose={() => setReleaseTarget(null)} />

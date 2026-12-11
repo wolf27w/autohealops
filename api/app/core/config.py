@@ -122,6 +122,9 @@ class Settings(BaseSettings):
     AGENT_GATEWAY_MODE: str = "inproc"
     AGENT_GATEWAY_INTERNAL_ADDR: str = "127.0.0.1:9096"
 
+    # 是否在 API 进程内启动后台定时任务循环（多副本部署且独立运行 python -m app.worker_main 时设为 false）
+    ENABLE_BACKGROUND_WORKERS: bool = True
+
     # 镜像仓库（R3）：列仓库标签用。可选全局只读凭据；或 REGISTRY_CREDS 按 host 配（JSON）
     #   例：REGISTRY_CREDS={"harbor.efreight.cn":{"username":"ro","password":"xxx"}}
     # 安全：全局凭据只对 REGISTRY_DEFAULT_HOST 生效，避免任意镜像 host 拿到全局凭据（SEC-01）

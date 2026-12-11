@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from app.core.database import async_session
 from app.middleware.permission import require_any_user
-from app.models import AgentEndpoint, UserProjectPermission
+from app.models import AgentEndpoint, Project, UserProjectPermission
 from app.services import agent_endpoint_service as svc
 from app.services import agent_onboard_service
 from app.services.user_permission_service import visible_project_ids
@@ -81,7 +81,11 @@ async def list_endpoints(runtime_type: str = "", status: str = "", project_id: i
             select(AgentEndpoint).where(*filters).order_by(AgentEndpoint.id.desc())
             .offset((page - 1) * page_size).limit(page_size)
         )).scalars())
-    return _ok({"items": [svc.endpoint_to_dict(e) for e in rows],
+        project_ids = {row.project_id for row in rows if row.project_id}
+        project_names = dict((await session.execute(
+            select(Project.id, Project.name).where(Project.id.in_(project_ids))
+        )).all()) if project_ids else {}
+    return _ok({"items": [{**svc.endpoint_to_dict(e), "project_name": project_names.get(e.project_id)} for e in rows],
                 "total": total, "page": page, "page_size": page_size})
 
 
@@ -137,6 +141,8 @@ async def revoke_endpoint(endpoint_id: int, user=Depends(require_any_user)):
         return _err(404, "endpoint 不存在")
     if not await _can_manage(user, ep.project_id):
         return _err(403, "需要 admin 或项目管理员权限")
+    if ep.runtime_type == "k8s":
+        return _err(409, "K8s 端点由集群同步，请在 K8s 集群接入管理中吊销凭据")
     await svc.revoke(endpoint_id)
     return _ok(None, "已吊销")
 
@@ -149,25 +155,29 @@ async def rotate_endpoint_token(endpoint_id: int, user=Depends(require_any_user)
         return _err(404, "endpoint 不存在")
     if not await _can_manage(user, ep.project_id):
         return _err(403, "需要 admin 或项目管理员权限")
+    if ep.runtime_type == "k8s":
+        return _err(409, "K8s 端点由集群同步，请在 K8s 集群接入管理中轮换凭据")
     token = await svc.rotate_token(endpoint_id)
     return _ok({"token_once": token})
 
 
 @router.get("/{endpoint_id}/install")
 async def install_endpoint(endpoint_id: int, rotate: bool = False, user=Depends(require_any_user)):
-    """B2：返回安装命令。token 仅创建/rotate 时返回一次，这里默认不含 token。"""
+    """只读安装信息；不轮换凭据。尚未接通的 runtime 明确拒绝生成命令。"""
     async with async_session() as session:
         ep = await session.get(AgentEndpoint, endpoint_id)
     if not ep:
         return _err(404, "endpoint 不存在")
     if not await _can_manage(user, ep.project_id):
         return _err(403, "需要 admin 或项目管理员权限")
-    token = await svc.rotate_token(endpoint_id) if rotate else None
+    if rotate:
+        return _err(409, "安装信息查询不轮换凭据；K8s 请从集群接入管理操作，其他端点请使用 rotate-token")
+    token = None
     try:
         data = agent_onboard_service.build_install(ep.runtime_type, token, cluster_id=getattr(ep, "cluster_id", None))
     except ValueError as e:
         return _err(422, str(e))
     if not token:
         data["notes"] = list(data["notes"]) + [
-            "token 仅在创建或重新生成时返回一次；需要新 token 请调用 rotate-token 或带 rotate=true"]
+            "token 仅在创建或重新生成时返回一次；K8s 令牌请在集群接入管理中生成，其他类型请调用 rotate-token"]
     return _ok(data)

@@ -354,13 +354,21 @@ async def list_sets_and_candidates(page: int = 1, page_size: int = 20, domain: s
     sets = [_public_set(s) for s in store.get("eval_sets", [])]
 
     if annotated_only:
-        # 候选 = 已标注 trace 全集（精确、轻量：直接按标注集合加载）
+        # 候选 = 已标注 trace 全集（精确、轻量：直接按标注集合加载；非 admin 按可见集群收敛）
+        visible_cids = None
+        if user is not None and getattr(user, "role", None) != "admin":
+            from app.services.user_permission_service import get_visible_cluster_ids
+            visible_cids = set(await get_visible_cluster_ids(user) or [])
         anns = store.get("annotations", {})
         items: list[dict] = []
         for tid, ann in anns.items():
             tr = await _load_trace_light(tid)
             if tr is None:
                 continue
+            if visible_cids is not None:
+                cid = tr.get("cluster_id")
+                if cid is None or cid not in visible_cids:
+                    continue
             if domain and tr.get("domain") != domain:
                 continue
             if fault_type and tr.get("fault_type") != fault_type:
