@@ -50,3 +50,7 @@ api/data/
 
 # k8s-executor 本地构建产物（二进制不入库）
 executor/agent
+
+# 本地编译产物 / 启动日志（不入库）
+/edge/edge
+/logs/*.out
