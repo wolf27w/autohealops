@@ -9,7 +9,7 @@ router = APIRouter(prefix="/api/v1/audit")
 
 
 @router.get("/trace/{trace_id}")
-async def trace(trace_id: str, user=Depends(require_any_user)):
+async def trace(trace_id: str, user=Depends(require_admin)):
     records = await audit_service.get_trace(trace_id)
     return {"code": 200, "message": "success", "data": {"records": records}}
 
@@ -17,7 +17,7 @@ async def trace(trace_id: str, user=Depends(require_any_user)):
 @router.get("/search")
 async def search(trace_id: str = "", page: int = 1, page_size: int = 20,
                 cluster_id: int | None = None, namespace: str = "", resource: str = "",
-                user=Depends(require_any_user)):
+                user=Depends(require_admin)):
     result = await audit_service.search_audit(
         trace_id=trace_id, page=page, page_size=page_size,
         cluster_id=cluster_id, namespace=namespace, resource=resource,

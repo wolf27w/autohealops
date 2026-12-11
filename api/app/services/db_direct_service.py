@@ -9,6 +9,7 @@
 """
 from app.core.logging import get_logger
 from app.services.dialects import get_dialect, split_sql_statements  # noqa: F401  # 兼容旧导入
+from app.services.dialects.base import check_ident
 
 logger = get_logger("api-server.db_direct")
 
@@ -34,6 +35,12 @@ async def ddl(c, kind: str, db: str, name: str) -> dict:
 
 
 async def export_sql(c, db: str, table: str = "", rows: int = 1000, mode: str = "both") -> dict:
+    # 防御性校验（与 API 层白名单一致）：库名取入参或连接默认库；表名非空才校（空 = 整库导出）
+    db = (db or getattr(c, "database", "") or "").strip()
+    if db:
+        db = check_ident(db, "库名")
+    if table:
+        table = check_ident(table, "表名")
     return await _dialect(c).export_sql(c, db, table, rows, mode)
 
 

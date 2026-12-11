@@ -219,10 +219,16 @@ async def test_saved_source(source_id: int, user=Depends(require_any_user)):
 
 
 @router.post("/test")
-async def test_source(payload: dict, user=Depends(require_any_user)):
-    """测试临时日志源连通性（新增/编辑弹窗用，无需先保存）"""
+async def test_source(payload: dict, user=Depends(require_admin)):
+    """测试临时日志源连通性（新增/编辑弹窗用，无需先保存；仅 admin）"""
+    es_url = (payload.get("es_url") or "").strip()
+    if not es_url:
+        return {"code": 400, "message": "es_url 不能为空", "data": None}
+    # 仅允许 http/https：避免 file:// 等协议被当作连接地址
+    if not es_url.lower().startswith(("http://", "https://")):
+        return {"code": 400, "message": "es_url 仅支持 http/https", "data": None}
     result = await es_client.test_connection(
-        payload.get("es_url") or "",
+        es_url,
         payload.get("index_pattern") or "",
         payload.get("username") or "",
         payload.get("password") or "",
