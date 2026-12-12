@@ -10029,6 +10029,50 @@
         "summary": "Auto Enroll"
       }
     },
+    "/api/v1/eval/history": {
+      "get": {
+        "description": "评测趋势：最近 N 次运行的准确率摘要",
+        "operationId": "get_api_v1_eval_history",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Eval History"
+      }
+    },
     "/api/v1/eval/run": {
       "post": {
         "operationId": "post_api_v1_eval_run",

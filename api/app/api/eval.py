@@ -99,3 +99,9 @@ async def auto_enroll(days: int = 7, user=Depends(require_operator)):
     """把近 N 天低置信度/被标无用的诊断自动收进评测集（滚动集合，幂等）"""
     return {"code": 200, "message": "success",
             "data": await eval_service.auto_enroll_low_quality(days=days)}
+
+
+@router.get("/history")
+async def eval_history(limit: int = 30, user=Depends(require_any_user)):
+    """评测趋势：最近 N 次运行的准确率摘要"""
+    return {"code": 200, "message": "success", "data": eval_service.get_run_history(limit)}

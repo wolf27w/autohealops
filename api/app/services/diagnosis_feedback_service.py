@@ -100,7 +100,7 @@ async def quality_stats(days: int = 7, user=None) -> dict:
     """
     from datetime import datetime, timedelta
 
-    from sqlalchemy import and_, func
+    from sqlalchemy import and_, case, func
 
     from app.models import Alert
     from app.services.scope_service import alert_visible_conds
@@ -148,6 +148,60 @@ async def quality_stats(days: int = 7, user=None) -> dict:
             neg_q.order_by(AiFeedback.id.desc()).limit(20)
         )).scalars().all()
 
+        # 按故障类型：有用/无用分布（Top 10）
+        fault_rows = (await session.execute(
+            _scoped(select(
+                Alert.fault_type,
+                func.count(AIDiagnosisResult.id),
+                func.sum(case((AIDiagnosisResult.is_useful == 1, 1), else_=0)),
+                func.sum(case((AIDiagnosisResult.is_useful == -1, 1), else_=0)),
+            ).join(Alert, Alert.id == AIDiagnosisResult.alert_id)
+             .where(AIDiagnosisResult.created_at >= since))
+            .group_by(Alert.fault_type)
+            .order_by(func.count(AIDiagnosisResult.id).desc())
+            .limit(10)
+        )).all()
+
+        # 按模型：从 diagnosis_json 里解析 model_used（最近 1000 条）
+        recent_rows = (await session.execute(
+            _scoped(select(AIDiagnosisResult.is_useful, AIDiagnosisResult.diagnosis_json)
+                    .where(AIDiagnosisResult.created_at >= since))
+            .order_by(AIDiagnosisResult.id.desc()).limit(1000)
+        )).all()
+
+    import json as _json
+
+    by_model: dict[str, dict] = {}
+    for is_useful, dj in recent_rows:
+        try:
+            payload = _json.loads(dj or "{}")
+        except (ValueError, TypeError):
+            continue
+        m = str(payload.get("model_used") or payload.get("model") or "unknown")
+        d = by_model.setdefault(m, {"model": m, "diagnoses": 0, "judged": 0, "useful": 0, "useless": 0})
+        d["diagnoses"] += 1
+        if is_useful == 1:
+            d["judged"] += 1
+            d["useful"] += 1
+        elif is_useful == -1:
+            d["judged"] += 1
+            d["useless"] += 1
+    for d in by_model.values():
+        d["useful_rate"] = round(d["useful"] / d["judged"] * 100, 1) if d["judged"] else None
+
+    by_fault_type = []
+    for ftype, cnt, useful_cnt, useless_cnt in fault_rows:
+        u = int(useful_cnt or 0)
+        n = int(useless_cnt or 0)
+        by_fault_type.append({
+            "fault_type": ftype or "未知",
+            "diagnoses": int(cnt or 0),
+            "judged": u + n,
+            "useful": u,
+            "useless": n,
+            "useful_rate": round(u / (u + n) * 100, 1) if (u + n) else None,
+        })
+
     dist = {str(k): int(v) for k, v in labeled}
     useful = dist.get("1", 0)
     useless = dist.get("-1", 0)
@@ -168,6 +222,8 @@ async def quality_stats(days: int = 7, user=None) -> dict:
             }
             for d, a in low_conf_rows
         ],
+        "by_fault_type": by_fault_type,
+        "by_model": sorted(by_model.values(), key=lambda x: x["diagnoses"], reverse=True)[:10],
         "negative_feedback": [
             {
                 "id": f.id, "alert_id": f.alert_id, "rating": f.rating,

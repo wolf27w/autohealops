@@ -171,7 +171,7 @@ _STORE_DIR = PROJECT_ROOT / "data"
 _STORE_FILE = _STORE_DIR / "eval-store.json"
 _lock = threading.Lock()
 
-_DEFAULT_STORE: dict[str, Any] = {"version": 1, "annotations": {}, "eval_sets": [], "last_run": None}
+_DEFAULT_STORE: dict[str, Any] = {"version": 1, "annotations": {}, "eval_sets": [], "last_run": None, "run_history": []}
 
 
 def _read_store() -> dict:
@@ -184,6 +184,7 @@ def _read_store() -> dict:
                     data.setdefault("annotations", {})
                     data.setdefault("eval_sets", [])
                     data.setdefault("last_run", None)
+                    data.setdefault("run_history", [])
                     return data
         except Exception as e:  # noqa: BLE001
             logger.warning("读评估存储失败，回退空结构: %s", e)
@@ -513,12 +514,30 @@ async def run_eval(set_id: str | None = None, trace_ids: list[str] | None = None
         "run_by": _username(user),
     }
     store["last_run"] = result
+    # 趋势：保留最近 50 次评测摘要（A2 质量趋势）
+    hist = store.setdefault("run_history", [])
+    hist.append({
+        "at": result["run_at"],
+        "set_id": set_id or "",
+        "set_name": set_name,
+        "total": summary.get("total", 0),
+        "scored": summary.get("scored", 0),
+        "accuracy_pct": summary.get("accuracy_pct", 0.0),
+        "by": result["run_by"],
+    })
+    store["run_history"] = hist[-50:]
     _write_store(store)
     return result
 
 
 def get_last_run() -> dict | None:
     return _read_store().get("last_run")
+
+
+def get_run_history(limit: int = 30) -> list[dict]:
+    """评测趋势：最近 N 次 run 摘要（旧→新）"""
+    hist = list(_read_store().get("run_history") or [])
+    return hist[-max(1, min(int(limit or 30), 50)):]
 
 
 async def auto_enroll_low_quality(days: int = 7, limit: int = 50) -> dict:
