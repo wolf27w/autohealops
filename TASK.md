@@ -11,6 +11,15 @@
 
 ## 待办
 
+### T-20261212-25 自动标注 + 质量预警 + 模型回填 ✅
+- [x] `POST /eval/auto-annotate`：隐式反馈→评测标注（correct/wrong），人工优先不覆盖
+- [x] 质量预警：故障类型有用率<50% 且评价≥5 → 通知管理员（Redis 每日去重），每小时巡检
+- [x] `scripts/backfill_diagnosis_model.py`：按 model_config_id 回填（实测 0 候选——历史 model_config_id 全空，无法回填）
+- [x] 前端「按修复结果自动标注」按钮
+- [x] 实测：auto-annotate 0 候选、alert-check 0 告警（当前数据未触发）
+- [x] ci_check ✅
+- 提交：`57a85811` `ac1d36ab`
+
 ### T-20261212-24 诊断质量三项对比 + 评测趋势 ✅
 - [x] 按故障类型：诊断数/已评价/有用率（Top10）——实测 CrashLoopBackOff 451 条 / 88.9%
 - [x] 按模型：解析 model_used 统计（flash 136 / pro 42 / unknown 435 老数据）
