@@ -7,62 +7,61 @@
 
 ## 进行中
 
-### T-20261212-07 登录页：LDAP 开关联动 + 恢复记住账号 + 视觉重做
-- **做什么**：
-  1. LDAP：`ldap_enabled=true` 时显示「本地 / LDAP」切换，关闭则完全不显示
-  2. 恢复「记住账号」（用户名存 localStorage；**密码不落本地**，交给浏览器密码管理器）
-  3. 按 DESIGN.md 重做视觉：冷灰纸 + 石绿、零阴影、细线、6–8px 圆角、深浅色都适配
-- **像谁（参照）**：项目统一口径（DESIGN.md「冷静的作战指挥台」），与 Dashboard 同一套 token
-- **验收**：
-  - [ ] `npm run build` 通过
-  - [ ] 8000 端口打开登录页正常渲染，无控制台报错
-  - [ ] LDAP 开关打开/关闭两种状态显示正确
-  - [ ] 勾选记住账号 → 刷新页面用户名自动回填；取消勾选 → 清除
-  - [ ] 深色模式下登录页不闪白、对比度正常
-- **落点**：`console/src/pages/Login.tsx`（必要时 `index.css` 加登录页专用类）
-- **状态**：进行中
+（空）
 
 ## 待办
 
-### T-20261212-05 日志轮转自动化
-- **做什么**：`rotate_logs.sh` 手工跑过一次，未接入定时（crontab 或 K8s CronJob）
+### T-20261212-09 第 1 波：角色契约（后端）
+- **做什么**：`/auth/me` 返回 `projects[{id,name,role}]` + `has_project` + `platform_role`；`visible_scope(user)` 统一入口；`GET /auth/capabilities` 动作表
 - **验收**：
-  - [ ] 定时任务生效且保留策略正确
-- **状态**：待确认（老板未授权建定时任务）
+  - [ ] 三种账号（admin / 项目 manager / 无项目用户）调用 `/auth/me` 返回正确结构
+  - [ ] 现有列表接口改走 visible_scope 后 `make test` 全绿
+- **状态**：待开工
 
-### T-20261212-06 启动整套服务做真实冒烟
-- **做什么**：验证 edge 路由放行后，Runs/CodeSecurity/ProjectWorkspace/IngressList/登录页接口不再 404
+### T-20261212-10 第 2 波：前端三视角布局
+- **做什么**：`/admin/*`、`/p/:pid/*`、`/welcome` 路由重构；项目切换器；`platformNav`/`projectNav`；`<Can action>`；三张首页 + 空态页
 - **验收**：
-  - [ ] `curl` 上述接口返回非 404
-  - [ ] 页面能点通
-- **状态**：待确认（会连共享 DB，需老板点头）
+  - [ ] 三种角色登录后落点正确
+  - [ ] 无项目用户看到空态页（不白屏、不跳登录）
+  - [ ] 菜单与路由守卫同源（直接输 URL 也拦得住）
+- **状态**：待开工（依赖 09）
+
+### T-20261212-11 日志轮转自动化
+- **做什么**：`rotate_logs.sh` 接 crontab 或 K8s CronJob
+- **状态**：待确认（不擅自建定时任务）
 
 ## 已完成（最近 10 条）
 
-### T-20261212-04 全量 CI + 安全改动提交 + 日志轮转 ✅
+### T-20261212-08 第 0 波：P0 越权止血 + 工单状态机修复 ✅
 - **验收（全部通过）**：
-  - [x] VPN 连通后 `./scripts/ci_check.sh --with-frontend-build` **✅ CI check passed**
-  - [x] 单测 **1389 + 109 = 1498** 个用例全绿（4.9s / 0.1s）
-  - [x] 安全加固 15 个文件审阅完毕，按 5 个主题分笔提交（a25d70a1 / 693d572c / aba25638 / fa5294c0 / f767935b）
-  - [x] 校验引用完整性：`text` 已导入、`_check_can_operate` 存在、`visible_*` 四个函数齐全、`ImpersonatedClient` 无调用方
-  - [x] 日志轮转：`logs/` **1.0G → 197M**（executor.log 937M → archive/*.gz）
-  - [x] 前端 dist 重新构建（21:03）
+  - [x] 诊断创建：`task_type=db` 分支补 `check_db_permission(..., "manager")`
+  - [x] DB 诊断执行：`/db-diagnosis/{id}/run` 由 `read` 提升到 `manager`
+  - [x] 工单状态机补 `pending_approval` / `in_progress`（含流转表 + 默认列表）
+  - [x] 删除工单守卫：仅 `open` 可删，审批通过/执行中/已结单一律拒绝
+  - [x] `_sync_ticket` 字段名修复（`username` / `type`），审批拒绝不再 500
+  - [x] namespace 配额列表、namespace-list、workloads 列表按可见 ns 收敛
+  - [x] `/logs/search` 无 `cluster_id`/`log_source_id` 时拒绝（平台级日志源仅 admin）
+  - [x] `compileall` 通过；api 单测 **1389 通过（skip 1）**、ai **109 通过**
+  - [x] api 重启后 `/health` 200、edge `/api/v1/auth/config` 200
+- **提交**：见 git log（fix(sec)/fix(ticket) 三笔）
 
-### T-20261212-01 修复网关路由 / proto / 配置覆盖 / OpenAPI 漂移 ✅
-- **做什么**：修掉"功能写好但跑不通"的四类问题
-- **验收（全部通过）**：
-  - [x] proto 两份一致（`CreateNamespace` 已同步，stub 本就齐全）
-  - [x] `make routes` → edge/routes.json **436 → 456 条**，补齐 20 条（runs/code-security/web-proxy/approvals.summary/auth.config）
-  - [x] 配置覆盖补齐 7 项（AGENT_RUN_MAX_DEPTH/CALLS/SECONDS/TOKENS、AGENT_CALL_TIMEOUT_SECONDS/RETRIES、ENABLE_BACKGROUND_WORKERS）
-  - [x] OpenAPI 契约重新导出，`--check` 通过
-  - [x] py_compile api/ai、tsc、go build executor/edge、crypto-test 全绿
-- **提交**：ba71dd4c / 2268c138 / 39d72929 / e51afa5f
+### T-20261212-07 登录页重做 ✅
+- **验收**：LDAP 开关联动（`ldap_enabled` 控制显隐）；记住账号（不存口令）；`tsc` + `build` 通过；DOM 实测元素齐全
+- **提交**：`7c466285`
+
+### T-20261212-01 网关路由 / proto / 配置覆盖 / OpenAPI 漂移 ✅
+- **验收**：routes 436→456；proto 一致；配置覆盖 7 项补齐；OpenAPI `--check` 通过
+- **提交**：`ba71dd4c` `2268c138` `39d72929` `e51afa5f`
+
+### T-20261212-04 全量 CI + 安全批次提交 + 日志轮转 ✅
+- **验收**：CI passed、1498 用例、15 个安全文件分 5 笔提交、logs 1.0G→197M
+- **提交**：`a25d70a1` `693d572c` `aba25638` `fa5294c0` `f767935b`
 
 ## 遗留 / 风险
 
-- 单元测试无法在离线环境跑完：588 个用例通过后卡在 `test_host_credentials`（连 192.168.6.99 真实库，TCP 无响应）。
-- 本地 8 个端口全部无监听，服务已停约 25h；启动依赖 VPN 覆盖 192.168.6.0/24。
-- `console/dist` 比源码旧（`MainLayout.tsx`、`Login.tsx` 有改动未构建）。
+- `console/dist` 与源码需保持同步：前端改动后必须 `npm run build`
+- 旧代码处置规则：死代码直接删（单独 commit）；有路由无菜单的先判明；旧接口保留一个版本 + Deprecation 头；旧表不删只停写
+- 死页面清单（待第 2 波处理）：`ApprovalCenter` / `DiagnosticCenter` / `FaultDiagnosis` 无引用；`Tickets` / `AuditTrace` / `Runs` / `AgentEndpoints` / `ExecutionDetail` 无菜单
 
 ## 使用说明（给我自己）
 
