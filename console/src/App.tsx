@@ -17,6 +17,7 @@ const Welcome = lazy(() => import('./pages/Welcome'))
 const LogQuery = lazy(() => import('./pages/LogQuery'))
 const Workbench = lazy(() => import('./pages/Workbench'))
 const DiagnosisQuality = lazy(() => import('./pages/DiagnosisQuality'))
+const AIUsage = lazy(() => import('./pages/AIUsage'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const ProjectWorkspace = lazy(() => import('./pages/ProjectWorkspace'))
 const ClusterList = lazy(() => import('./pages/ClusterList'))
@@ -206,6 +207,7 @@ export default function App() {
         <Route path="projects/members" element={guardProject('/projects/members', <ProjectMembers />)} />
         <Route path="workbench" element={<Workbench />} />
         <Route path="diagnose/quality" element={<DiagnosisQuality />} />
+        <Route path="ai-usage" element={<AIUsage />} />
 
         {/* ===== 资源中心 ===== */}
         <Route path="clusters" element={<ClusterList />} />

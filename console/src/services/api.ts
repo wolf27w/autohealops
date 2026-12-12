@@ -1595,3 +1595,24 @@ export const autoAnnotateFromOutcomes = (days = 7) =>
   http.post<{ added: number; skipped: number; candidates: number }>(
     '/eval/auto-annotate', undefined, { params: { days } },
   )
+
+// AI 用量与诊断配额（2026-12-12）
+export interface AIUsageSummary {
+  days: number
+  scope: 'all' | 'mine'
+  total: { calls: number; tokens: number; cost: number }
+  today: { calls: number; tokens: number; cost: number }
+  by_model: { model: string; calls: number; tokens: number }[]
+  by_day: { date: string; calls: number; tokens: number }[]
+  by_project: { project_id: number | null; calls: number; tokens: number }[]
+  quota: {
+    user_daily_limit: number
+    user_used_today: number
+    user_remaining: number | null
+    project_daily_limit: number
+    project_used_today: Record<string, number>
+  }
+}
+export const getAIUsageSummary = (days = 7) => http.get<AIUsageSummary>('/ai-usage/summary', { params: { days } })
+export const getAIUsageLogs = (params?: PageParams) =>
+  http.get<{ items: Record<string, unknown>[]; total: number }>('/ai-usage/logs', { params })
