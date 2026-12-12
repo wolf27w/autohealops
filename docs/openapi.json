@@ -17301,6 +17301,7 @@
         "summary": "List Project Users"
       },
       "post": {
+        "description": "授权项目成员：admin 或项目 manager。\n\n项目管理员（非全局 admin）额外限制：\n- 只能授予 read / operate，不能授 manager；\n- 不能修改已存在的 manager 授权（含自己的）。",
         "operationId": "post_api_v1_projects_project_id_users",
         "parameters": [
           {
@@ -17408,6 +17409,7 @@
     },
     "/api/v1/projects/{project_id}/users/{perm_id}": {
       "delete": {
+        "description": "移除项目成员：admin 或项目 manager。\n\n项目管理员（非全局 admin）不能移除 manager 角色成员，也不能移除自己。",
         "operationId": "delete_api_v1_projects_project_id_users_perm_id",
         "parameters": [
           {
