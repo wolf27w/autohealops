@@ -11,6 +11,14 @@
 
 ## 待办
 
+### T-20261212-26 前端补齐：AI 用量与诊断配额 ✅
+- [x] `GET /ai-usage/summary`：今日/窗口调用、tokens、成本；按模型/按天/按项目
+- [x] `GET /ai-usage/logs`：明细（非 admin 只看自己）
+- [x] 今日额度读 Redis 配额计数（用户维度 + 项目维度）
+- [x] 前端 `/ai-usage` 页 + 平台/项目菜单
+- [x] 实测 admin scope=all / viewer scope=mine，接口 200；ci_check ✅
+- 提交：`573d53a6` `10244814`
+
 ### T-20261212-25 自动标注 + 质量预警 + 模型回填 ✅
 - [x] `POST /eval/auto-annotate`：隐式反馈→评测标注（correct/wrong），人工优先不覆盖
 - [x] 质量预警：故障类型有用率<50% 且评价≥5 → 通知管理员（Redis 每日去重），每小时巡检
