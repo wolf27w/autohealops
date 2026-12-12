@@ -569,6 +569,7 @@ async def _create_from_payload(payload: dict, user, source: str, alert_id: int |
             priority=payload.get("priority") or "medium",
             status="open",
             assignee_id=None,
+            assignee_scope=(payload.get("assignee_scope") or "")[:10],
             created_by=getattr(user, "id", None),
         )
         session.add(t)
@@ -602,6 +603,8 @@ async def auto_create_from_alert(alert: Alert, reason: str = "", detail: str = "
     payload = await _build_alert_ticket_payload(alert)
     payload["title"] = f"[自动] {alert.fault_type} - {alert.resource_name}"
     payload["env"] = (getattr(alert, "env", "") or "")
+    # 2026-12-12：自动单不指到人，归到「项目待认领」，由本项目管理员自行认领
+    payload["assignee_scope"] = "project"
     if reason:
         payload["description"] += f"\n转单原因：{reason}"
     if detail:
@@ -996,6 +999,7 @@ async def assign_ticket(ticket_id: int, assignee_id: int | None, user) -> dict:
 
         t.assignee_id = new_assignee
         if new_assignee:
+            t.assignee_scope = ""  # 已落到具体人，不再是待认领
             content = f"指派给 {target_name}"
             # 新指派且状态仍为 open → 顺带进入 processing（受理）
             if t.status == "open":
@@ -1082,6 +1086,11 @@ async def list_tickets(filters: dict, page: int, page_size: int, user) -> dict:
         conditions.append(Ticket.created_at >= filters["created_after"])
     if filters.get("created_before"):
         conditions.append(Ticket.created_at <= filters["created_before"])
+    # 待认领（2026-12-12）：项目级自动单，无人接手
+    if filters.get("unassigned") in (1, "1", True, "true"):
+        conditions.append(Ticket.assignee_id.is_(None))
+        conditions.append(Ticket.assignee_scope == "project")
+        conditions.append(Ticket.status == "open")
 
     where_clauses = [scope] if scope is not None else []
     where_clauses.extend(conditions)
@@ -1215,3 +1224,82 @@ async def delete_ticket(ticket_id: int, user) -> dict:
         except Exception as e:  # noqa: BLE001
             logger.warning("删除工单后解除审批失败 ticket=%s alert=%s: %s", ticket_id, aid, e)
     return {"ok": True, "id": ticket_id}
+
+
+# ============ 自动单 SLA（2026-12-12） ============
+
+async def sweep_unattended_auto_tickets() -> dict:
+    """自动转人工工单：超时提醒 / 超时升级。
+
+    - 2 小时无人认领 → 提醒本项目管理员 + 平台管理员（站内消息）
+    - 24 小时未解决 → 升级给平台管理员（站内消息，标题带「超时升级」）
+    用 Redis 标记防重复提醒（保留 7 天）。
+    """
+    from datetime import timedelta
+
+    from app.core.config import settings
+    from app.core.redis_client import redis_pool
+    from app.models.project import ProjectClusterNS, UserProjectPermission
+
+    remind_h = int(getattr(settings, "TICKET_SLA_REMIND_HOURS", 2) or 0)
+    escalate_h = int(getattr(settings, "TICKET_SLA_ESCALATE_HOURS", 24) or 0)
+    now = datetime.now()
+    reminded = escalated = 0
+
+    async with async_session() as session:
+        rows = list((await session.execute(
+            select(Ticket).where(
+                Ticket.source == "alert",
+                Ticket.assignee_id.is_(None),
+                Ticket.assignee_scope == "project",
+                Ticket.status.in_(["open", "processing"]),
+            )
+        )).scalars())
+
+        # 平台管理员 id（升级对象）
+        admin_ids = list((await session.execute(
+            select(User.id).where(User.role == "admin")
+        )).scalars())
+
+        for t in rows:
+            age = now - (t.created_at or now)
+            # 项目管理员：按工单所属集群找到项目
+            manager_ids: list[int] = []
+            if t.cluster_id:
+                pids = list((await session.execute(
+                    select(ProjectClusterNS.project_id).where(ProjectClusterNS.cluster_id == t.cluster_id)
+                )).scalars())
+                if pids:
+                    manager_ids = list((await session.execute(
+                        select(UserProjectPermission.user_id).where(
+                            UserProjectPermission.project_id.in_(pids),
+                            UserProjectPermission.permission == "manager",
+                        )
+                    )).scalars())
+
+            if escalate_h > 0 and age >= timedelta(hours=escalate_h):
+                key = f"sla:ticket:{t.id}:escalate"
+                try:
+                    if await redis_pool.set(key, "1", nx=True, ex=86400 * 7):
+                        for uid in set(admin_ids):
+                            await notification_service.write_in_app_message(
+                                uid, f"【超时升级】工单 {t.ticket_no} 超过 {escalate_h}h 未解决",
+                                f"{t.title}（创建于 {t.created_at}）", kind="ticket",
+                                link=f"/tickets?id={t.id}")
+                        escalated += 1
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("工单超时升级失败 ticket=%s: %s", t.id, e)
+            elif remind_h > 0 and age >= timedelta(hours=remind_h):
+                key = f"sla:ticket:{t.id}:remind"
+                try:
+                    if await redis_pool.set(key, "1", nx=True, ex=86400 * 7):
+                        for uid in set(manager_ids) | set(admin_ids):
+                            await notification_service.write_in_app_message(
+                                uid, f"【待认领】工单 {t.ticket_no} 已超过 {remind_h}h 无人处理",
+                                f"{t.title}，请到「工单 → 待认领」认领。", kind="ticket",
+                                link=f"/tickets?id={t.id}")
+                        reminded += 1
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("工单超时提醒失败 ticket=%s: %s", t.id, e)
+
+    return {"reminded": reminded, "escalated": escalated}
