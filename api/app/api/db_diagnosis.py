@@ -46,8 +46,12 @@ async def _visible_db_ids(user) -> set[int] | None:
 
 @router.post("/{conn_id}/run")
 async def run_diagnosis(conn_id: int, user=Depends(require_any_user)):
-    """对数据库连接执行按需诊断（采集→AI 分析→报告→沉淀知识库）"""
-    if not await check_db_permission(user, conn_id, "read"):
+    """对数据库连接执行按需诊断（采集→AI 分析→报告→沉淀知识库）。
+
+    鉴权（2026-12-12 越权修复）：拉起诊断属项目管理动作，要求数据库连接的 manager 权限；
+    普通只读成员只能查看已有报告，不得触发。
+    """
+    if not await check_db_permission(user, conn_id, "manager"):
         return _deny()
     from app.services.db_diagnosis_service import diagnose_db
     return await diagnose_db(conn_id, user)

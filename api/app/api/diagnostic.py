@@ -10,6 +10,7 @@ from app.core.database import async_session
 from app.middleware.permission import require_any_user
 from app.models import DiagnosticReport, DiagnosticTask
 from app.services import diagnostic_service, user_permission_service
+from app.services.user_permission_service import check_db_permission
 
 router = APIRouter(prefix="/api/v1")
 
@@ -27,6 +28,15 @@ async def create_task(payload: dict, user=Depends(require_any_user)):
         ns = target.get("namespace", "")
         if not cluster_id or not await user_permission_service.check_cluster_permission(user, cluster_id, ns):
             return {"code": 403, "message": "无该集群/命名空间权限", "data": None}
+    else:
+        # 数据库诊断：创建诊断属项目管理动作，只读成员不得触发（越权修复 2026-12-12）
+        conn_id = target.get("db_connection_id") or target.get("db_conn_id")
+        try:
+            conn_id = int(conn_id) if conn_id is not None else None
+        except (TypeError, ValueError):
+            conn_id = None
+        if not conn_id or not await check_db_permission(user, conn_id, "manager"):
+            return {"code": 403, "message": "无该数据库连接的管理权限", "data": None}
     async with async_session() as session:
         t = DiagnosticTask(
             task_type=task_type,
