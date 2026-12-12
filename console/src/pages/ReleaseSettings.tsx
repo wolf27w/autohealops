@@ -131,6 +131,19 @@ export default function ReleaseSettings() {
           </Form.Item>
           <Form.Item name="credential_id" label="凭据 ID（credential_id 模式用）"><Input /></Form.Item>
           <Form.Item name="ignore_ssl" label="忽略证书" valuePropName="checked" initialValue={false}><Switch /></Form.Item>
+          <Form.Item name="mode" label="接入方式" initialValue="direct"
+            extra="agent：Jenkins 在集群内网，平台经该集群 agent 代理请求">
+            <Select options={[{ value: 'direct', label: '平台直连' }, { value: 'agent', label: '经 agent 代理' }]} />
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate={(p, c) => p.mode !== c.mode}>
+            {({ getFieldValue }) => getFieldValue('mode') === 'agent' ? (
+              <Form.Item name="cluster_id" label="所属集群" rules={[{ required: true, message: '请选择该 Jenkins 所在集群' }]}
+                extra="需该集群 agent 在线">
+                <Select showSearch optionFilterProp="label" placeholder="选择集群"
+                  options={clusters.map((c) => ({ value: c.id, label: c.name }))} />
+              </Form.Item>
+            ) : null}
+          </Form.Item>
         </Form>
       </Modal>
 

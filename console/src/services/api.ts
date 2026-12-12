@@ -1429,7 +1429,7 @@ export const getNodeBalancePlan = (clusterId: number, threshold = 80) =>
   http.get<BalancePlan>(`/resources/clusters/${clusterId}/nodes/balance-plan`, { params: { threshold } })
 
 // ============ 发布（R19） ============
-export interface JenkinsInstance { id: number; name: string; url: string; auth_type: string; username: string; credential_id: string; ignore_ssl: boolean; has_token: boolean }
+export interface JenkinsInstance { id: number; name: string; url: string; auth_type: string; username: string; credential_id: string; ignore_ssl: boolean; has_token: boolean; mode?: 'direct' | 'agent'; cluster_id?: number | null }
 export interface ReleaseMapping { id: number; cluster_id: number; namespace: string; service_name: string; jenkins_instance_id: number; job_name: string; service_param: string; branch_param: string; enabled: boolean }
 export interface BranchChoice { param: string; type?: string; choices: string[]; default?: string; manual?: boolean }
 export const getJenkinsInstances = () => http.get<JenkinsInstance[]>('/release/jenkins')
