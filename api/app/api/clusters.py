@@ -491,12 +491,18 @@ rules:
     resources: ["mutatingwebhookconfigurations", "validatingwebhookconfigurations"]
     verbs: ["create", "update", "patch", "delete"]
   # 平台 RBAC 接入：自建三档 ClusterRole + RoleBinding、自举 automation SA
+  # 安全收紧（2026-12-12）：不授 escalate；bind 仅限平台自建的三档 ClusterRole（resourceNames），
+  # 从根上阻断「拿到 agent 令牌后把自己绑成 cluster-admin」的提权链。
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["roles", "rolebindings"]
-    verbs: ["create", "update", "patch", "delete", "bind", "escalate"]
+    verbs: ["create", "update", "patch", "delete"]
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles", "clusterrolebindings"]
-    verbs: ["create", "update", "patch", "delete", "bind", "escalate"]
+    verbs: ["create", "update", "patch", "delete"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    resourceNames: ["autohealops-read", "autohealops-operate", "autohealops-manager"]
+    verbs: ["bind"]
   # 能力探测（SelfSubjectAccessReview）与 drain 驱逐（pods/eviction）
   - apiGroups: ["authorization.k8s.io"]
     resources: ["selfsubjectaccessreviews"]
@@ -504,10 +510,8 @@ rules:
   - apiGroups: ["policy"]
     resources: ["pods/eviction"]
     verbs: ["create"]
-  # 云原生 RBAC（impersonation）：平台以登录用户身份访问 k8s，由集群 RBAC 判定权限
-  - apiGroups: [""]
-    resources: ["users", "groups", "serviceaccounts"]
-    verbs: ["impersonate"]
+  # 云原生 RBAC（impersonation）已移除：ImpersonatedClient 当前无任何调用方（死代码），
+  # 平台账号不再持有 impersonate users/groups 权限，避免变 system:admin。
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
