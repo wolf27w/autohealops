@@ -17,27 +17,10 @@ router = APIRouter(prefix="/api/v1/fault-diagnoses")
 
 
 async def _alert_visibility_conditions(user):
-    """非 admin 用户：返回 Alert 可见范围过滤条件列表；admin 返回 None（全量）。"""
-    if getattr(user, "role", None) == "admin":
-        return None
-    from app.models import DBConnection
-    from app.services.user_permission_service import visible_cluster_namespaces, visible_db_ids
-    conds = []
-    scope = await visible_cluster_namespaces(user)
-    for cid, ns_set in (scope or {}).items():
-        if ns_set is None:
-            conds.append(Alert.cluster_id == cid)
-        elif ns_set:
-            conds.append(and_(Alert.cluster_id == cid, Alert.namespace.in_(sorted(ns_set))))
-    db_ids = await visible_db_ids(user)
-    if db_ids:
-        async with async_session() as session:
-            db_names = list((await session.execute(
-                select(DBConnection.name).where(DBConnection.id.in_(db_ids))
-            )).scalars())
-        if db_names:
-            conds.append(and_(Alert.cluster_id.is_(None), Alert.resource_name.in_(db_names)))
-    return conds
+    """非 admin 用户：Alert 可见范围条件；admin 返回 None（A1 统一入口）。"""
+    from app.services.scope_service import alert_visible_conds
+
+    return await alert_visible_conds(user)
 
 
 async def _list_grouped(page: int, page_size: int, category: str, with_total: bool, user):

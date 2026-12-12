@@ -66,9 +66,9 @@ async def list_findings(incident_id: str = "", trace_id: str = "", agent: str = 
                         page: int = 1, page_size: int = 50, user=Depends(require_any_user)):
     data = await evidence_service.list_findings(incident_id, trace_id, agent, page, page_size)
     if getattr(user, "role", None) != "admin":
-        from app.services.user_permission_service import visible_cluster_namespaces, visible_db_ids
-        scope = await visible_cluster_namespaces(user)
-        db_ids = await visible_db_ids(user)
+        from app.services.scope_service import visible_scope
+        _sc = await visible_scope(user)
+        scope, db_ids = _sc.ns_by_cluster, _sc.db_ids
         data["items"] = [it for it in data.get("items", []) if _finding_visible(it, scope, db_ids)]
         data["total"] = len(data["items"])
     return {"code": 200, "message": "success", "data": data}
@@ -77,9 +77,9 @@ async def list_findings(incident_id: str = "", trace_id: str = "", agent: str = 
 @router.get("/incidents/{incident_id}/summary")
 async def incident_summary(incident_id: str, user=Depends(require_any_user)):
     if getattr(user, "role", None) != "admin":
-        from app.services.user_permission_service import visible_cluster_namespaces, visible_db_ids
-        scope = await visible_cluster_namespaces(user)
-        db_ids = await visible_db_ids(user)
+        from app.services.scope_service import visible_scope
+        _sc = await visible_scope(user)
+        scope, db_ids = _sc.ns_by_cluster, _sc.db_ids
         items = (await evidence_service.list_findings(incident_id=incident_id, page=1, page_size=500))["items"]
         if not any(_finding_visible(it, scope, db_ids) for it in items):
             return {"code": 404, "message": "证据不存在", "data": None}
@@ -93,9 +93,9 @@ async def get_finding(finding_id: int, user=Depends(require_any_user)):
     if not data:
         return {"code": 404, "message": "证据不存在", "data": None}
     if getattr(user, "role", None) != "admin":
-        from app.services.user_permission_service import visible_cluster_namespaces, visible_db_ids
-        scope = await visible_cluster_namespaces(user)
-        db_ids = await visible_db_ids(user)
+        from app.services.scope_service import visible_scope
+        _sc = await visible_scope(user)
+        scope, db_ids = _sc.ns_by_cluster, _sc.db_ids
         if not _finding_visible(data, scope, db_ids):
             return {"code": 404, "message": "证据不存在", "data": None}
     return {"code": 200, "message": "success", "data": data}

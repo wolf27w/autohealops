@@ -11,6 +11,7 @@ from app.middleware.permission import require_any_user
 from app.models import DiagnosticReport, DiagnosticTask
 from app.services import diagnostic_service, user_permission_service
 from app.services import diagnosis_quota
+from app.services.scope_service import can as scope_can
 from app.services.user_permission_service import check_db_permission
 
 router = APIRouter(prefix="/api/v1")
@@ -28,8 +29,7 @@ async def create_task(payload: dict, user=Depends(require_any_user)):
         cluster_id = target.get("cluster_id")
         ns = target.get("namespace", "")
         # 创建诊断属项目管理动作（老板口径：普通用户只能看，不能建）→ 要求 manager
-        if not cluster_id or not await user_permission_service.check_cluster_permission(
-                user, cluster_id, ns, "manager"):
+        if not cluster_id or not await scope_can(user, "manager", cluster_id=int(cluster_id), namespace=ns):
             return {"code": 403, "message": "无该集群/命名空间的诊断管理权限", "data": None}
     else:
         # 数据库诊断：创建诊断属项目管理动作，只读成员不得触发（越权修复 2026-12-12）
@@ -38,7 +38,7 @@ async def create_task(payload: dict, user=Depends(require_any_user)):
             conn_id = int(conn_id) if conn_id is not None else None
         except (TypeError, ValueError):
             conn_id = None
-        if not conn_id or not await check_db_permission(user, conn_id, "manager"):
+        if not conn_id or not await scope_can(user, "manager", db_connection_id=conn_id):
             return {"code": 403, "message": "无该数据库连接的管理权限", "data": None}
     # 无 cron = 立即执行一次 → 先计配额（有 cron 的定时任务在执行时计）
     if not payload.get("cron"):

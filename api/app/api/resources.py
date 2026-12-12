@@ -17,7 +17,7 @@ from app.core.redis_client import redis_pool
 from app.middleware.permission import require_any_user, require_operator
 from app.models import PodMetric, ResourceSnapshot
 from app.services import resource_service
-from app.services.user_permission_service import check_cluster_permission, visible_cluster_namespaces
+from app.services.user_permission_service import check_cluster_permission
 
 logger = logging.getLogger(__name__)
 
@@ -52,20 +52,17 @@ def _deny_object_write_kind(user, *kinds: str):
 
 
 async def _visible_ns_set(user, cluster_id: int) -> set[str] | None:
-    """该集群下用户可见的 namespace 集合（越权收敛 2026-12-12）。
+    """该集群下用户可见的 namespace 集合（越权收敛 2026-12-12 / A1 统一入口）。
 
     None = 不限制（admin 或对该集群有集群级授权）；set() = 完全不可见；
     否则返回限定集合，调用方必须据此过滤 ns / 工作负载列表。
     """
-    if getattr(user, "role", None) == "admin":
+    from app.services.scope_service import allowed_namespaces, visible_scope
+
+    scope = await visible_scope(user)
+    if scope.is_admin:
         return None
-    scope = await visible_cluster_namespaces(user)
-    if scope is None:
-        return None
-    if cluster_id not in scope:
-        return set()
-    ns_set = scope[cluster_id]
-    return None if ns_set is None else set(ns_set)
+    return allowed_namespaces(scope, cluster_id)
 
 
 async def _deny_cluster(user, cluster_id: int, namespace: str = "", required: str = "read",

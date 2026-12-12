@@ -227,19 +227,20 @@ async def _scope_conditions(user):
     """返回 SQL 过滤条件（list/detail 复用）；admin 返回 None 表示全量。
 
     非 admin：可见工单 = 有权限集群（直接授权 ∪ 项目授权）的工单 ∪ 自己创建 ∪ 被指派给自己。
+    A1（2026-12-12）：集群/库范围统一取 scope_service.visible_scope。
     """
     if getattr(user, "role", "") == "admin":
         return None
-    from app.services.user_permission_service import get_visible_cluster_ids
-    visible = await get_visible_cluster_ids(user)
+    from app.services.scope_service import visible_scope
+
+    scope = await visible_scope(user)
     conds = []
-    if visible:
-        conds.append(Ticket.cluster_id.in_(visible))
+    if scope.cluster_ids:
+        conds.append(Ticket.cluster_id.in_(sorted(scope.cluster_ids)))
     conds.append(Ticket.created_by == user.id)
     conds.append(Ticket.assignee_id == user.id)
-    db_ids = await _permitted_db_ids(user)
-    if db_ids:
-        conds.append(Ticket.db_connection_id.in_(db_ids))
+    if scope.db_ids:
+        conds.append(Ticket.db_connection_id.in_(sorted(scope.db_ids)))
     return or_(*conds)
 
 

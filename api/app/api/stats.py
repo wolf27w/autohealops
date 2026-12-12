@@ -357,25 +357,24 @@ async def _compute_dashboard(
     since_24h = now - timedelta(hours=24)
 
     # 对象级越权收敛（2026-12-12）：非 admin 用户只看可见集群/数据库，防跨项目泄露
+    # A1（2026-12-12）：可见范围统一由 scope_service.visible_scope 产出
     _vis_cids: set[int] | None = None
     _vis_dbids: set[int] | None = None
     _vis_cluster_cond = None
     _vis_alert_cond = None
-    if _user is not None and getattr(_user, "role", None) != "admin":
-        from app.services.user_permission_service import visible_cluster_ids, visible_db_ids
-        _vc = await visible_cluster_ids(_user)
-        if _vc is not None:
-            _vis_cids = set(_vc)
-        _vd = await visible_db_ids(_user)
-        if _vd is not None:
-            _vis_dbids = set(_vd)
-        if _vis_cids is not None:
-            if _vis_cids:
-                _vis_cluster_cond = Cluster.id.in_(_vis_cids)
-                _vis_alert_cond = Alert.cluster_id.in_(_vis_cids)
-            else:
-                _vis_cluster_cond = text("1=0")
-                _vis_alert_cond = text("1=0")
+    if _user is not None:
+        from app.services.scope_service import visible_scope
+        _sc = await visible_scope(_user)
+        if not _sc.is_admin:
+            _vis_cids = _sc.cluster_ids
+            _vis_dbids = _sc.db_ids
+            if _vis_cids is not None:
+                if _vis_cids:
+                    _vis_cluster_cond = Cluster.id.in_(sorted(_vis_cids))
+                    _vis_alert_cond = Alert.cluster_id.in_(sorted(_vis_cids))
+                else:
+                    _vis_cluster_cond = text("1=0")
+                    _vis_alert_cond = text("1=0")
 
     def _scope_c(stmt):
         if _vis_cluster_cond is not None:

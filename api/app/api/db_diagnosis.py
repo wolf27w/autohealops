@@ -15,6 +15,7 @@ from app.models import (
     UserDBConnection,
     UserProjectPermission,
 )
+from app.services.scope_service import can as scope_can
 from app.services.user_permission_service import check_db_permission
 
 router = APIRouter(prefix="/api/v1/db-diagnosis")
@@ -51,7 +52,7 @@ async def run_diagnosis(conn_id: int, user=Depends(require_any_user)):
     鉴权（2026-12-12 越权修复）：拉起诊断属项目管理动作，要求数据库连接的 manager 权限；
     普通只读成员只能查看已有报告，不得触发。
     """
-    if not await check_db_permission(user, conn_id, "manager"):
+    if not await scope_can(user, "manager", db_connection_id=conn_id):
         return _deny()
     from app.services.db_diagnosis_service import diagnose_db
     return await diagnose_db(conn_id, user)
