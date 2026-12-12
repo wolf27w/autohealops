@@ -57,6 +57,9 @@ export default function ProjectWorkspace() {
   const me = getCurrentUser()
   const username = me?.username || ''
   const isPlatformAdmin = me?.role === 'admin'
+  // 普通用户只读态：平台管理员以外、项目角色为 read 时，仅可读取项目内信息（2026-12-12）
+  const projectRole = activeProject?.my_role
+  const readOnly = !isPlatformAdmin && projectRole === 'read'
 
   const [loading, setLoading] = useState(false)
   const [resources, setResources] = useState<ProjectResources | null>(null)
@@ -82,6 +85,7 @@ export default function ProjectWorkspace() {
       setActiveAlertTotal(0)
       setRecentRuns([])
       setPendingTotal(null)
+      setClaimable([])
       return
     }
     let alive = true
@@ -95,7 +99,10 @@ export default function ProjectWorkspace() {
       getAlertsPaged({ status: 'active', project_id: activeProjectId, page: 1, page_size: 5 }).catch(() => ({ items: [], total: 0 })),
       listRuns({ project_id: activeProjectId, page: 1, page_size: 5 }).catch(() => ({ items: [], total: 0 })),
       getApprovalSummary({ project_id: activeProjectId }).catch(() => null),
-      getTickets({ page: 1, page_size: 20, unassigned: 1 }).catch(() => ({ items: [] })),
+      // 只读成员没有待认领处理权限，不发起 unassigned 请求
+      readOnly
+        ? Promise.resolve({ items: [] as Ticket[] })
+        : getTickets({ page: 1, page_size: 20, unassigned: 1 }).catch(() => ({ items: [] })),
     ]).then(([res, hostList, appList, appRes, tktRes, alertRes, runRes, sumRes, claimRes]) => {
       if (!alive) return
       setResources(res)
@@ -112,7 +119,7 @@ export default function ProjectWorkspace() {
       if (alive) setLoading(false)
     })
     return () => { alive = false }
-  }, [activeProjectId])
+  }, [activeProjectId, readOnly])
 
   const clusterCount = useMemo(() => {
     const ids = new Set<number>()
@@ -298,45 +305,51 @@ export default function ProjectWorkspace() {
         </Col>
       </Row>
 
-      <Card
-        size="small"
-        title={`我的待处理工单与审批（${(pendingTotal ?? 0) + claimTodos.length}）`}
-        extra={<Button size="small" type="link" onClick={() => navigate('/tickets')}>全部处理</Button>}
-      >
-        <Table<TodoItem>
-          rowKey="key"
+      {readOnly ? (
+        <Card size="small">
+          <Typography.Text type="secondary">只读成员：工单处理与审批由项目管理员负责</Typography.Text>
+        </Card>
+      ) : (
+        <Card
           size="small"
-          pagination={false}
-          dataSource={[...claimTodos, ...myTodos].slice(0, 10)}
-          locale={{ emptyText: '当前没有待处理的工单或审批' }}
-          columns={[
-            { title: '单号', dataIndex: 'code', width: 130 },
-            {
-              title: '类型', dataIndex: 'kind', width: 95,
-              render: (v: string) => (
-                <Tag color={v === 'approval' ? 'blue' : 'purple'}>
-                  {v === 'approval' ? '审批单' : '系统工单'}
-                </Tag>
-              ),
-            },
-            { title: '事项', dataIndex: 'title', ellipsis: true },
-            {
-              title: '状态', dataIndex: 'status', width: 95,
-              render: (v: string) => {
-                const m = STATUS_LABEL[v] || { label: v, color: 'default' }
-                return <Tag color={m.color}>{m.label}</Tag>
+          title={`我的待处理工单与审批（${(pendingTotal ?? 0) + claimTodos.length}）`}
+          extra={<Button size="small" type="link" onClick={() => navigate('/tickets')}>全部处理</Button>}
+        >
+          <Table<TodoItem>
+            rowKey="key"
+            size="small"
+            pagination={false}
+            dataSource={[...claimTodos, ...myTodos].slice(0, 10)}
+            locale={{ emptyText: '当前没有待处理的工单或审批' }}
+            columns={[
+              { title: '单号', dataIndex: 'code', width: 130 },
+              {
+                title: '类型', dataIndex: 'kind', width: 95,
+                render: (v: string) => (
+                  <Tag color={v === 'approval' ? 'blue' : 'purple'}>
+                    {v === 'approval' ? '审批单' : '系统工单'}
+                  </Tag>
+                ),
               },
-            },
-            { title: '时间', dataIndex: 'createdAt', width: 170 },
-            {
-              title: '操作', key: 'op', width: 80,
-              render: () => (
-                <Button size="small" type="link" onClick={() => navigate('/approvals')}>去处理</Button>
-              ),
-            },
-          ]}
-        />
-      </Card>
+              { title: '事项', dataIndex: 'title', ellipsis: true },
+              {
+                title: '状态', dataIndex: 'status', width: 95,
+                render: (v: string) => {
+                  const m = STATUS_LABEL[v] || { label: v, color: 'default' }
+                  return <Tag color={m.color}>{m.label}</Tag>
+                },
+              },
+              { title: '时间', dataIndex: 'createdAt', width: 170 },
+              {
+                title: '操作', key: 'op', width: 80,
+                render: () => (
+                  <Button size="small" type="link" onClick={() => navigate('/approvals')}>去处理</Button>
+                ),
+              },
+            ]}
+          />
+        </Card>
+      )}
     </Spin>
   )
 }
