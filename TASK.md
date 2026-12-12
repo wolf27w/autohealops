@@ -19,12 +19,14 @@
 - [ ] 成员页「添加」按钮对非 admin 的 manager 已由后端限制，前端可再加提示（低优先）
 
 ### T-20261212-15 会签 + DB 工单接入
-- [ ] 工单验收节点支持多人会签，最后一人结单
-- [ ] DB 诊断单与 ticket 关联（ticket_id）或统一到请求单模型
+- [x] 指派排除申请者；已有处理人时仅当前处理人/admin 可结单
+- [x] DB 审核单自动建工单 + 审批/驳回同步（迁移 p13dbticket001）
+- [ ] 多人会签（approve_count 可配）——需产品确认默认是否要求全员
 
 ### T-20261212-16 agent 代理 Jenkins
-- [ ] JenkinsInstance 加 cluster_id，agent 上报 jenkins 能力
-- [ ] 平台按能力显示发布入口
+- [ ] JenkinsInstance 加 cluster_id（按集群隔离实例）
+- [ ] agent 上报 jenkins 能力（capabilities）+ 平台按能力显示发布入口
+- [ ] 备注：完整代理需扩展 agent 协议（JenkinsRequest），建议单独一轮做
 
 ### T-20261212-09 第 1 波：角色契约（后端）
 - **做什么**：`/auth/me` 返回 `projects[{id,name,role}]` + `has_project` + `platform_role`；`visible_scope(user)` 统一入口；`GET /auth/capabilities` 动作表
