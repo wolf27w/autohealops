@@ -21,6 +21,7 @@ import (
 	"github.com/autohealops/executor/internal/agentbridge"
 	"github.com/autohealops/executor/internal/agentdb"
 	"github.com/autohealops/executor/internal/esproxy"
+	"github.com/autohealops/executor/internal/jenkinsproxy"
 	"github.com/autohealops/executor/internal/eventstore"
 	"github.com/autohealops/executor/internal/hostagent"
 	"github.com/autohealops/executor/internal/k8sclient"
@@ -544,6 +545,16 @@ func handleRequest(ctx context.Context, bridge *agentbridge.Bridge, f *agentpb.A
 			return resp
 		}
 		resp.Payload = payload
+		return resp
+	}
+	// JenkinsRequest：Jenkins HTTP 代理（平台经隧道让 agent 在集群内代调 Jenkins）——2026-12-12 加
+	if f.Method == "JenkinsRequest" {
+		out, err := jenkinsproxy.Handle(ctx, f.Payload)
+		if err != nil {
+			resp.Error = err.Error()
+			return resp
+		}
+		resp.Payload = out
 		return resp
 	}
 	// ESRequest：通用 ES HTTP 代理（平台经隧道让 agent 在集群内代查私有 ES）——2026-12-09 加
