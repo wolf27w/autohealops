@@ -10,7 +10,9 @@
   - 已迁移模块：fault_diagnosis、findings、resources、stats、ticket_service、diagnostic、db_diagnosis、alerts
   - 直接 `visible_*` 调用：64 → 46（其余为单维度 project_ids 查询，不构成越权面）
   - 新增单测 `test_scope_service.py`（5 个用例）
-- A2 / A3 未开始
+- **A3 已完成（工单）**：`state_machines.TICKET` 单一定义 + `/meta/state-machine/{name}` + 前端按钮由接口生成
+  - 新增 7 个纯逻辑单测；审批单/DB 审核单状态机暂未抽（结构支持，需要时加一行注册）
+- A2 未开始
 
 ---
 

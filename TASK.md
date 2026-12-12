@@ -11,6 +11,14 @@
 
 ## 待办
 
+### T-20261212-20 A3 状态机表驱动（工单）✅
+- [x] `state_machines.TICKET`：状态/流转/标签单一定义
+- [x] `ticket_service` 从状态机派生常量（单一事实源）
+- [x] `GET /api/v1/meta/state-machine/{name}`（实测返回 6 个状态、open 可流转 4 个）
+- [x] 前端工单按钮改由接口生成，保留本地兜底表
+- [x] 7 个单测 + 全量 1406 用例通过，ci_check ✅
+- 提交：`cd81b6f5` `76261bda`
+
 ### T-20261212-19 A1 可见性统一入口（第一批）✅
 - [x] `Scope` + `visible_scope` + `can` + `alert_visible_conds`
 - [x] 迁移 8 个高风险模块（诊断/证据/资源/仪表盘/工单/告警）
