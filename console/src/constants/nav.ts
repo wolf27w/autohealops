@@ -34,6 +34,7 @@ export const PLATFORM_NAV: NavGroup[] = [
     key: 'g-alert', label: '告警监控', icon: 'WarningOutlined',
     children: [
       { key: '/alerts/handling', label: '实时告警', icon: 'AlertOutlined' },
+      { key: '/logs/query', label: '日志查询', icon: 'FileSearchOutlined' },
       { key: '/alerts/policies', label: '告警策略与屏蔽', icon: 'SafetyOutlined', minRole: 'admin' },
       { key: '/alerts/sources', label: '采集与监控源', icon: 'DatabaseOutlined', minRole: 'admin' },
     ],
@@ -84,6 +85,7 @@ export const PROJECT_NAV: NavLeaf[] = [
   { key: '/resources/databases', label: '数据库', icon: 'DatabaseOutlined' },
   { key: '/resources/hosts', label: '主机跳板机', icon: 'DesktopOutlined', requiresGrant: 'host' },
   { key: '/alerts/handling', label: '告警监控', icon: 'AlertOutlined' },
+  { key: '/logs/query', label: '日志查询', icon: 'FileSearchOutlined' },
   { key: '/diagnose/insights', label: '诊断中心', icon: 'MedicineBoxOutlined' },
   { key: '/approvals', label: '工单与审批', icon: 'AuditOutlined' },
   { key: '/alerts/on-duty', label: '排班管理', icon: 'CalendarOutlined' },
@@ -151,6 +153,14 @@ export function matchNavKey(pathname: string): string | undefined {
 export function minRoleForPath(pathname: string): Role | undefined {
   const k = matchNavKey(pathname)
   return flattenNav().find((n) => n.key === k)?.minRole
+}
+
+/** 该路径要求的项目内最低角色（项目视图守卫用，2026-12-12） */
+export function minProjectRoleForPath(pathname: string): ProjectRole | undefined {
+  const all = [...flattenNav(), ...PROJECT_NAV]
+  const keys = all.map((n) => n.key).sort((a, b) => b.length - a.length)
+  const k = keys.find((x) => pathname === x || pathname.startsWith(x + '/'))
+  return all.find((n) => n.key === k)?.minProjectRole
 }
 
 /** 当前路径应展开的分组 key（手风琴用） */

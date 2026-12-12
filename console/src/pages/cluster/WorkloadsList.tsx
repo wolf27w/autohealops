@@ -22,7 +22,7 @@ import WorkloadCreateModal, { type WorkloadCreateTarget } from '../../components
 import { parseYaml, yamlToValues, stringifyYaml, asMap, asStr, type YamlNode } from '../../components/workloadYaml'
 import ReleaseHistoryModal from '../../components/ReleaseHistoryModal'
 import ReleaseModal from '../../components/ReleaseModal'
-import { getReleaseBranches, triggerRelease } from '../../services/api'
+import { getReleaseBranches, batchTriggerRelease } from '../../services/api'
 
 interface ResourceItem {
   name: string
@@ -192,16 +192,22 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
       return
     }
     const targetNs = picked[0].namespace
-    const serviceNames = picked.map((w) => w.name).join(',')
+    const serviceNames = picked.map((w) => w.name)
     setBatchRelTriggering(true)
     try {
-      await triggerRelease({
+      const ret = await batchTriggerRelease({
         cluster_id: clusterId,
         namespace: targetNs,
-        service_name: serviceNames,
+        service_names: serviceNames,
         branch: b,
       })
-      message.success(`已触发批量发布（${picked.length} 个服务，分支：${b}）`)
+      const ok = ret?.success ?? 0
+      const failed = ret?.failed ?? 0
+      if (failed > 0) {
+        message.warning(`批量发布已提交：成功 ${ok} 个，失败 ${failed} 个（分支：${b}）`)
+      } else {
+        message.success(`已触发批量发布：共 ${ret?.results?.length ?? ok} 个服务，成功 ${ok} 个（分支：${b}）`)
+      }
       setBatchRelOpen(false)
       setWlSel([])
     } catch (e: unknown) {
