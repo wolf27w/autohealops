@@ -85,27 +85,33 @@ async def list_failures(page: int = 1, page_size: int = 50, fault_type: str = ""
     }
 
 
-async def stats(days: int = 7) -> dict:
-    """失败统计：总数、按阶段/原因/故障类型 Top、按天趋势"""
+async def stats(days: int = 7, user=None) -> dict:
+    """失败统计：总数、按阶段/原因/故障类型 Top；非 admin 按可见集群收敛。"""
     days = max(1, int(days or 7))
     since = datetime.now() - timedelta(days=days)
+    cluster_conds = []
+    if user is not None and getattr(user, "role", None) != "admin":
+        from app.services.scope_service import visible_scope
+        _sc = await visible_scope(user)
+        if _sc.cluster_ids is not None:
+            cluster_conds.append(DiagnosisFailure.cluster_id.in_(sorted(_sc.cluster_ids) or [-1]))
     async with async_session() as session:
         total = int((await session.execute(
-            select(func.count()).select_from(DiagnosisFailure).where(DiagnosisFailure.created_at >= since)
+            select(func.count()).select_from(DiagnosisFailure).where(DiagnosisFailure.created_at >= since, *cluster_conds)
         )).scalar() or 0)
         by_reason = (await session.execute(
             select(DiagnosisFailure.reason, func.count())
-            .where(DiagnosisFailure.created_at >= since)
+            .where(DiagnosisFailure.created_at >= since, *cluster_conds)
             .group_by(DiagnosisFailure.reason).order_by(func.count().desc()).limit(10)
         )).all()
         by_fault = (await session.execute(
             select(DiagnosisFailure.fault_type, func.count())
-            .where(DiagnosisFailure.created_at >= since)
+            .where(DiagnosisFailure.created_at >= since, *cluster_conds)
             .group_by(DiagnosisFailure.fault_type).order_by(func.count().desc()).limit(10)
         )).all()
         by_stage = (await session.execute(
             select(DiagnosisFailure.stage, func.count())
-            .where(DiagnosisFailure.created_at >= since)
+            .where(DiagnosisFailure.created_at >= since, *cluster_conds)
             .group_by(DiagnosisFailure.stage)
         )).all()
     return {

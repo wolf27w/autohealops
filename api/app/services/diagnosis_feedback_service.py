@@ -93,21 +93,61 @@ async def implicit_feedback(alert_id: int, solved: bool, note: str = "") -> None
         logger.warning("隐式反馈失败（忽略）: %s", e)
 
 
-async def quality_stats(days: int = 7) -> dict:
-    """诊断质量概览：人工/隐式评价分布、诊断总数"""
+async def quality_stats(days: int = 7, user=None) -> dict:
+    """诊断质量概览：评价分布、有用率、待复盘清单（低置信度 / 被标无用）。
+
+    A2（2026-12-12）：支持按用户可见范围收敛——非 admin 只看自己可见告警的诊断。
+    """
     from datetime import datetime, timedelta
-    from sqlalchemy import func
-    since = datetime.now() - timedelta(days=max(1, int(days or 7)))
+
+    from sqlalchemy import and_, func
+
+    from app.models import Alert
+    from app.services.scope_service import alert_visible_conds
+
+    days = max(1, int(days or 7))
+    since = datetime.now() - timedelta(days=days)
+
+    scope_conds = None
+    if user is not None:
+        scope_conds = await alert_visible_conds(user)  # None = admin 全量
+
+    def _scoped(stmt):
+        if scope_conds is not None:
+            stmt = stmt.where(AIDiagnosisResult.alert_id.in_(
+                select(Alert.id).where(and_(*scope_conds)) if scope_conds else select(Alert.id).where(Alert.id == -1)
+            ))
+        return stmt
+
     async with async_session() as session:
         total = int((await session.execute(
-            select(func.count()).select_from(AIDiagnosisResult)
-            .where(AIDiagnosisResult.created_at >= since)
+            _scoped(select(func.count()).select_from(AIDiagnosisResult)
+                    .where(AIDiagnosisResult.created_at >= since))
         )).scalar() or 0)
-        labeled = (await session.execute(
-            select(AIDiagnosisResult.is_useful, func.count())
+        labeled_q = select(AIDiagnosisResult.is_useful, func.count()) \
             .where(AIDiagnosisResult.created_at >= since, AIDiagnosisResult.is_useful.isnot(None))
-            .group_by(AIDiagnosisResult.is_useful)
+        if scope_conds is not None:
+            labeled_q = labeled_q.where(AIDiagnosisResult.alert_id.in_(
+                select(Alert.id).where(and_(*scope_conds)) if scope_conds else select(Alert.id).where(Alert.id == -1)
+            ))
+        labeled = (await session.execute(labeled_q.group_by(AIDiagnosisResult.is_useful))).all()
+        low_conf_rows = (await session.execute(
+            _scoped(select(AIDiagnosisResult, Alert)
+                    .outerjoin(Alert, Alert.id == AIDiagnosisResult.alert_id)
+                    .where(AIDiagnosisResult.created_at >= since,
+                           AIDiagnosisResult.confidence < 0.5,
+                           AIDiagnosisResult.diagnosis_json != ""))
+            .order_by(AIDiagnosisResult.id.desc()).limit(20)
         )).all()
+        neg_q = (select(AiFeedback).where(AiFeedback.created_at >= since, AiFeedback.rating == -1))
+        if scope_conds is not None:
+            neg_q = neg_q.where(AiFeedback.alert_id.in_(
+                select(Alert.id).where(and_(*scope_conds)) if scope_conds else select(Alert.id).where(Alert.id == -1)
+            ))
+        neg_rows = (await session.execute(
+            neg_q.order_by(AiFeedback.id.desc()).limit(20)
+        )).scalars().all()
+
     dist = {str(k): int(v) for k, v in labeled}
     useful = dist.get("1", 0)
     useless = dist.get("-1", 0)
@@ -116,6 +156,26 @@ async def quality_stats(days: int = 7) -> dict:
         "days": days, "diagnoses": total, "judged": judged,
         "useful": useful, "useless": useless,
         "useful_rate": round(useful / judged * 100, 1) if judged else None,
+        "scoped": scope_conds is not None,
+        "low_confidence": [
+            {
+                "diagnosis_id": d.id, "alert_id": d.alert_id,
+                "confidence": round(float(d.confidence or 0), 2),
+                "fault_type": getattr(a, "fault_type", "") or "",
+                "resource_name": getattr(a, "resource_name", "") or "",
+                "namespace": getattr(a, "namespace", "") or "",
+                "created_at": str(d.created_at) if d.created_at else "",
+            }
+            for d, a in low_conf_rows
+        ],
+        "negative_feedback": [
+            {
+                "id": f.id, "alert_id": f.alert_id, "rating": f.rating,
+                "comment": f.comment or "", "username": f.username or "",
+                "created_at": str(f.created_at) if f.created_at else "",
+            }
+            for f in neg_rows
+        ],
     }
 
 

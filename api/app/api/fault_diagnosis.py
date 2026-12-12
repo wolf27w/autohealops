@@ -199,14 +199,14 @@ async def list_diagnosis_failures(page: int = 1, page_size: int = 50, days: int 
 async def diagnosis_failure_stats(days: int = 7, user=Depends(require_any_user)):
     """诊断失败统计（按原因/故障类型/阶段）"""
     from app.services import diagnosis_failure_service as dfs
-    return {"code": 200, "message": "success", "data": await dfs.stats(days=days)}
+    return {"code": 200, "message": "success", "data": await dfs.stats(days=days, user=user)}
 
 
 @router.get("/quality")
 async def diagnosis_quality(days: int = 7, user=Depends(require_any_user)):
-    """诊断质量概览（人工/隐式评价 + 有用率）"""
+    """诊断质量概览（评价分布 + 有用率 + 待复盘清单）；非 admin 按可见范围收敛"""
     from app.services import diagnosis_feedback_service as dfb
-    return {"code": 200, "message": "success", "data": await dfb.quality_stats(days=days)}
+    return {"code": 200, "message": "success", "data": await dfb.quality_stats(days=days, user=user)}
 
 
 @router.get("/{alert_id}/feedback")
