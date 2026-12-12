@@ -175,6 +175,23 @@ async def run_diagnostic_task(task_id: int) -> None:
             task.status = status
             await session.commit()
     logger.info("诊断任务 %d 完成（%s）", task_id, status)
+    # 用量流水（定时/手动任务都记；token 明细由报告链路另行统计）
+    try:
+        from app.services import diagnosis_quota
+        task_obj = None
+        async with async_session() as session:
+            task_obj = await session.get(DiagnosticTask, task_id)
+        if task_obj is not None:
+            import json as _json
+            _t = _json.loads(task_obj.target or "{}")
+            _pid = await diagnosis_quota.resolve_project_id(
+                type("U", (), {"id": task_obj.created_by})(),
+                cluster_id=_t.get("cluster_id"), db_connection_id=_t.get("db_connection_id"))
+            await diagnosis_quota.record_usage(
+                user_id=task_obj.created_by, project_id=_pid, task_id=task_id,
+                kind="manual", scene="diagnostic_task")
+    except Exception as _ue:  # noqa: BLE001
+        logger.debug("诊断任务用量流水写入失败: %s", _ue)
 
 
 # 后台诊断任务引用集合（防 GC）

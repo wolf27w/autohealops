@@ -1682,6 +1682,14 @@ async def _persist_react_diagnosis(alert: Alert, diagnosis: dict, alert_data: di
             await session.refresh(rec)
         diagnosis["diagnosis_id"] = rec.id
         logger.info("告警 %d ReAct 诊断已落库 #%d", alert.id, rec.id)
+        # 自动诊断也计入用量流水（不占人工额度，但用于成本归集）
+        try:
+            from app.services import diagnosis_quota as _quota
+            _pid = await _quota.project_of_cluster(alert.cluster_id)
+            await _quota.record_usage(alert_id=alert.id, project_id=_pid, kind="auto",
+                                      scene="auto_react", diagnosis=diagnosis)
+        except Exception as _ue:  # noqa: BLE001
+            logger.debug("自动诊断用量流水写入失败: %s", _ue)
         return rec.id
     except Exception as e:  # noqa: BLE001
         logger.warning("告警 %d ReAct 诊断落库失败（不影响主链路）: %s", alert.id, e)
