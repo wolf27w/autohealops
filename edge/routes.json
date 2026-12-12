@@ -336,6 +336,12 @@
       "methods": [
         "GET"
       ],
+      "path": "/api/v1/approvals/summary"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
       "path": "/api/v1/approvals/{approval_id}"
     },
     {
@@ -391,6 +397,12 @@
         "POST"
       ],
       "path": "/api/v1/auth/change-password"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/auth/config"
     },
     {
       "methods": [
@@ -551,6 +563,26 @@
         "POST"
       ],
       "path": "/api/v1/clusters/{cluster_id}/setup-rbac"
+    },
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/v1/code-security/repos"
+    },
+    {
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/v1/code-security/repos/{repo_id}"
+    },
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/v1/code-security/tasks"
     },
     {
       "methods": [
@@ -2411,9 +2443,51 @@
     },
     {
       "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/runs/migrate-sessions"
+    },
+    {
+      "methods": [
         "GET"
       ],
       "path": "/api/v1/runs/{run_id}"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/runs/{run_id}/agent-calls"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/runs/{run_id}/agents/{agent}/collect"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/runs/{run_id}/capabilities"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/runs/{run_id}/capabilities/check"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/runs/{run_id}/context"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/runs/{run_id}/converge"
     },
     {
       "methods": [
@@ -2425,7 +2499,31 @@
       "methods": [
         "POST"
       ],
+      "path": "/api/v1/runs/{run_id}/rebuild"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/runs/{run_id}/report"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/runs/{run_id}/rerun"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
       "path": "/api/v1/runs/{run_id}/resolve"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/runs/{run_id}/session"
     },
     {
       "methods": [
@@ -2438,6 +2536,12 @@
         "PATCH"
       ],
       "path": "/api/v1/runs/{run_id}/steps/{step_id}"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/runs/{run_id}/trace"
     },
     {
       "methods": [
@@ -2666,6 +2770,32 @@
         "POST"
       ],
       "path": "/api/v1/users/{user_id}/api-key"
+    },
+    {
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/v1/web-proxy/{cluster_id}/open/{proxy_key}"
+    },
+    {
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/v1/web-proxy/{cluster_id}/open/{proxy_key}/{sub_path:path}"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/web-proxy/{cluster_id}/targets"
     },
     {
       "methods": [
