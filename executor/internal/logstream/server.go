@@ -7,6 +7,7 @@ package logstream
 
 import (
 	"context"
+	"crypto/subtle"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -40,7 +41,8 @@ func NewServer(manager *k8sclient.Manager, addr string, token string, logger *za
 // auth 校验内部令牌：除 /healthz 外的所有 handler 必须先过这一关。
 // 失败返回 401 并告知调用方，已写响应时返回 false。
 func (s *Server) auth(w http.ResponseWriter, r *http.Request) bool {
-	if s.token != "" && r.Header.Get("X-Internal-Token") == s.token {
+	got := r.Header.Get("X-Internal-Token")
+	if s.token != "" && len(got) == len(s.token) && subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) == 1 {
 		return true
 	}
 	http.Error(w, "unauthorized: X-Internal-Token 缺失或不匹配", http.StatusUnauthorized)

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """AutoHealOps 平台入口（唯一对外 API 入口）"""
+import hmac
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -830,7 +831,7 @@ async def internal_routes(request: Request):
     仅接受 X-Internal-Token（与 ai-service 一致）；gateway 会对 /internal/** 返回 404。
     """
     token = request.headers.get("X-Internal-Token", "")
-    if not token or token != settings.internal_token:
+    if not token or not settings.internal_token or not hmac.compare_digest(str(token), str(settings.internal_token)):
         return JSONResponse(status_code=401, content={"code": 401, "message": "未认证", "data": None})
     routes = []
     for r in app.routes:

@@ -17,12 +17,14 @@ package agentbridge
 
 import (
 	"context"
+	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/autohealops/executor/internal/config"
@@ -214,16 +216,21 @@ func (b *Bridge) servePullOn(lis net.Listener, srv *grpc.Server, token, certFile
 
 func pullAuthOK(ctx context.Context, token string) error {
 	if token == "" {
-		return nil
+		return status.Error(codes.Unauthenticated, "pull 模式令牌未配置，拒绝无鉴权访问")
 	}
 	md, _ := metadata.FromIncomingContext(ctx)
-	vals := md.Get("authorization")
-	for _, v := range vals {
-		if v == "Bearer "+token || v == token {
+	for _, v := range md.Get("authorization") {
+		if pullTokenMatch(v, token) {
 			return nil
 		}
 	}
 	return status.Error(codes.Unauthenticated, "pull 模式令牌无效")
+}
+
+// pullTokenMatch 恒定时间比较，兼容 "Bearer <token>" 与裸 token 两种形式。
+func pullTokenMatch(provided, expected string) bool {
+	provided = strings.TrimPrefix(provided, "Bearer ")
+	return len(provided) == len(expected) && subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) == 1
 }
 
 func pullUnaryAuth(token string) grpc.UnaryServerInterceptor {

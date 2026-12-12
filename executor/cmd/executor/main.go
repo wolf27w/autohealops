@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"flag"
 	"fmt"
 	"net"
@@ -197,7 +198,7 @@ func hasInternalToken(ctx context.Context, token string) bool {
 		return false
 	}
 	for _, v := range md.Get("x-internal-token") {
-		if v == token {
+		if len(v) == len(token) && subtle.ConstantTimeCompare([]byte(v), []byte(token)) == 1 {
 			return true
 		}
 	}
