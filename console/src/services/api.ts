@@ -1559,3 +1559,21 @@ export const getStateMachine = (name: string) =>
   http.get<{ name: string; initial: string; states: string[]; transitions: Record<string, string[]>; terminal: string[]; labels: Record<string, string> }>(
     `/meta/state-machine/${name}`,
   )
+
+// 统一待办只读视图（A2 第一步）
+export interface UnifiedRequest {
+  id: number
+  kind: string
+  kind_label: string
+  code: string
+  title: string
+  status: string
+  status_label: string
+  project_id: number | null
+  actor: string
+  assignee: string
+  created_at: string
+  link: string
+}
+export const getRequests = (params?: PageParams) =>
+  http.get<{ items: UnifiedRequest[]; total: number; counts: Record<string, number> }>('/requests', { params })

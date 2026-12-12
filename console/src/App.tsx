@@ -15,6 +15,7 @@ import type { ProjectRole } from './constants/nav'
 const Login = lazy(() => import('./pages/Login'))
 const Welcome = lazy(() => import('./pages/Welcome'))
 const LogQuery = lazy(() => import('./pages/LogQuery'))
+const Workbench = lazy(() => import('./pages/Workbench'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const ProjectWorkspace = lazy(() => import('./pages/ProjectWorkspace'))
 const ClusterList = lazy(() => import('./pages/ClusterList'))
@@ -202,6 +203,7 @@ export default function App() {
         <Route path="logs/query" element={guardProject('/logs/query', <LogQuery />)} />
         {/* 项目成员管理（项目管理员） */}
         <Route path="projects/members" element={guardProject('/projects/members', <ProjectMembers />)} />
+        <Route path="workbench" element={<Workbench />} />
 
         {/* ===== 资源中心 ===== */}
         <Route path="clusters" element={<ClusterList />} />
