@@ -1583,3 +1583,9 @@ export const autoEnrollLowQuality = (days = 7) =>
   http.post<{ added: number; total: number; set_id: string | null; name: string; reason?: string }>(
     '/eval/auto-enroll', undefined, { params: { days } },
   )
+
+// 评测趋势（A2）
+export const getEvalHistory = (limit = 30) =>
+  http.get<{ at: string; set_name: string; total: number; scored: number; accuracy_pct: number; by: string }[]>(
+    '/eval/history', { params: { limit } },
+  )

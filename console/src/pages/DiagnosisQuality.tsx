@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Card, Col, Empty, Progress, Row, Select, Space, Statistic, Table, Tabs, Tag, message, theme } from 'antd'
 import { useNavigate } from 'react-router-dom'
-import { autoEnrollLowQuality, getDiagnosisFailureStats, getDiagnosisQuality } from '../services/api'
+import { autoEnrollLowQuality, getDiagnosisFailureStats, getDiagnosisQuality, getEvalHistory } from '../services/api'
 
 interface LowConfidence {
   diagnosis_id: number
@@ -32,6 +32,17 @@ interface QualityData {
   scoped: boolean
   low_confidence: LowConfidence[]
   negative_feedback: NegativeFeedback[]
+  by_fault_type: { fault_type: string; diagnoses: number; judged: number; useful: number; useless: number; useful_rate: number | null }[]
+  by_model: { model: string; diagnoses: number; judged: number; useful: number; useless: number; useful_rate: number | null }[]
+}
+
+interface EvalRun {
+  at: string
+  set_name: string
+  total: number
+  scored: number
+  accuracy_pct: number
+  by: string
 }
 
 interface FailureStats {
@@ -53,6 +64,7 @@ export default function DiagnosisQuality() {
   const [days, setDays] = useState(7)
   const [q, setQ] = useState<QualityData | null>(null)
   const [f, setF] = useState<FailureStats | null>(null)
+  const [history, setHistory] = useState<EvalRun[]>([])
   const [loading, setLoading] = useState(false)
   const [enrolling, setEnrolling] = useState(false)
 
@@ -61,9 +73,11 @@ export default function DiagnosisQuality() {
     Promise.all([
       getDiagnosisQuality(days).catch(() => null),
       getDiagnosisFailureStats(days).catch(() => null),
-    ]).then(([qq, ff]) => {
+      getEvalHistory(30).catch(() => []),
+    ]).then(([qq, ff, hh]) => {
       setQ(qq as QualityData | null)
       setF(ff as FailureStats | null)
+      setHistory((hh as EvalRun[]) || [])
     }).finally(() => setLoading(false))
   }, [days])
 
@@ -146,6 +160,63 @@ export default function DiagnosisQuality() {
           </Card>
         </Col>
       </Row>
+
+      <Row gutter={12} style={{ marginBottom: 12 }}>
+        <Col xs={24} md={12}>
+          <Card size="small" title="按故障类型（Top 10）" loading={loading}>
+            <Table
+              size="small" pagination={false} rowKey="fault_type"
+              dataSource={q?.by_fault_type ?? []}
+              locale={{ emptyText: '窗口内没有诊断' }}
+              columns={[
+                { title: '故障类型', dataIndex: 'fault_type', ellipsis: true },
+                { title: '诊断', dataIndex: 'diagnoses', width: 70 },
+                { title: '已评价', dataIndex: 'judged', width: 80 },
+                {
+                  title: '有用率', dataIndex: 'useful_rate', width: 90,
+                  render: (v: number | null) => v === null ? '-' : <Tag color={v >= 70 ? 'green' : v >= 40 ? 'orange' : 'red'}>{v}%</Tag>,
+                },
+              ]}
+            />
+          </Card>
+        </Col>
+        <Col xs={24} md={12}>
+          <Card size="small" title="按模型" loading={loading}>
+            <Table
+              size="small" pagination={false} rowKey="model"
+              dataSource={q?.by_model ?? []}
+              locale={{ emptyText: '窗口内没有诊断' }}
+              columns={[
+                { title: '模型', dataIndex: 'model', ellipsis: true },
+                { title: '诊断', dataIndex: 'diagnoses', width: 70 },
+                { title: '已评价', dataIndex: 'judged', width: 80 },
+                {
+                  title: '有用率', dataIndex: 'useful_rate', width: 90,
+                  render: (v: number | null) => v === null ? '-' : <Tag color={v >= 70 ? 'green' : v >= 40 ? 'orange' : 'red'}>{v}%</Tag>,
+                },
+              ]}
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      <Card size="small" title="评测趋势（最近 30 次）" loading={loading} style={{ marginBottom: 12 }}>
+        <Table<EvalRun>
+          size="small" rowKey="at" pagination={false}
+          dataSource={[...history].reverse()}
+          locale={{ emptyText: '还没有跑过评测（诊断中心 → 质量与复盘 → 评测）' }}
+          columns={[
+            { title: '时间', dataIndex: 'at', width: 170, render: (v: string) => v ? v.slice(0, 19) : '-' },
+            { title: '评测集', dataIndex: 'set_name', ellipsis: true, render: (v: string) => v || '全部已标注' },
+            { title: '样本', dataIndex: 'scored', width: 80 },
+            {
+              title: '准确率', dataIndex: 'accuracy_pct', width: 100,
+              render: (v: number) => <Tag color={v >= 70 ? 'green' : v >= 40 ? 'orange' : 'red'}>{v}%</Tag>,
+            },
+            { title: '操作人', dataIndex: 'by', width: 110, render: (v: string) => v || '-' },
+          ]}
+        />
+      </Card>
 
       <Card size="small" title="待复盘" loading={loading}>
         <Tabs
