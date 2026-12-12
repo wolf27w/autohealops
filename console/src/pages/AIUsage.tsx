@@ -1,6 +1,7 @@
-// AI 用量与诊断配额：今日消耗、额度、按模型/按天/按项目
+// AI 用量：概览（配额/模型/天/项目）+ 调用明细（ai_call_logs）+ 诊断归集（ai_usage_logs）
 import { useEffect, useState } from 'react'
-import { Card, Col, Progress, Row, Select, Space, Statistic, Table, Tag, theme } from 'antd'
+import { Card, Col, Progress, Row, Select, Space, Statistic, Table, Tabs, Tag, theme } from 'antd'
+import AICallLogs from './AICallLogs'
 import { getAIUsageLogs, getAIUsageSummary, type AIUsageSummary } from '../services/api'
 
 interface UsageLog {
@@ -14,13 +15,9 @@ interface UsageLog {
   created_at: string
 }
 
-export default function AIUsage() {
+function Overview({ days }: { days: number }) {
   const { token } = theme.useToken()
-  const [days, setDays] = useState(7)
   const [data, setData] = useState<AIUsageSummary | null>(null)
-  const [logs, setLogs] = useState<UsageLog[]>([])
-  const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
@@ -28,24 +25,11 @@ export default function AIUsage() {
     getAIUsageSummary(days).then((d) => setData(d)).catch(() => {}).finally(() => setLoading(false))
   }, [days])
 
-  useEffect(() => {
-    getAIUsageLogs({ page, page_size: 20 })
-      .then((d) => { setLogs((d?.items ?? []) as unknown as UsageLog[]); setTotal(d?.total ?? 0) })
-      .catch(() => {})
-  }, [page])
-
   const q = data?.quota
   const userPct = q?.user_daily_limit ? Math.min(100, Math.round((q.user_used_today / q.user_daily_limit) * 100)) : 0
 
   return (
-    <div>
-      <Space style={{ marginBottom: 12 }}>
-        <span style={{ color: token.colorTextSecondary }}>统计窗口</span>
-        <Select value={days} style={{ width: 110 }} onChange={setDays}
-          options={[{ value: 7, label: '近 7 天' }, { value: 30, label: '近 30 天' }]} />
-        {data?.scope === 'all' ? <Tag color="blue">全平台</Tag> : <Tag>仅我的用量</Tag>}
-      </Space>
-
+    <>
       <Row gutter={12} style={{ marginBottom: 12 }}>
         <Col xs={12} md={6}><Card size="small" loading={loading}><Statistic title="今日调用" value={data?.today.calls ?? 0} /></Card></Col>
         <Col xs={12} md={6}><Card size="small" loading={loading}><Statistic title="今日 Tokens" value={data?.today.tokens ?? 0} /></Card></Col>
@@ -88,7 +72,7 @@ export default function AIUsage() {
       </Row>
 
       {data?.scope === 'all' && (
-        <Card size="small" title="按项目" loading={loading} style={{ marginBottom: 12 }}>
+        <Card size="small" title="按项目" loading={loading}>
           <Table size="small" pagination={false} rowKey={(r) => String(r.project_id)}
             dataSource={data?.by_project ?? []} locale={{ emptyText: '窗口内没有用量' }}
             columns={[
@@ -98,20 +82,56 @@ export default function AIUsage() {
             ]} />
         </Card>
       )}
+    </>
+  )
+}
 
-      <Card size="small" title="用量明细">
-        <Table<UsageLog> size="small" rowKey="id" dataSource={logs}
-          pagination={{ current: page, pageSize: 20, total, onChange: setPage, showTotal: (t) => `共 ${t} 条` }}
-          columns={[
-            { title: '时间', dataIndex: 'created_at', width: 170, render: (v: string) => v ? v.slice(0, 19) : '-' },
-            { title: '类型', dataIndex: 'kind', width: 90, render: (v: string) => v === 'auto' ? <Tag color="purple">自动</Tag> : <Tag color="blue">人工</Tag> },
-            { title: '场景', dataIndex: 'scene', width: 150, render: (v: string) => v || '-' },
-            { title: '模型', dataIndex: 'model', ellipsis: true, render: (v: string) => v || '-' },
-            { title: 'In', dataIndex: 'tokens_in', width: 80 },
-            { title: 'Out', dataIndex: 'tokens_out', width: 80 },
-            { title: '成本', dataIndex: 'cost', width: 100, render: (v: number) => v ? `¥${v}` : '-' },
-          ]} />
-      </Card>
+function DiagnosisLogs() {
+  const [logs, setLogs] = useState<UsageLog[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+
+  useEffect(() => {
+    getAIUsageLogs({ page, page_size: 20 })
+      .then((d) => { setLogs((d?.items ?? []) as unknown as UsageLog[]); setTotal(d?.total ?? 0) })
+      .catch(() => {})
+  }, [page])
+
+  return (
+    <Card size="small" title="诊断归集（每次诊断一条：谁/哪个项目/哪条告警）">
+      <Table<UsageLog> size="small" rowKey="id" dataSource={logs}
+        pagination={{ current: page, pageSize: 20, total, onChange: setPage, showTotal: (t) => `共 ${t} 条` }}
+        columns={[
+          { title: '时间', dataIndex: 'created_at', width: 170, render: (v: string) => v ? v.slice(0, 19) : '-' },
+          { title: '类型', dataIndex: 'kind', width: 90, render: (v: string) => v === 'auto' ? <Tag color="purple">自动</Tag> : <Tag color="blue">人工</Tag> },
+          { title: '场景', dataIndex: 'scene', width: 150, render: (v: string) => v || '-' },
+          { title: '模型', dataIndex: 'model', ellipsis: true, render: (v: string) => v || '-' },
+          { title: 'In', dataIndex: 'tokens_in', width: 80 },
+          { title: 'Out', dataIndex: 'tokens_out', width: 80 },
+          { title: '成本', dataIndex: 'cost', width: 100, render: (v: number) => v ? `¥${v}` : '-' },
+        ]} />
+    </Card>
+  )
+}
+
+export default function AIUsage() {
+  const { token } = theme.useToken()
+  const [days, setDays] = useState(7)
+  return (
+    <div>
+      <Space style={{ marginBottom: 12 }}>
+        <span style={{ color: token.colorTextSecondary }}>统计窗口</span>
+        <Select value={days} style={{ width: 110 }} onChange={setDays}
+          options={[{ value: 7, label: '近 7 天' }, { value: 30, label: '近 30 天' }]} />
+      </Space>
+      <Tabs
+        destroyInactiveTabPane
+        items={[
+          { key: 'overview', label: '概览', children: <Overview days={days} /> },
+          { key: 'calls', label: '调用明细', children: <AICallLogs /> },
+          { key: 'logs', label: '诊断归集', children: <DiagnosisLogs /> },
+        ]}
+      />
     </div>
   )
 }
