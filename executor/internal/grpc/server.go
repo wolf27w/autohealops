@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/autohealops/executor/internal/config"
@@ -21,6 +22,7 @@ import (
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 )
 
@@ -652,7 +654,39 @@ func (s *Server) GetWorkloadYaml(ctx context.Context, req *pb.GetWorkloadYamlReq
 	if err != nil {
 		return &pb.GetWorkloadYamlResponse{Success: false, Error: err.Error()}, nil
 	}
+	// 审计（K8S-03）：Secret 明文被返回时打 WARN，记录 namespace/secret 名/请求来源，不落明文。
+	if req.Kind == "secret" && secretRevealRequested(ctx) {
+		s.logger.Warn("Secret 明文已返回",
+			zap.Int64("cluster", req.ClusterId),
+			zap.String("namespace", req.Namespace),
+			zap.String("secret", req.Name),
+			zap.String("trace_id", traceID(ctx)),
+			zap.String("source", grpcPeerAddr(ctx)),
+		)
+	}
 	return &pb.GetWorkloadYamlResponse{Success: true, Yaml: y}, nil
+}
+
+// secretRevealRequested 是否请求 Secret 明文（gRPC metadata x-reveal-secret=true）
+func secretRevealRequested(ctx context.Context) bool {
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return false
+	}
+	for _, v := range md.Get("x-reveal-secret") {
+		if strings.EqualFold(v, "true") {
+			return true
+		}
+	}
+	return false
+}
+
+// grpcPeerAddr 返回调用方地址（审计日志用），无则空串
+func grpcPeerAddr(ctx context.Context) string {
+	if p, ok := peer.FromContext(ctx); ok && p.Addr != nil {
+		return p.Addr.String()
+	}
+	return ""
 }
 
 // ApplyWorkloadYaml 应用工作负载（整个服务）YAML
