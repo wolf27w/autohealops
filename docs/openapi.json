@@ -105,6 +105,50 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "RepoCreatePayload": {
+        "properties": {
+          "auth_type": {
+            "default": "token",
+            "maxLength": 20,
+            "title": "Auth Type",
+            "type": "string"
+          },
+          "credential": {
+            "default": "",
+            "title": "Credential",
+            "type": "string"
+          },
+          "default_branch": {
+            "default": "main",
+            "maxLength": 100,
+            "title": "Default Branch",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "repo_url": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Repo Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "repo_url"
+        ],
+        "title": "RepoCreatePayload",
+        "type": "object"
+      },
       "RunIn": {
         "properties": {
           "filters": {
@@ -152,6 +196,71 @@
           }
         },
         "title": "RunIn",
+        "type": "object"
+      },
+      "TaskCreatePayload": {
+        "properties": {
+          "auto_merge": {
+            "default": false,
+            "title": "Auto Merge",
+            "type": "boolean"
+          },
+          "has_prod_secrets": {
+            "default": false,
+            "title": "Has Prod Secrets",
+            "type": "boolean"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "integer"
+          },
+          "target_env": {
+            "default": "sandbox",
+            "maxLength": 32,
+            "title": "Target Env",
+            "type": "string"
+          },
+          "target_plugin": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Target Plugin",
+            "type": "string"
+          },
+          "target_version": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Target Version",
+            "type": "string"
+          },
+          "task_type": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Task Type",
+            "type": "string"
+          },
+          "work_branch": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Work Branch",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_id",
+          "task_type"
+        ],
+        "title": "TaskCreatePayload",
         "type": "object"
       },
       "ValidationError": {
@@ -414,7 +523,7 @@
     },
     "/api/v1/agent-endpoints/{endpoint_id}/install": {
       "get": {
-        "description": "B2：返回安装命令。token 仅创建/rotate 时返回一次，这里默认不含 token。",
+        "description": "只读安装信息；不轮换凭据。尚未接通的 runtime 明确拒绝生成命令。",
         "operationId": "get_api_v1_agent_endpoints_endpoint_id_install",
         "parameters": [
           {
@@ -1274,7 +1383,7 @@
     },
     "/api/v1/ai/{path}": {
       "delete": {
-        "description": "通用代理：转发到 ai-service（已鉴权，仅登录用户可访问）",
+        "description": "通用代理：把 /api/v1/ai/* 转发到 ai-service（H-1：仅管理员）。\n\nai-service 只认内部令牌，代理会注入 `X-Internal-Token`；此前任意登录用户\n都能借此调用 /ai/models、/ai/prompt-* 等敏感接口（改模型地址/提示词）。\n前端调用方全部是平台管理页（AI 模型/提示词/AI 调用日志），故收敛为 admin。\n如后续有普通用户需要的只读能力，请显式加白名单路径，不要放开整个代理。",
         "operationId": "delete_api_v1_ai_path",
         "parameters": [
           {
@@ -1315,7 +1424,7 @@
         "summary": "Ai Proxy"
       },
       "get": {
-        "description": "通用代理：转发到 ai-service（已鉴权，仅登录用户可访问）",
+        "description": "通用代理：把 /api/v1/ai/* 转发到 ai-service（H-1：仅管理员）。\n\nai-service 只认内部令牌，代理会注入 `X-Internal-Token`；此前任意登录用户\n都能借此调用 /ai/models、/ai/prompt-* 等敏感接口（改模型地址/提示词）。\n前端调用方全部是平台管理页（AI 模型/提示词/AI 调用日志），故收敛为 admin。\n如后续有普通用户需要的只读能力，请显式加白名单路径，不要放开整个代理。",
         "operationId": "get_api_v1_ai_path",
         "parameters": [
           {
@@ -1356,7 +1465,7 @@
         "summary": "Ai Proxy"
       },
       "post": {
-        "description": "通用代理：转发到 ai-service（已鉴权，仅登录用户可访问）",
+        "description": "通用代理：把 /api/v1/ai/* 转发到 ai-service（H-1：仅管理员）。\n\nai-service 只认内部令牌，代理会注入 `X-Internal-Token`；此前任意登录用户\n都能借此调用 /ai/models、/ai/prompt-* 等敏感接口（改模型地址/提示词）。\n前端调用方全部是平台管理页（AI 模型/提示词/AI 调用日志），故收敛为 admin。\n如后续有普通用户需要的只读能力，请显式加白名单路径，不要放开整个代理。",
         "operationId": "post_api_v1_ai_path",
         "parameters": [
           {
@@ -1397,7 +1506,7 @@
         "summary": "Ai Proxy"
       },
       "put": {
-        "description": "通用代理：转发到 ai-service（已鉴权，仅登录用户可访问）",
+        "description": "通用代理：把 /api/v1/ai/* 转发到 ai-service（H-1：仅管理员）。\n\nai-service 只认内部令牌，代理会注入 `X-Internal-Token`；此前任意登录用户\n都能借此调用 /ai/models、/ai/prompt-* 等敏感接口（改模型地址/提示词）。\n前端调用方全部是平台管理页（AI 模型/提示词/AI 调用日志），故收敛为 admin。\n如后续有普通用户需要的只读能力，请显式加白名单路径，不要放开整个代理。",
         "operationId": "put_api_v1_ai_path",
         "parameters": [
           {
@@ -2050,6 +2159,22 @@
                 }
               ],
               "title": "Env Tag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
             }
           },
           {
@@ -3672,6 +3797,72 @@
         "summary": "Update Comment Templates"
       }
     },
+    "/api/v1/approvals/summary": {
+      "get": {
+        "description": "工单与审批统一聚合统计（按自然年，排除已取消审批单，后端权威口径）。",
+        "operationId": "get_api_v1_approvals_summary",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approval Summary"
+      }
+    },
     "/api/v1/approvals/{approval_id}": {
       "get": {
         "operationId": "get_api_v1_approvals_approval_id",
@@ -4176,6 +4367,23 @@
           }
         ],
         "summary": "Change Password"
+      }
+    },
+    "/api/v1/auth/config": {
+      "get": {
+        "description": "公开认证配置（免登录）：返回是否开启 LDAP 登录",
+        "operationId": "get_api_v1_auth_config",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Auth Config"
       }
     },
     "/api/v1/auth/login": {
@@ -5466,6 +5674,260 @@
           }
         ],
         "summary": "Setup Rbac"
+      }
+    },
+    "/api/v1/code-security/repos": {
+      "get": {
+        "description": "按可选 project_id 列出代码仓库（绝不返回凭证）",
+        "operationId": "get_api_v1_code_security_repos",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Repos",
+        "tags": [
+          "代码与安全"
+        ]
+      },
+      "post": {
+        "description": "新增代码仓库（仅 admin 或该项目 manager；凭证 AES-256-GCM 加密存储）",
+        "operationId": "post_api_v1_code_security_repos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepoCreatePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Repo",
+        "tags": [
+          "代码与安全"
+        ]
+      }
+    },
+    "/api/v1/code-security/repos/{repo_id}": {
+      "delete": {
+        "description": "删除代码仓库（仅 admin 或该项目 manager）",
+        "operationId": "delete_api_v1_code_security_repos_repo_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Repo",
+        "tags": [
+          "代码与安全"
+        ]
+      }
+    },
+    "/api/v1/code-security/tasks": {
+      "get": {
+        "description": "按可选 project_id / repo_id 列出安全扫描与插件升级任务",
+        "operationId": "get_api_v1_code_security_tasks",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "repo_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Repo Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Tasks",
+        "tags": [
+          "代码与安全"
+        ]
+      },
+      "post": {
+        "description": "创建 sast / sca / plugin_upgrade 任务；plugin_upgrade 强制护栏校验",
+        "operationId": "post_api_v1_code_security_tasks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskCreatePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Task",
+        "tags": [
+          "代码与安全"
+        ]
       }
     },
     "/api/v1/custom-tasks": {
@@ -13901,7 +14363,7 @@
     },
     "/api/v1/log-sources/test": {
       "post": {
-        "description": "测试临时日志源连通性（新增/编辑弹窗用，无需先保存）",
+        "description": "测试临时日志源连通性（新增/编辑弹窗用，无需先保存；仅 admin）",
         "operationId": "post_api_v1_log_sources_test",
         "requestBody": {
           "content": {
@@ -15098,6 +15560,24 @@
     "/api/v1/on-duty": {
       "get": {
         "operationId": "get_api_v1_on_duty",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -15106,6 +15586,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -15179,6 +15669,22 @@
               "default": "",
               "title": "End",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
             }
           }
         ],
@@ -15263,7 +15769,7 @@
         "summary": "List Overrides"
       },
       "post": {
-        "description": "新建换班/代班：date + original_username(可空=整班代) + substitute_username + type + note",
+        "description": "新建换班/代班（超级管理员或项目管理员可用）：date + original_username(可空=整班代) + substitute_username + type + note",
         "operationId": "post_api_v1_on_duty_overrides",
         "requestBody": {
           "content": {
@@ -15944,7 +16450,7 @@
     },
     "/api/v1/projects": {
       "get": {
-        "description": "项目列表：admin 全量；普通用户只看自己被授权的项目",
+        "description": "项目列表：admin 全量；普通用户只看自己被授权的项目（附带 my_role 与 host_count）",
         "operationId": "get_api_v1_projects",
         "responses": {
           "200": {
@@ -17267,7 +17773,7 @@
     },
     "/api/v1/release/builds": {
       "get": {
-        "description": "构建历史（发布记录列表，新→旧）。",
+        "description": "构建历史（发布记录列表，新→旧；非 admin 按可见集群+命名空间收敛）。",
         "operationId": "get_api_v1_release_builds",
         "parameters": [
           {
@@ -20813,7 +21319,7 @@
         "summary": "Pod Yaml"
       },
       "put": {
-        "description": "应用 Pod YAML（修改配置后应用，需操作员权限）",
+        "description": "应用 Pod YAML（修改配置后应用，需集群/项目 operate 权限）",
         "operationId": "put_api_v1_resources_clusters_cluster_id_namespaces_namespace_pods_pod_name_yaml",
         "parameters": [
           {
@@ -21947,7 +22453,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/objects/batch-delete": {
       "post": {
-        "description": "批量删除配置类对象（Service/Ingress/ConfigMap/Secret/PVC/ServiceAccount）\n\nbody: {\"kind\": \"service\", \"items\": [{\"namespace\": \"ns\", \"name\": \"name\"}], \"confirm\": true}\n- 逐命名空间鉴权（operate）；单次最多 200 个；逐条返回结果\n- 删除失败不影响其他对象，前端按 results 展示成功/失败明细",
+        "description": "批量删除配置类对象（Service/Ingress/ConfigMap/Secret/PVC/ServiceAccount，仅超级管理员可用）\n\nbody: {\"kind\": \"service\", \"items\": [{\"namespace\": \"ns\", \"name\": \"name\"}], \"confirm\": true}\n- 仅超级管理员允许执行；单次最多 200 个；逐条返回结果\n- 删除失败不影响其他对象，前端按 results 展示成功/失败明细",
         "operationId": "post_api_v1_resources_clusters_cluster_id_objects_batch_delete",
         "parameters": [
           {
@@ -22001,7 +22507,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/objects/{kind}/apply": {
       "post": {
-        "description": "按结构化对象（body.object 为 k8s 对象 JSON）创建/更新（需操作员权限）\n\n用于 结构化创建表单：前端拼好对象，后端转 YAML 后 server-side apply。",
+        "description": "按结构化对象（body.object 为 k8s 对象 JSON）创建/更新（仅超级管理员可用）\n\n用于 结构化创建表单：前端拼好对象，后端转 YAML 后 server-side apply。",
         "operationId": "post_api_v1_resources_clusters_cluster_id_objects_kind_apply",
         "parameters": [
           {
@@ -22064,7 +22570,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/objects/{kind}/yaml": {
       "put": {
-        "description": "创建/编辑配置类对象（ConfigMap/Secret）：server-side apply（需操作员权限）\n\nkind 从路径取（configmap/secret）；name/namespace 从 YAML 解析。创建与编辑同一个接口。",
+        "description": "创建/编辑配置类对象（ConfigMap/Secret/Service）：server-side apply（需集群/项目 operate 权限）\n\nkind 从路径取；name/namespace 从 YAML 解析。非 admin 仅允许修改 Service/ConfigMap/Secret，Ingress/ServiceAccount 只读。",
         "operationId": "put_api_v1_resources_clusters_cluster_id_objects_kind_yaml",
         "parameters": [
           {
@@ -22127,7 +22633,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/objects/{kind}/{namespace}/{name}": {
       "delete": {
-        "description": "删除配置类对象（ConfigMap/Secret）（需操作员权限）",
+        "description": "删除配置类对象（仅超级管理员可用）",
         "operationId": "delete_api_v1_resources_clusters_cluster_id_objects_kind_namespace_name",
         "parameters": [
           {
@@ -22197,7 +22703,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/objects/{kind}/{namespace}/{name}/data": {
       "put": {
-        "description": "编辑设置：更新数据键值（ConfigMap→data；Secret→明文 stringData），保留 type（需操作员权限）",
+        "description": "编辑设置：更新数据键值（ConfigMap→data；Secret→明文 stringData），保留 type（需 operate 权限）",
         "operationId": "put_api_v1_resources_clusters_cluster_id_objects_kind_namespace_name_data",
         "parameters": [
           {
@@ -22348,7 +22854,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/objects/{kind}/{namespace}/{name}/metadata": {
       "put": {
-        "description": "编辑信息：更新 labels / annotations（需操作员权限）",
+        "description": "编辑信息：更新 labels / annotations（非 admin 仅允许 Service/ConfigMap/Secret，需 operate 权限）",
         "operationId": "put_api_v1_resources_clusters_cluster_id_objects_kind_namespace_name_metadata",
         "parameters": [
           {
@@ -22429,7 +22935,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/objects/{kind}/{namespace}/{name}/spec": {
       "put": {
-        "description": "编辑设置（服务/路由）：合并更新 spec（浅合并，保留未提交字段如 clusterIP）（需操作员权限）",
+        "description": "编辑设置（服务/路由）：合并更新 spec（浅合并，保留未提交字段如 clusterIP；非 admin 仅允许 Service）",
         "operationId": "put_api_v1_resources_clusters_cluster_id_objects_kind_namespace_name_spec",
         "parameters": [
           {
@@ -22675,7 +23181,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/pods/evicted/cleanup": {
       "post": {
-        "description": "清理该集群已驱逐（Evicted）的 Pod（终态对象，删除无影响；记录审计）。",
+        "description": "清理该集群已驱逐（Evicted）的 Pod（终态对象，删除无影响；仅超级管理员可用，记录审计）。",
         "operationId": "post_api_v1_resources_clusters_cluster_id_pods_evicted_cleanup",
         "parameters": [
           {
@@ -22917,7 +23423,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/workloads/apply": {
       "post": {
-        "description": "创建/编辑工作负载（deployment/statefulset/daemonset/cronjob/pod）YAML（需操作员权限）\n\nname 留空 = 以 YAML 内 metadata.name 为准（创建）；传 name = 校验并更新指定对象。",
+        "description": "创建/编辑工作负载（deployment/statefulset/daemonset/cronjob/pod）YAML（仅超级管理员可用）\n\nname 留空 = 以 YAML 内 metadata.name 为准（创建）；传 name = 校验并更新指定对象。",
         "operationId": "post_api_v1_resources_clusters_cluster_id_workloads_apply",
         "parameters": [
           {
@@ -22971,7 +23477,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/workloads/batch": {
       "post": {
-        "description": "批量操作工作负载（无状态/有状态/守护集，2026-11-04）\n\nbody: {\n  \"kind\": \"deployment|statefulset|daemonset\",\n  \"action\": \"delete|scale|restart\",\n  \"items\": [{\"namespace\": \"ns\", \"name\": \"name\"}],\n  \"replicas\": 2,      # scale 必填（0 = 停止）\n  \"confirm\": true      # delete 必传\n}\n- scale：统一改副本，0=停止、N=启动/扩缩容；改为 0 时记住原副本（Redis 30 天，列表接口回带 last_replicas）\n- restart：滚动重启；delete：删除",
+        "description": "批量操作工作负载（无状态/有状态/守护集，2026-11-04）\n\nbody: {\n  \"kind\": \"deployment|statefulset|daemonset\",\n  \"action\": \"delete|scale|restart\",\n  \"items\": [{\"namespace\": \"ns\", \"name\": \"name\"}],\n  \"replicas\": 2,      # scale 必填（0 = 停止）\n  \"confirm\": true      # delete 必传\n}\n- scale：统一改副本，0=停止、N=启动/扩缩容；改为 0 时记住原副本（Redis 30 天，列表接口回带 last_replicas）\n- restart：滚动重启；delete：删除（仅超级管理员可用）",
         "operationId": "post_api_v1_resources_clusters_cluster_id_workloads_batch",
         "parameters": [
           {
@@ -23079,7 +23585,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/workloads/recreate": {
       "post": {
-        "description": "重新创建服务（deployment=先建新后删旧；statefulset/daemonset=滚动重启）",
+        "description": "重新创建服务（deployment=先建新后删旧；statefulset/daemonset=滚动重启；仅超级管理员可用）",
         "operationId": "post_api_v1_resources_clusters_cluster_id_workloads_recreate",
         "parameters": [
           {
@@ -23133,7 +23639,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/workloads/rollout": {
       "post": {
-        "description": "回滚/重启（action=restart|undo，revision 用于 undo）",
+        "description": "回滚/重启（action=restart|undo，revision 用于 undo，需集群/项目 operate 权限）",
         "operationId": "post_api_v1_resources_clusters_cluster_id_workloads_rollout",
         "parameters": [
           {
@@ -23187,7 +23693,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/workloads/scale": {
       "post": {
-        "description": "副本增减（deployment/statefulset，允许降到 0）",
+        "description": "副本增减（deployment/statefulset，允许降到 0，需集群/项目 operate 权限）",
         "operationId": "post_api_v1_resources_clusters_cluster_id_workloads_scale",
         "parameters": [
           {
@@ -23241,7 +23747,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/workloads/{kind}/{namespace}/{name}": {
       "delete": {
-        "description": "删除工作负载（deployment/statefulset/daemonset/cronjob/pod）（需操作员权限）",
+        "description": "删除工作负载（deployment/statefulset/daemonset/cronjob/pod）（仅超级管理员可用）",
         "operationId": "delete_api_v1_resources_clusters_cluster_id_workloads_kind_namespace_name",
         "parameters": [
           {
@@ -24273,7 +24779,7 @@
         "summary": "Workload Yaml"
       },
       "put": {
-        "description": "应用工作负载（整个服务）YAML（需操作员权限）",
+        "description": "应用工作负载（整个服务）YAML（需集群/项目 operate 权限）",
         "operationId": "put_api_v1_resources_clusters_cluster_id_workloads_kind_namespace_name_yaml",
         "parameters": [
           {
@@ -24547,6 +25053,1016 @@
           }
         ],
         "summary": "Registry Tags"
+      }
+    },
+    "/api/v1/runs": {
+      "get": {
+        "operationId": "get_api_v1_runs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resource_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Resource Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Archived",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Runs"
+      },
+      "post": {
+        "operationId": "post_api_v1_runs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Run"
+      }
+    },
+    "/api/v1/runs/migrate-sessions": {
+      "post": {
+        "description": "R7：把历史「应用诊断助手」会话迁移为归档 Run（admin，可重复执行）。",
+        "operationId": "post_api_v1_runs_migrate_sessions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Migrate Sessions"
+      }
+    },
+    "/api/v1/runs/{run_id}": {
+      "get": {
+        "operationId": "get_api_v1_runs_run_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Run"
+      }
+    },
+    "/api/v1/runs/{run_id}/agent-calls": {
+      "post": {
+        "description": "P1/P2：Agent 互调统一入口（记录步骤 + 预算校验）。\n\nbody: {from_agent, to_agent, intent, payload?, depth?, call_no?, timeout_s?, retries?}",
+        "operationId": "post_api_v1_runs_run_id_agent_calls",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Agent Call"
+      }
+    },
+    "/api/v1/runs/{run_id}/agents/{agent}/collect": {
+      "post": {
+        "description": "D3：执行一次 App/DB Agent 取证（只读工具），结果写 trace + findings。",
+        "operationId": "post_api_v1_runs_run_id_agents_agent_collect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "title": "Agent",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Agent Collect"
+      }
+    },
+    "/api/v1/runs/{run_id}/capabilities": {
+      "get": {
+        "description": "P6：当前 Run 资源类型允许的能力清单。",
+        "operationId": "get_api_v1_runs_run_id_capabilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Capabilities"
+      }
+    },
+    "/api/v1/runs/{run_id}/capabilities/check": {
+      "post": {
+        "description": "P6：校验某能力是否允许（不允许返回 403）。",
+        "operationId": "post_api_v1_runs_run_id_capabilities_check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check Capability"
+      }
+    },
+    "/api/v1/runs/{run_id}/context": {
+      "get": {
+        "description": "P3：Agent 共享 IncidentContext（只读）。",
+        "operationId": "get_api_v1_runs_run_id_context",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Context"
+      }
+    },
+    "/api/v1/runs/{run_id}/converge": {
+      "post": {
+        "description": "P4：Lead 收敛判定（默认只评估；apply=true 时充分则写结论、不足则记录缺口）。",
+        "operationId": "post_api_v1_runs_run_id_converge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Converge"
+      }
+    },
+    "/api/v1/runs/{run_id}/fail": {
+      "post": {
+        "operationId": "post_api_v1_runs_run_id_fail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fail Run"
+      }
+    },
+    "/api/v1/runs/{run_id}/rebuild": {
+      "post": {
+        "description": "R6：发起重建 —— 生成 k8s_change 审批单（写操作必须走审批）。",
+        "operationId": "post_api_v1_runs_run_id_rebuild",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rebuild"
+      }
+    },
+    "/api/v1/runs/{run_id}/report": {
+      "get": {
+        "description": "D4：深度诊断报告（根因/证据/时间线/缺口/回滚建议）。",
+        "operationId": "get_api_v1_runs_run_id_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Report"
+      }
+    },
+    "/api/v1/runs/{run_id}/rerun": {
+      "post": {
+        "description": "R6：重跑取证 —— 以原 Run 的目标/上下文克隆一条新的待处理 Run。",
+        "operationId": "post_api_v1_runs_run_id_rerun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rerun"
+      }
+    },
+    "/api/v1/runs/{run_id}/resolve": {
+      "post": {
+        "operationId": "post_api_v1_runs_run_id_resolve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resolve Run"
+      }
+    },
+    "/api/v1/runs/{run_id}/session": {
+      "post": {
+        "description": "R5：打开（或复用）该 Run 的追问会话。\n\n会话绑定 run_id，复用现有诊断助手多轮对话能力；前端随后走\n/api/v1/agent/sessions/{id}/messages 收发消息。",
+        "operationId": "post_api_v1_runs_run_id_session",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open Run Session"
+      }
+    },
+    "/api/v1/runs/{run_id}/steps": {
+      "post": {
+        "operationId": "post_api_v1_runs_run_id_steps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Append Step"
+      }
+    },
+    "/api/v1/runs/{run_id}/steps/{step_id}": {
+      "patch": {
+        "operationId": "patch_api_v1_runs_run_id_steps_step_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "title": "Step Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Finish Step"
+      }
+    },
+    "/api/v1/runs/{run_id}/trace": {
+      "get": {
+        "description": "P5：全链路调用树（parent_step_id）+ 参数/返回/耗时/Token 汇总。",
+        "operationId": "get_api_v1_runs_run_id_trace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Trace"
       }
     },
     "/api/v1/self-heal-rules": {
@@ -26804,6 +28320,938 @@
           }
         ],
         "summary": "Regenerate Api Key"
+      }
+    },
+    "/api/v1/web-proxy/{cluster_id}/open/{proxy_key}": {
+      "delete": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "delete_api_v1_web_proxy_cluster_id_open_proxy_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sub_path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      },
+      "get": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "get_api_v1_web_proxy_cluster_id_open_proxy_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sub_path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      },
+      "head": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "head_api_v1_web_proxy_cluster_id_open_proxy_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sub_path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      },
+      "patch": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "patch_api_v1_web_proxy_cluster_id_open_proxy_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sub_path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      },
+      "post": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "post_api_v1_web_proxy_cluster_id_open_proxy_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sub_path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      },
+      "put": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "put_api_v1_web_proxy_cluster_id_open_proxy_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sub_path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      }
+    },
+    "/api/v1/web-proxy/{cluster_id}/open/{proxy_key}/{sub_path}": {
+      "delete": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "delete_api_v1_web_proxy_cluster_id_open_proxy_key_sub_path",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub_path",
+            "required": true,
+            "schema": {
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      },
+      "get": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "get_api_v1_web_proxy_cluster_id_open_proxy_key_sub_path",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub_path",
+            "required": true,
+            "schema": {
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      },
+      "head": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "head_api_v1_web_proxy_cluster_id_open_proxy_key_sub_path",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub_path",
+            "required": true,
+            "schema": {
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      },
+      "patch": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "patch_api_v1_web_proxy_cluster_id_open_proxy_key_sub_path",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub_path",
+            "required": true,
+            "schema": {
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      },
+      "post": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "post_api_v1_web_proxy_cluster_id_open_proxy_key_sub_path",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub_path",
+            "required": true,
+            "schema": {
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      },
+      "put": {
+        "description": "经 9095 隧道反向代理访问 Agent 侧内网 Web 服务。",
+        "operationId": "put_api_v1_web_proxy_cluster_id_open_proxy_key_sub_path",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proxy_key",
+            "required": true,
+            "schema": {
+              "title": "Proxy Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub_path",
+            "required": true,
+            "schema": {
+              "title": "Sub Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Web Proxy",
+        "tags": [
+          "内网 Web 代理"
+        ]
+      }
+    },
+    "/api/v1/web-proxy/{cluster_id}/targets": {
+      "get": {
+        "description": "拉取指定集群 Agent 配置的全部内网 Web 服务列表。",
+        "operationId": "get_api_v1_web_proxy_cluster_id_targets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "title": "Cluster Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Web Proxy Targets",
+        "tags": [
+          "内网 Web 代理"
+        ]
       }
     },
     "/api/v1/webhooks/dingtalk/callback": {
