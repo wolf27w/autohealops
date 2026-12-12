@@ -44,6 +44,7 @@ export const PLATFORM_NAV: NavGroup[] = [
     key: 'g-diagnose', label: '诊断与自愈', icon: 'MedicineBoxOutlined',
     children: [
       { key: '/diagnose/insights', label: '诊断中心', icon: 'NodeIndexOutlined' },
+      { key: '/diagnose/quality', label: '诊断质量', icon: 'LineChartOutlined' },
       { key: '/diagnose/automation', label: '自愈策略', icon: 'ControlOutlined', minRole: 'admin' },
     ],
   },
@@ -89,6 +90,7 @@ export const PROJECT_NAV: NavLeaf[] = [
   { key: '/workbench', label: '待办中心', icon: 'InboxOutlined' },
   { key: '/logs/query', label: '日志查询', icon: 'FileSearchOutlined' },
   { key: '/diagnose/insights', label: '诊断中心', icon: 'MedicineBoxOutlined' },
+  { key: '/diagnose/quality', label: '诊断质量', icon: 'LineChartOutlined' },
   { key: '/approvals', label: '工单与审批', icon: 'AuditOutlined' },
   { key: '/alerts/on-duty', label: '排班管理', icon: 'CalendarOutlined' },
   { key: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined' },

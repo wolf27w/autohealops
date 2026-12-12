@@ -10726,7 +10726,7 @@
     },
     "/api/v1/fault-diagnoses/quality": {
       "get": {
-        "description": "诊断质量概览（人工/隐式评价 + 有用率）",
+        "description": "诊断质量概览（评价分布 + 有用率 + 待复盘清单）；非 admin 按可见范围收敛",
         "operationId": "get_api_v1_fault_diagnoses_quality",
         "parameters": [
           {
