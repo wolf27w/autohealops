@@ -31,18 +31,19 @@ class _AgentTransport(httpx.AsyncBaseTransport):
     这样 JenkinsClient 现有所有方法无需改动：直连与代理只差一个 transport。
     """
 
-    def __init__(self, cluster_id: int, timeout: float = _TIMEOUT):
+    def __init__(self, cluster_id: int, agent_key: str = "", timeout: float = _TIMEOUT):
         self.cluster_id = int(cluster_id)
+        self.agent_key = agent_key or ""
         self.timeout = timeout
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         from app.clients import executor_client
 
         payload = {
+            "jenkins_key": self.agent_key,
             "url": str(request.url),
             "method": request.method,
             "body": request.content.decode("utf-8", "replace") if request.content else "",
-            "authorization": request.headers.get("authorization", ""),
             "timeout_sec": int(self.timeout),
         }
         data = await executor_client.agent_json_call(
@@ -60,11 +61,11 @@ class _AgentTransport(httpx.AsyncBaseTransport):
 
 class JenkinsClient:
     def __init__(self, url: str, username: str = "", api_token: str = "", ignore_ssl: bool = False,
-                 cluster_id: int | None = None, mode: str = "direct"):
+                 cluster_id: int | None = None, mode: str = "direct", agent_key: str = ""):
         self.base = (url or "").rstrip("/")
         self._auth = (username, api_token) if username else None
-        # mode=agent：经该集群的 agent 代理（集群内网 Jenkins，平台直连不到）
-        transport = _AgentTransport(cluster_id) if (mode == "agent" and cluster_id) else None
+        # mode=agent：经该集群的 agent 代理；token 本地保存在 agent，平台不传 Authorization
+        transport = _AgentTransport(cluster_id, agent_key) if (mode == "agent" and cluster_id) else None
         self._client = httpx.AsyncClient(
             timeout=_TIMEOUT, verify=not ignore_ssl, trust_env=False, transport=transport,
         )

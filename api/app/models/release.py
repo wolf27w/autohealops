@@ -27,6 +27,8 @@ class JenkinsInstance(Base):
     mode: Mapped[str] = mapped_column(String(10), default="direct", server_default="direct")
     # agent 模式下必填：该 Jenkins 所在集群
     cluster_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # agent 侧的配置标识（agent.yaml 里 jenkins[].name）；隧道请求靠它路由到正确的 Jenkins 与令牌
+    agent_key: Mapped[str] = mapped_column(String(100), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 

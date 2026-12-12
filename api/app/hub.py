@@ -30,44 +30,48 @@ _loop = None
 
 
 async def _upsert_agent_jenkins(cluster_id: int, payload: bytes) -> str:
-    """agent 上报 Jenkins 接入配置 → 自动 upsert 平台 JenkinsInstance（2026-12-12）。
+    """agent 上报 Jenkins 配置列表 → upsert 平台 JenkinsInstance（2026-12-12）。
 
-    同一个集群只保留一条 agent 模式实例；重复上报即更新（url/user/token）。
+    口径：token 不上报、不落库，只留在 agent 本地；平台只存 url/user/agent_key。
+    同一集群同一个 agent_key 只保留一条，重复上报即更新。
     """
     try:
         from sqlalchemy import select
         from app.core.database import async_session
-        from app.core.security import encrypt_aes256_gcm
         from app.models import JenkinsInstance
 
-        info = (json.loads(payload.decode("utf-8") or "{}") or {}).get("jenkins") or {}
-        url = str(info.get("url") or "").strip().rstrip("/")
-        if not url:
-            return "jenkins url 为空"
-        username = str(info.get("user") or "")
-        token = str(info.get("token") or "")
-        name = f"agent-{cluster_id}"
-
+        items = (json.loads(payload.decode("utf-8") or "{}") or {}).get("jenkins") or []
+        if isinstance(items, dict):  # 兼容旧 agent 的单对象格式
+            items = [items]
+        synced = 0
         async with async_session() as session:
-            row = (await session.execute(
-                select(JenkinsInstance).where(
-                    JenkinsInstance.mode == "agent",
-                    JenkinsInstance.cluster_id == int(cluster_id),
-                ).limit(1)
-            )).scalars().first()
-            if row is None:
-                session.add(JenkinsInstance(
-                    name=name, url=url, auth_type="api_token", username=username,
-                    api_token_encrypted=encrypt_aes256_gcm(token) if token else "",
-                    ignore_ssl=False, mode="agent", cluster_id=int(cluster_id),
-                ))
-            else:
-                row.url = url
-                row.username = username
-                if token:
-                    row.api_token_encrypted = encrypt_aes256_gcm(token)
+            for idx, info in enumerate(items):
+                url = str((info or {}).get("url") or "").strip().rstrip("/")
+                if not url:
+                    continue
+                key = str((info or {}).get("name") or f"jenkins-{idx + 1}").strip()[:100]
+                username = str((info or {}).get("user") or "")
+                name = f"agent-{int(cluster_id)}-{key}"[:100]
+                row = (await session.execute(
+                    select(JenkinsInstance).where(
+                        JenkinsInstance.mode == "agent",
+                        JenkinsInstance.cluster_id == int(cluster_id),
+                        JenkinsInstance.agent_key == key,
+                    ).limit(1)
+                )).scalars().first()
+                if row is None:
+                    session.add(JenkinsInstance(
+                        name=name, url=url, auth_type="api_token", username=username,
+                        api_token_encrypted="", ignore_ssl=False, mode="agent",
+                        cluster_id=int(cluster_id), agent_key=key,
+                    ))
+                else:
+                    row.name = name
+                    row.url = url
+                    row.username = username
+                synced += 1
             await session.commit()
-        logger.info("agent Jenkins 配置已同步 cluster=%s url=%s", cluster_id, url)
+        logger.info("agent Jenkins 配置已同步 cluster=%s 条数=%d", cluster_id, synced)
         return ""
     except Exception as e:  # noqa: BLE001
         logger.warning("同步 agent Jenkins 配置失败 cluster=%s: %s", cluster_id, e)

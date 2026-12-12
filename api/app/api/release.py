@@ -27,6 +27,7 @@ def _instance_row(j: JenkinsInstance) -> dict:
         "ignore_ssl": bool(j.ignore_ssl),
         "mode": getattr(j, "mode", "direct") or "direct",
         "cluster_id": getattr(j, "cluster_id", None),
+        "agent_key": getattr(j, "agent_key", "") or "",
         "has_token": bool(j.api_token_encrypted),
     }
 
@@ -269,7 +270,8 @@ def _get_client(j: JenkinsInstance) -> "jenkins_client.JenkinsClient":
     token = decrypt_aes256_gcm(j.api_token_encrypted) if j.api_token_encrypted else ""
     return jenkins_client.JenkinsClient(j.url, j.username, token, bool(j.ignore_ssl),
                                         cluster_id=getattr(j, "cluster_id", None),
-                                        mode=getattr(j, "mode", "direct") or "direct")
+                                        mode=getattr(j, "mode", "direct") or "direct",
+                                        agent_key=getattr(j, "agent_key", "") or "")
 
 
 async def _resolve_credential(j: JenkinsInstance, user) -> tuple[str, str, str]:
@@ -295,7 +297,8 @@ def _make_client(j: JenkinsInstance, username: str, token: str) -> "jenkins_clie
     from app.services import jenkins_client
     return jenkins_client.JenkinsClient(j.url, username, token, bool(j.ignore_ssl),
                                         cluster_id=getattr(j, "cluster_id", None),
-                                        mode=getattr(j, "mode", "direct") or "direct")
+                                        mode=getattr(j, "mode", "direct") or "direct",
+                                        agent_key=getattr(j, "agent_key", "") or "")
 
 
 async def _load_mapping(cluster_id: int, namespace: str, service_name: str) -> tuple[ReleaseMapping | None, JenkinsInstance | None]:
