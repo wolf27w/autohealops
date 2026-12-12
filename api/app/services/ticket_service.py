@@ -906,6 +906,8 @@ async def handle_im_callback(feishu_user_id: str, action: str, ticket_no: str, c
         else:
             target = "resolved" if action == "resolve" else "closed"
             verb = "解决" if action == "resolve" else "关闭"
+            if not await _check_can_operate(t, u):
+                return {"code": 403, "message": "无权限操作该工单"}
             err, _ids = await _transition_status(session, t, target, u, comment or f"IM {verb}")
             if err:
                 return {"code": 400, "message": err}

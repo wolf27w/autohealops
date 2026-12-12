@@ -110,6 +110,23 @@ async def update_audit_record(trace_id: str, field: str, data: str) -> None:
                 verification_detail=record.verification_detail,
             )
             record.hash_value = _hash(record.previous_hash, data_str)
+            # 级联重算后续记录，保持全局哈希链完整（重算本记录后，其 hash 是后续记录的 previous_hash）
+            if record.id is not None:
+                prev_hash = record.hash_value
+                rows = (await session.execute(
+                    select(AuditRecord).where(AuditRecord.id > record.id)
+                    .order_by(AuditRecord.id.asc()).with_for_update()
+                )).scalars().all()
+                for r in rows:
+                    d = _serialize(
+                        trigger_snapshot=r.trigger_snapshot,
+                        ai_call_detail=r.ai_call_detail,
+                        decision_detail=r.decision_detail,
+                        execution_detail=r.execution_detail,
+                        verification_detail=r.verification_detail,
+                    )
+                    r.hash_value = _hash(prev_hash, d)
+                    prev_hash = r.hash_value
         await session.commit()
 
 

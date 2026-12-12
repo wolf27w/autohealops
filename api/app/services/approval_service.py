@@ -222,8 +222,8 @@ def _check_approver_permission(approval: Approval, username: str, is_admin: bool
     """
     approvers = json.loads(approval.approvers or "[]")
     if not approvers:
-        logger.warning("审批 %d approvers 为空（旧数据），跳过审批人身份校验（操作者 %s）", approval.id, username)
-        return None
+        logger.warning("审批 %d approvers 为空（旧数据），fail-closed 拒绝（操作者 %s）", approval.id, username)
+        return "forbidden"
     if username not in approvers:
         logger.warning("审批 %d 操作者 %s 不在审批人列表内，拒绝", approval.id, username)
         return "forbidden"
