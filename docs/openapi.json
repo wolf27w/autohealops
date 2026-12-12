@@ -1381,6 +1381,112 @@
         "summary": "Share Session"
       }
     },
+    "/api/v1/ai-usage/logs": {
+      "get": {
+        "operationId": "get_api_v1_ai_usage_logs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Usage Logs"
+      }
+    },
+    "/api/v1/ai-usage/summary": {
+      "get": {
+        "operationId": "get_api_v1_ai_usage_summary",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Usage Summary"
+      }
+    },
     "/api/v1/ai/{path}": {
       "delete": {
         "description": "通用代理：把 /api/v1/ai/* 转发到 ai-service（H-1：仅管理员）。\n\nai-service 只认内部令牌，代理会注入 `X-Internal-Token`；此前任意登录用户\n都能借此调用 /ai/models、/ai/prompt-* 等敏感接口（改模型地址/提示词）。\n前端调用方全部是平台管理页（AI 模型/提示词/AI 调用日志），故收敛为 admin。\n如后续有普通用户需要的只读能力，请显式加白名单路径，不要放开整个代理。",

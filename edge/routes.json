@@ -108,6 +108,18 @@
     },
     {
       "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/ai-usage/logs"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/ai-usage/summary"
+    },
+    {
+      "methods": [
         "DELETE",
         "GET",
         "POST",
