@@ -29,6 +29,8 @@
 - [x] JenkinsClient 用 httpx 自定义 transport 走隧道，现有方法零改动
 - [x] 前端实例表单：接入方式 direct/agent + 所属集群
 - [x] agent 自报：`-config agent.yaml` → 注册后发 plugin_report → 平台自动建实例（mode=agent）
+- [x] token 只留 agent：上报只带 name/url/user，平台 `api_token_encrypted` 留空
+- [x] 多 Jenkins：`jenkins:` 支持数组（每项 name/url/user/token_env），按 agent_key 路由
 - [x] 同集群只保留一条，重复上报即更新（实测 upsert：agent-99999 建/更新/清理）
 - [ ] 未实测：本机无在线 agent（hub.connected=[]），需在有 agent 的集群验证真实构建
 - [ ] 部署要求：agent 挂载 agent.yaml（`-config` 或 AGENT_CONFIG_FILE）+ 环境变量注入 Jenkins token")
