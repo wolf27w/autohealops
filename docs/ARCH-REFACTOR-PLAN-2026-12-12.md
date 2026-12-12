@@ -4,6 +4,14 @@
 > 本文只处理**地基层**的三件事，避免继续加功能时越写越乱。
 > 三项都**不是**必须先做的——不做也能继续加功能，只是每加一个都要重复一遍判断。
 
+## 进度（2026-12-12 晚）
+
+- **A1 第一批已完成**：新增 `Scope` / `visible_scope` / `can` / `alert_visible_conds`
+  - 已迁移模块：fault_diagnosis、findings、resources、stats、ticket_service、diagnostic、db_diagnosis、alerts
+  - 直接 `visible_*` 调用：64 → 46（其余为单维度 project_ids 查询，不构成越权面）
+  - 新增单测 `test_scope_service.py`（5 个用例）
+- A2 / A3 未开始
+
 ---
 
 ## 0. 结论先说
