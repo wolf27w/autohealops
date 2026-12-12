@@ -56,6 +56,14 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261212-18 自动诊断广播 + 审批台待认领 + 指定索引日志 ✅
+- [x] 自动诊断落库后按项目广播站内消息（根因+建议，直达告警）
+- [x] ApprovalHub 新增「待认领」（未指派 + project 范围 + open），工单序列化补 assignee_scope
+- [x] `/logs/search` 支持 `index` 覆盖日志源默认索引；日志页新增索引输入框
+- [x] 全量验证：compileall / tsc / build 4.12s / ci_check ✅
+- 提交：`f9b2ec0d` `0519f1a9`
+
+
 ### T-20261212-17 并发批：角色契约 + 通知广播 + 日志页 + 待认领 ✅
 - **验收（实测）**：
   - [x] `/auth/me`：admin → projects=[{BGS项目,manager}]、has_project=true；viewer → projects=[{BGS项目,operate}]
