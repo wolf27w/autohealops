@@ -29,6 +29,34 @@ _server: grpc.Server | None = None
 _loop = None
 
 
+def parse_jenkins_reports(payload: bytes) -> list[dict]:
+    """解析 agent 上报的 Jenkins 配置（纯函数，便于单测）。
+
+    支持数组与旧版单对象；过滤无 url 项；name 缺省为 jenkins-N。
+    返回 [{"key": str, "url": str, "user": str}]。
+    """
+    try:
+        data = json.loads(payload.decode("utf-8") or "{}") or {}
+    except (ValueError, UnicodeDecodeError):
+        return []
+    items = data.get("jenkins") or []
+    if isinstance(items, dict):
+        items = [items]
+    out: list[dict] = []
+    for idx, info in enumerate(items):
+        if not isinstance(info, dict):
+            continue
+        url = str(info.get("url") or "").strip().rstrip("/")
+        if not url:
+            continue
+        out.append({
+            "key": str(info.get("name") or f"jenkins-{idx + 1}").strip()[:100],
+            "url": url,
+            "user": str(info.get("user") or ""),
+        })
+    return out
+
+
 async def _upsert_agent_jenkins(cluster_id: int, payload: bytes) -> str:
     """agent 上报 Jenkins 配置列表 → upsert 平台 JenkinsInstance（2026-12-12）。
 
@@ -40,17 +68,13 @@ async def _upsert_agent_jenkins(cluster_id: int, payload: bytes) -> str:
         from app.core.database import async_session
         from app.models import JenkinsInstance
 
-        items = (json.loads(payload.decode("utf-8") or "{}") or {}).get("jenkins") or []
-        if isinstance(items, dict):  # 兼容旧 agent 的单对象格式
-            items = [items]
+        items = parse_jenkins_reports(payload)
         synced = 0
         async with async_session() as session:
-            for idx, info in enumerate(items):
-                url = str((info or {}).get("url") or "").strip().rstrip("/")
-                if not url:
-                    continue
-                key = str((info or {}).get("name") or f"jenkins-{idx + 1}").strip()[:100]
-                username = str((info or {}).get("user") or "")
+            for info in items:
+                url = info["url"]
+                key = info["key"]
+                username = info["user"]
                 name = f"agent-{int(cluster_id)}-{key}"[:100]
                 row = (await session.execute(
                     select(JenkinsInstance).where(
