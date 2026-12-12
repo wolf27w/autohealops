@@ -1553,3 +1553,9 @@ export const rotateAgentEndpointToken = (id: number) =>
   http.post<{ token_once: string }>(`/agent-endpoints/${id}/rotate-token`)
 export const getAgentEndpointInstall = (id: number, rotate = false) =>
   http.get<AgentInstallInfo>(`/agent-endpoints/${id}/install`, { params: { rotate } })
+
+// 状态机定义（A3）：前端按钮由后端定义生成，避免两份手写
+export const getStateMachine = (name: string) =>
+  http.get<{ name: string; initial: string; states: string[]; transitions: Record<string, string[]>; terminal: string[]; labels: Record<string, string> }>(
+    `/meta/state-machine/${name}`,
+  )

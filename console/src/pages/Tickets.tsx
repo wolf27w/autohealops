@@ -6,7 +6,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { PlusOutlined, UserOutlined, CommentOutlined, DeleteOutlined, ClockCircleOutlined, SyncOutlined, CheckCircleOutlined, CloseCircleOutlined, InboxOutlined } from '@ant-design/icons'
 import {
   getUsers, getClusters, getDBConnections,
-  getTickets, getTicket, createTicket, updateTicket, assignTicket, addTicketComment, deleteTicket, getTicketStats,
+  getTickets, getTicket, createTicket, updateTicket, assignTicket, addTicketComment, deleteTicket, getTicketStats, getStateMachine,
 } from '../services/api'
 import type { Cluster, User, Ticket, TicketDetail, TicketComment, TicketStats } from '../types'
 
@@ -27,6 +27,7 @@ const PRIORITY_COLOR: Record<string, string> = {
 const SOURCE_LABEL: Record<string, string> = {
   alert: '告警', approval: '审批', manual: '手动',
 }
+// 兜底：接口不可用时用这份（A3：优先取 /meta/state-machine/ticket）
 const NEXT_STATUS: Record<string, string[]> = {
   open: ['processing', 'resolved', 'closed'],
   processing: ['resolved', 'closed'],
@@ -37,6 +38,7 @@ const NEXT_STATUS: Record<string, string[]> = {
 // ============ 类型化请求门面（复用默认 api 实例，拦截器已解包 body.data） ============
 export default function Tickets() {
   const [items, setItems] = useState<Ticket[]>([])
+  const [nextStatus, setNextStatus] = useState<Record<string, string[]>>(NEXT_STATUS)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [pageSize] = useState(20)
@@ -97,6 +99,12 @@ export default function Tickets() {
 
   useEffect(() => { loadList() }, [page, status, priority, source, clusterId, envTag, keyword, dateRange, unassignedOnly]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { loadStats() }, [statYear]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A3：工单流转按钮由后端状态机定义生成
+  useEffect(() => {
+    getStateMachine('ticket')
+      .then((d) => { if (d?.transitions) setNextStatus(d.transitions) })
+      .catch(() => { /* 保留兜底表 */ })
+  }, [])
   useEffect(() => {
     getUsers().then((d) => setUsers(d ?? [])).catch(() => {})
     getClusters().then((d) => setClusters(d ?? [])).catch(() => {})
@@ -287,7 +295,7 @@ export default function Tickets() {
               <Button icon={<UserOutlined />} onClick={() => { setAssignUserId(current.assignee_id ?? undefined); setAssignModalOpen(true) }}>
                 {current.assignee_id ? '改派' : '指派'}
               </Button>
-              {NEXT_STATUS[current.status]?.map((s) => (
+              {nextStatus[current.status]?.map((s) => (
                 <Button key={s} type={s === 'closed' ? 'default' : 'primary'} onClick={() => doTransition(current, s)}>
                   流转到「{STATUS_LABEL[s]}」
                 </Button>
