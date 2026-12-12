@@ -25,12 +25,48 @@ class JenkinsError(Exception):
     pass
 
 
+class _AgentTransport(httpx.AsyncBaseTransport):
+    """把一个 httpx 请求经 agent 隧道转发到集群内 Jenkins（2026-12-12）。
+
+    这样 JenkinsClient 现有所有方法无需改动：直连与代理只差一个 transport。
+    """
+
+    def __init__(self, cluster_id: int, timeout: float = _TIMEOUT):
+        self.cluster_id = int(cluster_id)
+        self.timeout = timeout
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        from app.clients import executor_client
+
+        payload = {
+            "url": str(request.url),
+            "method": request.method,
+            "body": request.content.decode("utf-8", "replace") if request.content else "",
+            "authorization": request.headers.get("authorization", ""),
+            "timeout_sec": int(self.timeout),
+        }
+        data = await executor_client.agent_json_call(
+            self.cluster_id, "JenkinsRequest", payload, timeout=self.timeout + 10)
+        return httpx.Response(
+            status_code=int(data.get("status") or 0) or 502,
+            content=(data.get("body") or "").encode("utf-8"),
+            headers={"content-type": "application/json"},
+            request=request,
+        )
+
+    async def aclose(self) -> None:
+        return None
+
+
 class JenkinsClient:
-    def __init__(self, url: str, username: str = "", api_token: str = "", ignore_ssl: bool = False):
+    def __init__(self, url: str, username: str = "", api_token: str = "", ignore_ssl: bool = False,
+                 cluster_id: int | None = None, mode: str = "direct"):
         self.base = (url or "").rstrip("/")
         self._auth = (username, api_token) if username else None
+        # mode=agent：经该集群的 agent 代理（集群内网 Jenkins，平台直连不到）
+        transport = _AgentTransport(cluster_id) if (mode == "agent" and cluster_id) else None
         self._client = httpx.AsyncClient(
-            timeout=_TIMEOUT, verify=not ignore_ssl, trust_env=False,
+            timeout=_TIMEOUT, verify=not ignore_ssl, trust_env=False, transport=transport,
         )
 
     async def close(self) -> None:

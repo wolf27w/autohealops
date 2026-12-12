@@ -23,6 +23,10 @@ class JenkinsInstance(Base):
     api_token_encrypted: Mapped[str] = mapped_column(Text, default="")
     credential_id: Mapped[str] = mapped_column(String(200), default="", server_default="")
     ignore_ssl: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # 接入方式（2026-12-12）：direct=平台直连；agent=经被管集群 agent 代理（集群内网 Jenkins）
+    mode: Mapped[str] = mapped_column(String(10), default="direct", server_default="direct")
+    # agent 模式下必填：该 Jenkins 所在集群
+    cluster_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 

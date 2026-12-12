@@ -61,7 +61,9 @@ async def execute(approval) -> str:
         raise ValueError(f"Jenkins 实例 {instance_id} 不存在")
 
     token = decrypt_aes256_gcm(inst.api_token_encrypted) if inst.api_token_encrypted else ""
-    client = jenkins_client.JenkinsClient(inst.url, inst.username, token, bool(inst.ignore_ssl))
+    client = jenkins_client.JenkinsClient(inst.url, inst.username, token, bool(inst.ignore_ssl),
+                                          cluster_id=getattr(inst, "cluster_id", None),
+                                          mode=getattr(inst, "mode", "direct") or "direct")
     str_params = {str(k): str(v) for k, v in (params or {}).items() if v is not None}
     try:
         number = await client.trigger_build(job_name, str_params)

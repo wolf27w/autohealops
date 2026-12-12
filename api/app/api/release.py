@@ -25,6 +25,8 @@ def _instance_row(j: JenkinsInstance) -> dict:
         "id": j.id, "name": j.name, "url": j.url, "auth_type": j.auth_type,
         "username": j.username, "credential_id": j.credential_id,
         "ignore_ssl": bool(j.ignore_ssl),
+        "mode": getattr(j, "mode", "direct") or "direct",
+        "cluster_id": getattr(j, "cluster_id", None),
         "has_token": bool(j.api_token_encrypted),
     }
 
@@ -63,6 +65,8 @@ async def create_instance(payload: dict, user=Depends(require_admin)):
             api_token_encrypted=encrypt_aes256_gcm(payload.get("api_token") or "") if payload.get("api_token") else "",
             credential_id=(payload.get("credential_id") or "").strip(),
             ignore_ssl=bool(payload.get("ignore_ssl", False)),
+            mode=("agent" if (payload.get("mode") or "direct").lower() == "agent" else "direct"),
+            cluster_id=(int(payload["cluster_id"]) if payload.get("cluster_id") else None),
         )
         session.add(j)
         try:
@@ -85,6 +89,10 @@ async def update_instance(inst_id: int, payload: dict, user=Depends(require_admi
                 setattr(j, k, (payload[k] or "").strip().rstrip("/") if k == "url" else (payload[k] or "").strip())
         if "ignore_ssl" in payload:
             j.ignore_ssl = bool(payload["ignore_ssl"])
+        if "mode" in payload:
+            j.mode = "agent" if (payload.get("mode") or "direct").lower() == "agent" else "direct"
+        if "cluster_id" in payload:
+            j.cluster_id = int(payload["cluster_id"]) if payload.get("cluster_id") else None
         if payload.get("api_token"):
             j.api_token_encrypted = encrypt_aes256_gcm(payload["api_token"])
         try:
@@ -259,7 +267,9 @@ async def set_my_token(instance_id: int, payload: dict, user=Depends(require_any
 def _get_client(j: JenkinsInstance) -> "jenkins_client.JenkinsClient":
     from app.services import jenkins_client
     token = decrypt_aes256_gcm(j.api_token_encrypted) if j.api_token_encrypted else ""
-    return jenkins_client.JenkinsClient(j.url, j.username, token, bool(j.ignore_ssl))
+    return jenkins_client.JenkinsClient(j.url, j.username, token, bool(j.ignore_ssl),
+                                        cluster_id=getattr(j, "cluster_id", None),
+                                        mode=getattr(j, "mode", "direct") or "direct")
 
 
 async def _resolve_credential(j: JenkinsInstance, user) -> tuple[str, str, str]:
@@ -283,7 +293,9 @@ async def _resolve_credential(j: JenkinsInstance, user) -> tuple[str, str, str]:
 
 def _make_client(j: JenkinsInstance, username: str, token: str) -> "jenkins_client.JenkinsClient":
     from app.services import jenkins_client
-    return jenkins_client.JenkinsClient(j.url, username, token, bool(j.ignore_ssl))
+    return jenkins_client.JenkinsClient(j.url, username, token, bool(j.ignore_ssl),
+                                        cluster_id=getattr(j, "cluster_id", None),
+                                        mode=getattr(j, "mode", "direct") or "direct")
 
 
 async def _load_mapping(cluster_id: int, namespace: str, service_name: str) -> tuple[ReleaseMapping | None, JenkinsInstance | None]:

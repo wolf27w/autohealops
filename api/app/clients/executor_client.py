@@ -6,6 +6,7 @@
 """
 import asyncio
 import grpc
+import json
 
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -528,6 +529,19 @@ def _pull_bidi(cluster_id: int, method: str, frames, resp_cls, timeout: float):
             yield resp
 
     return gen()
+
+
+async def agent_json_call(cluster_id: int, method: str, payload: dict, timeout: float = 30.0) -> dict:
+    """经 agent 反向隧道做一次 JSON 调用（如 JenkinsRequest）。
+
+    与 _agent_call 的区别：不依赖 protobuf 请求/响应类型，直接传 dict。
+    集群无在线 agent 时抛 RuntimeError（调用方应有直连回退或明确报错）。
+    """
+    if not _gateway_is_connected(cluster_id):
+        raise RuntimeError(f"集群 {cluster_id} 无在线 agent，无法代理该请求")
+    raw = await asyncio.to_thread(
+        _gateway_call, int(cluster_id), method, json.dumps(payload).encode("utf-8"), timeout)
+    return json.loads(raw.decode("utf-8") or "{}")
 
 
 def _agent_call(cluster_id: int, method: str, req, resp_cls, timeout: float):
