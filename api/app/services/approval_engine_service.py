@@ -416,9 +416,9 @@ async def _sync_ticket(
                 content = note or f"状态流转：{old_status} → {status}"
                 session.add(TicketComment(
                     ticket_id=ticket.id,
-                    author_name=actor or "system",
+                    username=actor or "system",
                     content=content,
-                    comment_type="action",
+                    type="action",
                 ))
             await session.commit()
 

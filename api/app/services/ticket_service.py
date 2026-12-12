@@ -33,14 +33,18 @@ logger = get_logger("api-server.ticket")
 # 状态机：open(待受理) → processing(处理中) → resolved(已解决) → closed(已关闭)
 # 按需求：open/processing 可直接 closed；resolved → closed
 VALID_TRANSITIONS: dict[str, set[str]] = {
-    "open": {"processing", "resolved", "closed"},
-    "processing": {"resolved", "closed"},
+    "open": {"pending_approval", "processing", "resolved", "closed"},
+    # 待审批：通过 → in_progress；驳回 → open；取消 → closed
+    "pending_approval": {"in_progress", "open", "closed"},
+    # 审批已通过、待执行/执行中（审批引擎写入，2026-12-12 补入状态机）
+    "in_progress": {"resolved", "closed"},
+    "processing": {"pending_approval", "resolved", "closed"},
     "resolved": {"closed"},
     "closed": set(),
 }
 
 VALID_PRIORITIES = {"low", "medium", "high", "urgent"}
-VALID_STATUSES = {"open", "processing", "resolved", "closed"}
+VALID_STATUSES = {"open", "pending_approval", "in_progress", "processing", "resolved", "closed"}
 VALID_SOURCES = {"alert", "approval", "manual"}
 
 # 告警严重级别 → 工单优先级
@@ -1048,8 +1052,8 @@ async def list_tickets(filters: dict, page: int, page_size: int, user) -> dict:
     if filters.get("status"):
         conditions.append(Ticket.status == filters["status"])
     else:
-        # 默认只显示在途工单（待受理/处理中），已解决/已关闭默认不显示（老板 2026-09-23 口径）
-        conditions.append(Ticket.status.in_(["open", "processing"]))
+        # 默认只显示在途工单（待受理/待审批/审批通过/处理中），已解决/已关闭默认不显示（老板 2026-09-23 口径）
+        conditions.append(Ticket.status.in_(["open", "pending_approval", "in_progress", "processing"]))
     if filters.get("priority"):
         conditions.append(Ticket.priority == filters["priority"])
     if filters.get("source"):
@@ -1193,6 +1197,10 @@ async def delete_ticket(ticket_id: int, user) -> dict:
         t = await session.get(Ticket, ticket_id)
         if not t:
             return {"ok": False, "reason": "工单不存在"}
+        # 合规铁律（2026-12-12）：审批通过/进入执行/已结单的工单不可删除，只允许删除未启动的 open 单。
+        if t.status != "open":
+            return {"ok": False,
+                    "reason": f"工单状态为 {t.status}，已进入审批/执行/结单环节，不可删除（合规要求保留审计）"}
         if t.alert_id:
             source = await session.get(Alert, t.alert_id)
             if source:
