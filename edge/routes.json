@@ -1486,6 +1486,18 @@
       "methods": [
         "GET"
       ],
+      "path": "/api/v1/meta/state-machine/{name}"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/meta/state-machines"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
       "path": "/api/v1/monitoring/clusters/{cluster_id}/containers"
     },
     {

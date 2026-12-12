@@ -14681,6 +14681,69 @@
         "summary": "Search Logs"
       }
     },
+    "/api/v1/meta/state-machine/{name}": {
+      "get": {
+        "operationId": "get_api_v1_meta_state_machine_name",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get State Machine"
+      }
+    },
+    "/api/v1/meta/state-machines": {
+      "get": {
+        "operationId": "get_api_v1_meta_state_machines",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List State Machines"
+      }
+    },
     "/api/v1/monitoring/clusters/{cluster_id}/containers": {
       "get": {
         "description": "列出命名空间下的容器名（从 Prometheus container 指标 group 提取）。",

@@ -16,7 +16,7 @@ from app.api import (
     workload_logs,
     oracle_clients,)
 from app.api import hosts, host_groups, jvm, host_terminal, host_audits, host_sessions, host_credentials, zombie, prompt_health
-from app.api import alert_actions, code_security, web_proxy
+from app.api import alert_actions, code_security, web_proxy, meta
 from app.api import settings as settings_api
 from app.core.config import settings
 from app.core.database import async_session
@@ -924,3 +924,4 @@ app.include_router(eval.router)
 app.include_router(mcp.router)
 app.include_router(code_security.router)
 app.include_router(web_proxy.router)
+app.include_router(meta.router)

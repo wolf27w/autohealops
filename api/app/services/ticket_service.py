@@ -32,19 +32,12 @@ logger = get_logger("api-server.ticket")
 
 # 状态机：open(待受理) → processing(处理中) → resolved(已解决) → closed(已关闭)
 # 按需求：open/processing 可直接 closed；resolved → closed
-VALID_TRANSITIONS: dict[str, set[str]] = {
-    "open": {"pending_approval", "processing", "resolved", "closed"},
-    # 待审批：通过 → in_progress；驳回 → open；取消 → closed
-    "pending_approval": {"in_progress", "open", "closed"},
-    # 审批已通过、待执行/执行中（审批引擎写入，2026-12-12 补入状态机）
-    "in_progress": {"resolved", "closed"},
-    "processing": {"pending_approval", "resolved", "closed"},
-    "resolved": {"closed"},
-    "closed": set(),
-}
+from app.services.state_machines import TICKET
+
+VALID_TRANSITIONS: dict[str, set[str]] = {k: set(v) for k, v in TICKET.transitions.items()}
 
 VALID_PRIORITIES = {"low", "medium", "high", "urgent"}
-VALID_STATUSES = {"open", "pending_approval", "in_progress", "processing", "resolved", "closed"}
+VALID_STATUSES = set(TICKET.states)
 VALID_SOURCES = {"alert", "approval", "manual"}
 
 # 告警严重级别 → 工单优先级
