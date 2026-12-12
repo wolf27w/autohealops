@@ -519,3 +519,66 @@ async def run_eval(set_id: str | None = None, trace_ids: list[str] | None = None
 
 def get_last_run() -> dict | None:
     return _read_store().get("last_run")
+
+
+async def auto_enroll_low_quality(days: int = 7, limit: int = 50) -> dict:
+    """把「低置信度 或 被标无用」的诊断自动收进评测集（A2 质量闭环，2026-12-12）。
+
+    - 诊断置信度 < 0.5，或 AiFeedback rating=-1（近 N 天）
+    - 统一转成 trace_id（alert-<id>），合并进滚动评估集「自动待评（近N天）」
+    - 只增不删，重复调用幂等
+    """
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.core.database import async_session
+    from app.models import AIDiagnosisResult, AiFeedback
+
+    days = max(1, int(days or 7))
+    limit = min(max(1, int(limit or 50)), 500)
+    since = datetime.now() - timedelta(days=days)
+
+    async with async_session() as session:
+        low = list((await session.execute(
+            select(AIDiagnosisResult.alert_id).where(
+                AIDiagnosisResult.created_at >= since,
+                AIDiagnosisResult.confidence < 0.5,
+                AIDiagnosisResult.alert_id.isnot(None),
+            ).order_by(AIDiagnosisResult.id.desc()).limit(limit)
+        )).scalars())
+        neg = list((await session.execute(
+            select(AiFeedback.alert_id).where(
+                AiFeedback.created_at >= since,
+                AiFeedback.rating == -1,
+                AiFeedback.alert_id.isnot(None),
+            ).order_by(AiFeedback.id.desc()).limit(limit)
+        )).scalars())
+
+    ids = sorted({int(x) for x in (low + neg) if x})
+    trace_ids = [f"alert-{i}" for i in ids]
+    if not trace_ids:
+        return {"added": 0, "total": 0, "set_id": None, "name": "",
+                "reason": "窗口内没有低质量诊断"}
+
+    name = f"自动待评（近{days}天）"
+    store = _read_store()
+    target = next((s for s in store.get("eval_sets", []) if s.get("name") == name), None)
+    if target:
+        merged = list(target.get("trace_ids", []))
+        before = len(merged)
+        for t in trace_ids:
+            if t not in merged:
+                merged.append(t)
+        target["trace_ids"] = merged
+        target["updated_at"] = _now()
+        _write_store(store)
+        return {"added": len(merged) - before, "total": len(merged),
+                "set_id": target.get("id"), "name": name}
+
+    created = await create_eval_set(
+        name, trace_ids,
+        description=f"自动收集：置信度<0.5 或被标无用（近{days}天）",
+    )
+    return {"added": len(trace_ids), "total": len(trace_ids),
+            "set_id": created.get("id"), "name": name}

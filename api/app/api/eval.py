@@ -7,7 +7,7 @@
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app.middleware.permission import require_any_user
+from app.middleware.permission import require_any_user, require_operator
 from app.services import eval_service
 
 router = APIRouter(prefix="/api/v1/eval")
@@ -92,3 +92,10 @@ async def run_eval(body: RunIn, user=Depends(require_any_user)):
 async def summary(user=Depends(require_any_user)):
     data = eval_service.get_last_run()
     return {"code": 200, "message": "success", "data": data}
+
+
+@router.post("/auto-enroll")
+async def auto_enroll(days: int = 7, user=Depends(require_operator)):
+    """把近 N 天低置信度/被标无用的诊断自动收进评测集（滚动集合，幂等）"""
+    return {"code": 200, "message": "success",
+            "data": await eval_service.auto_enroll_low_quality(days=days)}

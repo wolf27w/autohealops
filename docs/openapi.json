@@ -9985,6 +9985,50 @@
         "summary": "Upsert Annotation"
       }
     },
+    "/api/v1/eval/auto-enroll": {
+      "post": {
+        "description": "把近 N 天低置信度/被标无用的诊断自动收进评测集（滚动集合，幂等）",
+        "operationId": "post_api_v1_eval_auto_enroll",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Auto Enroll"
+      }
+    },
     "/api/v1/eval/run": {
       "post": {
         "operationId": "post_api_v1_eval_run",
