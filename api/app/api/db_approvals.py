@@ -13,7 +13,7 @@ from sqlalchemy import false, select
 
 from app.core.database import async_session
 from app.middleware.permission import require_any_user, require_operator
-from app.models import DBConnection, DbApprovalPolicy, DbApprovalRequest, Project, ProjectDBConnection
+from app.models import DBConnection, DbApprovalPolicy, DbApprovalRequest, Project, ProjectDBConnection, Ticket, TicketComment
 from app.services import db_approval_service
 
 router = APIRouter(prefix="/api/v1")
@@ -101,12 +101,31 @@ def _req_dict(r: DbApprovalRequest, include_token: bool = False) -> dict:
         "scheduled_at": str(r.scheduled_at) if r.scheduled_at else "",
         "executed_at": str(r.executed_at) if r.executed_at else "",
         "result_summary": r.result_summary,
+        "ticket_id": getattr(r, "ticket_id", None),
         "download_ready": bool(r.download_token and not r.download_used),
     }
     if include_token and r.download_token:
         d["download_token"] = r.download_token
         d["download_expires_at"] = str(r.download_expires_at) if r.download_expires_at else ""
     return d
+
+
+async def _sync_ticket(req: DbApprovalRequest, status: str, note: str, actor: str) -> None:
+    """把审核单状态同步到关联工单（2026-12-12）。失败只记日志，不影响审核主链路。"""
+    tid = getattr(req, "ticket_id", None)
+    if not tid:
+        return
+    try:
+        async with async_session() as session:
+            t = await session.get(Ticket, int(tid))
+            if not t or t.status == status:
+                return
+            t.status = status
+            session.add(TicketComment(ticket_id=t.id, username=actor or "system",
+                                      content=note[:1000], type="action"))
+            await session.commit()
+    except Exception as e:  # noqa: BLE001
+        logger.warning("同步审核单到工单失败 req=%s ticket=%s: %s", getattr(req, "id", None), tid, e)
 
 
 @router.post("/db-approvals")
@@ -178,7 +197,31 @@ async def create_db_approval(payload: dict, user=Depends(require_any_user)):
             )
         except ValueError as e:
             return {"code": 400, "message": str(e), "data": None}
-    return {"code": 200, "message": "success", "data": {"id": req.id}}
+        conn_name = c.name or ""
+    # 自动建关联工单（老板 2026-12-12：数据库诊断/操作走工单闭环）
+    try:
+        from app.services import ticket_service as _ts
+        _r = await _ts._create_from_payload(
+            {
+                "title": f"[DB] {kind} - {conn_name or conn_id}",
+                "description": f"数据库审核单 #{req.id}\n连接：{conn_name or conn_id}\n类型：{kind}",
+                "db_connection_id": conn_id,
+                "priority": "high" if kind in ("write", "ddl", "export") else "medium",
+            },
+            user, source="dbappr", alert_id=None, approval_id=None,
+            action_text="数据库审核单自动建单",
+        )
+        if _r.get("ok"):
+            async with async_session() as s2:
+                r2 = await s2.get(DbApprovalRequest, req.id)
+                if r2 is not None:
+                    r2.ticket_id = int(_r["id"])
+                    await s2.commit()
+        _ticket_id = int(_r["id"]) if _r.get("ok") else None
+    except Exception as e:  # noqa: BLE001
+        logger.warning("审核单自动建工单失败 req=%s: %s", getattr(req, "id", None), e)
+        _ticket_id = None
+    return {"code": 200, "message": "success", "data": {"id": req.id, "ticket_id": _ticket_id}}
 
 
 @router.get("/db-approvals/projects")
@@ -304,6 +347,9 @@ async def approve_db_approval(req_id: int, payload: dict, user=Depends(require_a
         req.status = "approved"
         await session.commit()
         await session.refresh(req)
+    # 审批通过 → 关联工单进入处理中（执行完成后可在工单侧结单）
+    await _sync_ticket(req, "in_progress", f"数据库审核单 #{req.id} 已通过审批",
+                       getattr(user, "username", "") or "system")
     if req.execute_mode == "immediate":
         await db_approval_service.execute_request(req)
     # 重取最新状态（immediate 已被 execute_request 改写为 executed/failed）
@@ -327,6 +373,9 @@ async def reject_db_approval(req_id: int, payload: dict, user=Depends(require_an
         req.reject_reason = (payload.get("reason") or "")[:255]
         await session.commit()
         await session.refresh(req)
+    # 驳回 → 关联工单关闭（不再需要人工处理）
+    await _sync_ticket(req, "closed", f"数据库审核单 #{req.id} 已驳回：{req.reject_reason or '无理由'}",
+                       getattr(user, "username", "") or "system")
     return {"code": 200, "message": "success", "data": _req_dict(req)}
 
 

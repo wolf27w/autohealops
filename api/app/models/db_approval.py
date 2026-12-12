@@ -43,6 +43,8 @@ class DbApprovalRequest(Base):
     # 操作内容（SQL 或导出范围等，JSON 文本）
     payload: Mapped[str] = mapped_column(Text, default="")
     # 审批状态：pending / approved / rejected / executed / cancelled
+    # 关联平台工单（2026-12-12）：审核单创建时自动建单，审批结果同步到工单
+    ticket_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending", index=True)
     requested_by: Mapped[str] = mapped_column(String(64), default="", server_default="")
     requested_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
