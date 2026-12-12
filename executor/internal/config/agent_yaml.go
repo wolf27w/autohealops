@@ -2,6 +2,8 @@
 package config
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -16,7 +18,7 @@ type AgentYAMLConfig struct {
 	Logs        []LogCollectorConfig `yaml:"logs,omitempty" json:"logs,omitempty"`
 	JarServices []JarServiceConfig   `yaml:"jar_services,omitempty" json:"jar_services,omitempty"`
 	Databases   []DBCollectorConfig  `yaml:"databases,omitempty" json:"databases,omitempty"`
-	Jenkins     *JenkinsConfig       `yaml:"jenkins,omitempty" json:"jenkins,omitempty"`
+	Jenkins     JenkinsConfigs       `yaml:"jenkins,omitempty" json:"jenkins,omitempty"`
 	Monitoring  *MonitoringConfig    `yaml:"monitoring,omitempty" json:"monitoring,omitempty"`
 	WebProxies  []WebProxyConfig     `yaml:"web_proxies,omitempty" json:"web_proxies,omitempty"`
 }
@@ -59,9 +61,33 @@ type DBCollectorConfig struct {
 
 // JenkinsConfig 定义 Jenkins 接入配置（认证令牌通过环境变量注入）。
 type JenkinsConfig struct {
+	// Name 配置标识（平台侧用它在隧道请求中路由；缺省用 url 作为标识）
+	Name     string `yaml:"name,omitempty" json:"name,omitempty"`
 	URL      string `yaml:"url" json:"url"`
 	User     string `yaml:"user,omitempty" json:"user,omitempty"`
 	TokenEnv string `yaml:"token_env,omitempty" json:"token_env,omitempty"`
+}
+
+// JenkinsConfigs 允许 jenkins 写成单个对象（旧格式）或数组（多 Jenkins）。
+type JenkinsConfigs []JenkinsConfig
+
+// UnmarshalJSON 兼容对象与数组两种写法（sigs.k8s.io/yaml 最终走 JSON 反序列化）。
+func (j *JenkinsConfigs) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) > 0 && b[0] == '[' {
+		var list []JenkinsConfig
+		if err := json.Unmarshal(b, &list); err != nil {
+			return err
+		}
+		*j = list
+		return nil
+	}
+	var one JenkinsConfig
+	if err := json.Unmarshal(b, &one); err != nil {
+		return err
+	}
+	*j = JenkinsConfigs{one}
+	return nil
 }
 
 // MonitoringConfig 定义监控指标采集配置。
@@ -178,12 +204,12 @@ func (c *AgentYAMLConfig) Validate() error {
 		}
 	}
 
-	if c.Jenkins != nil {
-		if strings.TrimSpace(c.Jenkins.URL) == "" {
-			return fmt.Errorf("jenkins.url is required")
+	for i, jk := range c.Jenkins {
+		if strings.TrimSpace(jk.URL) == "" {
+			return fmt.Errorf("jenkins[%d].url is required", i)
 		}
-		if err := validateHTTPURL(c.Jenkins.URL); err != nil {
-			return fmt.Errorf("jenkins.url: %w", err)
+		if err := validateHTTPURL(jk.URL); err != nil {
+			return fmt.Errorf("jenkins[%d].url: %w", i, err)
 		}
 	}
 

@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -47,6 +48,9 @@ const defaultWhitelist = "get,list,describe,logs,top,explain,rollout,scale,set,a
 
 // jenkinsReport 启动时从 agent.yaml 解析出的 Jenkins 接入信息（注册后上报平台）
 var jenkinsReport []byte
+
+// jenkinsCfgList agent 本地 Jenkins 配置（代理请求时按 name/url 路由并本地加鉴权）
+var jenkinsCfgList []agentcfg.JenkinsConfig
 
 // version 由构建时注入：-ldflags "-X main.version=<tag>"
 var version = "dev"
@@ -154,19 +158,23 @@ func main() {
 		cfg, cerr := agentcfg.LoadAgentYAML(cfgPath)
 		if cerr != nil {
 			fmt.Fprintf(os.Stderr, "[agent] 加载 agent.yaml 失败（忽略 Jenkins 上报）: %v\n", cerr)
-		} else if cfg.Jenkins != nil && strings.TrimSpace(cfg.Jenkins.URL) != "" {
-			jkToken := ""
-			if cfg.Jenkins.TokenEnv != "" {
-				jkToken = os.Getenv(cfg.Jenkins.TokenEnv)
+		} else if len(cfg.Jenkins) > 0 {
+			jenkinsCfgList = cfg.Jenkins
+			items := make([]map[string]string, 0, len(cfg.Jenkins))
+			for i, jk := range cfg.Jenkins {
+				name := strings.TrimSpace(jk.Name)
+				if name == "" {
+					name = fmt.Sprintf("jenkins-%d", i+1)
+				}
+				items = append(items, map[string]string{
+					"name": name,
+					"url":  strings.TrimSpace(jk.URL),
+					"user": strings.TrimSpace(jk.User),
+				})
 			}
-			jenkinsReport, _ = json.Marshal(map[string]any{"jenkins": map[string]string{
-				"url":   strings.TrimSpace(cfg.Jenkins.URL),
-				"user":  strings.TrimSpace(cfg.Jenkins.User),
-				"token": jkToken,
-			}})
-			if jkToken == "" {
-				fmt.Println("[agent] 警告：Jenkins token 环境变量为空，平台将无法通过 agent 鉴权 Jenkins")
-			}
+			// 注意：token 不上报，只留在 agent 本地（老板 2026-12-12 口径）
+			jenkinsReport, _ = json.Marshal(map[string]any{"jenkins": items})
+			fmt.Printf("[agent] 已加载 %d 个 Jenkins 配置\n", len(items))
 		}
 	}
 
@@ -587,7 +595,7 @@ func handleRequest(ctx context.Context, bridge *agentbridge.Bridge, f *agentpb.A
 	}
 	// JenkinsRequest：Jenkins HTTP 代理（平台经隧道让 agent 在集群内代调 Jenkins）——2026-12-12 加
 	if f.Method == "JenkinsRequest" {
-		out, err := jenkinsproxy.Handle(ctx, f.Payload)
+		out, err := handleJenkinsProxy(ctx, f.Payload)
 		if err != nil {
 			resp.Error = err.Error()
 			return resp
@@ -979,4 +987,67 @@ func startQuotaPush(ctx context.Context, client *k8sclient.ClusterClient, send f
 		}
 	}()
 	return func() { close(done) }
+}
+
+// handleJenkinsProxy 处理平台的 JenkinsRequest：
+// 平台只给 jenkins_key/url/method/body，agent 按本地配置路由并注入 Basic Auth（token 不出 agent）。
+func handleJenkinsProxy(ctx context.Context, payload []byte) ([]byte, error) {
+	var req struct {
+		JenkinsKey string `json:"jenkins_key"`
+		URL        string `json:"url"`
+		Method     string `json:"method"`
+		Body       string `json:"body"`
+		TimeoutSec int    `json:"timeout_sec"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("解析 JenkinsRequest 失败: %w", err)
+	}
+	if strings.TrimSpace(req.URL) == "" {
+		return nil, fmt.Errorf("url 必填")
+	}
+	cfg, ok := findJenkinsConfig(req.JenkinsKey, req.URL)
+	if !ok {
+		return nil, fmt.Errorf("agent 未配置该 Jenkins（key=%s）", req.JenkinsKey)
+	}
+	base := strings.TrimRight(strings.TrimSpace(cfg.URL), "/")
+	if base == "" || !strings.HasPrefix(req.URL, base) {
+		return nil, fmt.Errorf("url 不在该 Jenkins 配置范围内")
+	}
+	auth := ""
+	if cfg.User != "" {
+		token := ""
+		if cfg.TokenEnv != "" {
+			token = os.Getenv(cfg.TokenEnv)
+		}
+		auth = "Basic " + base64.StdEncoding.EncodeToString([]byte(cfg.User+":"+token))
+	}
+	out, err := json.Marshal(map[string]any{
+		"url": req.URL, "method": req.Method, "body": req.Body,
+		"authorization": auth, "timeout_sec": req.TimeoutSec,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return jenkinsproxy.Handle(ctx, out)
+}
+
+// findJenkinsConfig 按配置名匹配，回退按 URL 前缀匹配。
+func findJenkinsConfig(key, targetURL string) (agentcfg.JenkinsConfig, bool) {
+	key = strings.TrimSpace(key)
+	for i, c := range jenkinsCfgList {
+		name := strings.TrimSpace(c.Name)
+		if name == "" {
+			name = fmt.Sprintf("jenkins-%d", i+1)
+		}
+		if key != "" && name == key {
+			return c, true
+		}
+	}
+	for _, c := range jenkinsCfgList {
+		base := strings.TrimRight(strings.TrimSpace(c.URL), "/")
+		if base != "" && strings.HasPrefix(targetURL, base) {
+			return c, true
+		}
+	}
+	return agentcfg.JenkinsConfig{}, false
 }

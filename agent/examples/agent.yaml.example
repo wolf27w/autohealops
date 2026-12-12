@@ -80,10 +80,16 @@ databases:
 # ---------------------------------------------------------------------------
 # 5. Jenkins 接入配置（jenkins，可选；不需要时可整体注释或删除）
 # ---------------------------------------------------------------------------
+# 支持多个 Jenkins：写数组；只有一个时也可直接写对象（兼容旧格式）
 jenkins:
-  url: "https://jenkins.example.internal"   # Jenkins 服务地址
-  user: "autoheal-bot"                      # Jenkins 用户名
-  token_env: "AUTOHEAL_JENKINS_TOKEN"       # 存放 Jenkins API Token 的环境变量名
+  - name: "sh-prod"                          # 配置标识（平台靠它路由；不填则按 url 匹配）
+    url: "https://jenkins.example.internal"  # Jenkins 服务地址（平台经 agent 访问这个地址）
+    user: "autoheal-bot"                     # Jenkins 用户名
+    token_env: "AUTOHEAL_JENKINS_TOKEN"      # 存放该 Jenkins API Token 的环境变量名（token 只留在 agent）
+  # - name: "sh-test"
+  #   url: "https://jenkins-test.example.internal"
+  #   user: "autoheal-bot"
+  #   token_env: "AUTOHEAL_JENKINS_TOKEN_TEST"
 
 # ---------------------------------------------------------------------------
 # 6. 监控采集配置（monitoring，可选；不需要时可整体注释或删除）
