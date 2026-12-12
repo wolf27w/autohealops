@@ -56,6 +56,22 @@ data:
   # 置信度低于该值视为「证据不足」，走补采指引分支
   DIAGNOSIS_CONFIDENCE_THRESHOLD: "0.6"
 
+  # ---------- Agent Runs 互调预算 / 单次调用重试（代码默认值显式化）----------
+  # 单故障最多互调层数
+  AGENT_RUN_MAX_DEPTH: "2"
+  # 单故障最多 Agent 调用次数
+  AGENT_RUN_MAX_CALLS: "10"
+  # 单故障最长耗时（秒）
+  AGENT_RUN_MAX_SECONDS: "300"
+  # 单故障 Token 预算
+  AGENT_RUN_MAX_TOKENS: "80000"
+  # 单次 Agent 调用超时（秒）
+  AGENT_CALL_TIMEOUT_SECONDS: "60"
+  # 单次 Agent 调用重试次数
+  AGENT_CALL_RETRIES: "1"
+  # 后台定时循环开关（api 单副本时保持 true；拆 worker 后置 false）
+  ENABLE_BACKGROUND_WORKERS: "true"
+
   # ---------- Oracle thick 模式（可选，留空=thin） ----------
   ORACLE_CLIENT_HOME: ""
   ORACLE_CLIENT_LIB_DIR: ""

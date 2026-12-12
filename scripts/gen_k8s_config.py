@@ -41,6 +41,15 @@ OVERRIDES = {
     "AGENT_GATEWAY_INTERNAL_ADDR": "hub:9096",
     "AGENT_CA_DIR": "/var/lib/autohealops/agent-ca",
     "AGENT_SESSION_DIR": "/var/lib/autohealops/agent-sessions",
+    # 2026-12-12 覆盖度补齐：Agent 互调预算/重试 + 后台 worker 开关
+    # （.env 未配置时用代码默认值，避免生成空字符串覆盖默认）
+    "AGENT_RUN_MAX_DEPTH": "2",
+    "AGENT_RUN_MAX_CALLS": "10",
+    "AGENT_RUN_MAX_SECONDS": "300",
+    "AGENT_RUN_MAX_TOKENS": "80000",
+    "AGENT_CALL_TIMEOUT_SECONDS": "60",
+    "AGENT_CALL_RETRIES": "1",
+    "ENABLE_BACKGROUND_WORKERS": "true",
 }
 
 # 各服务用哪些配置（ConfigMap 里的项；Secret 全服务共享一整包）
@@ -63,6 +72,9 @@ API_CONFIGMAP = [
     # 2026-11-25 覆盖度补齐（R76 AI 调用超时对齐 / R77.3 镜像内 jar 反查）
     "AGENT_DECIDE_TIMEOUT_SECONDS", "AI_DIAGNOSE_TIMEOUT_SECONDS", "AI_PLAN_TIMEOUT_SECONDS",
     "CODE_DECOMPILER_URL", "RECOVERY_SWEEP_INTERVAL_SECONDS",
+    # 2026-12-12 覆盖度补齐（Agent Runs 互调预算 / 单次调用重试 / 后台 worker 开关）
+    "AGENT_RUN_MAX_DEPTH", "AGENT_RUN_MAX_CALLS", "AGENT_RUN_MAX_SECONDS", "AGENT_RUN_MAX_TOKENS",
+    "AGENT_CALL_TIMEOUT_SECONDS", "AGENT_CALL_RETRIES", "ENABLE_BACKGROUND_WORKERS",
 ]
 EXECUTOR_CONFIGMAP = ["EXECUTOR_ROLE", "GRPC_PORT", "LOGSTREAM_ADDR", "LOG_LEVEL", "CLUSTER_ENV_TAG", "API_SERVER_URL", "COMMAND_WHITELIST",
                       "POD_METRICS_RAW_RETENTION_HOURS"]
