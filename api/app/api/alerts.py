@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.clients.ai_client import ai_client
 from app.clients.executor_client import executor_client
@@ -15,7 +15,7 @@ from app.core.database import async_session
 from app.core.logging import get_logger
 from app.core.security import generate_trace_id
 from app.middleware.permission import require_any_user, require_operator
-from app.models import AIDiagnosisResult, Alert, AlertComment, Approval, Cluster, DiagnosisRun, RepairPlan
+from app.models import AIDiagnosisResult, Alert, AlertComment, Approval, Cluster, DiagnosisFailure, DiagnosisRun, RepairPlan
 from app.services import audit_service
 from app.services.alert_grouping import group_alerts
 
@@ -542,7 +542,26 @@ async def diagnose_alert(alert_id: int, user=Depends(require_any_user)):
 
     # 审计
     await audit_service.create_audit_record(trace_id, ai_call_detail=str(diagnosis)[:500])
+    # 重新诊断成功后清理旧失败记录（老板 2026-12-12：重诊后旧的失败诊断不保留）
+    await _drop_superseded_diagnosis(alert_id)
     return {"code": 200, "message": "success", "data": diagnosis}
+
+
+async def _drop_superseded_diagnosis(alert_id: int) -> None:
+    """删除被本次重诊覆盖的失败记录 / 空结果占位。
+
+    只删「失败」与「无结论」的历史行，成功诊断记录保留（复盘/评价需要）。
+    """
+    try:
+        async with async_session() as session:
+            await session.execute(delete(DiagnosisFailure).where(DiagnosisFailure.alert_id == alert_id))
+            await session.execute(delete(AIDiagnosisResult).where(
+                AIDiagnosisResult.alert_id == alert_id,
+                AIDiagnosisResult.diagnosis_json == "",
+            ))
+            await session.commit()
+    except Exception as e:  # noqa: BLE001  清理失败不影响诊断结果
+        logger.warning("清理旧诊断记录失败 alert=%s: %s", alert_id, e)
 
 
 @router.post("/{alert_id}/assign")

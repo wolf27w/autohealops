@@ -26,8 +26,10 @@ async def create_task(payload: dict, user=Depends(require_any_user)):
     if task_type == "app":
         cluster_id = target.get("cluster_id")
         ns = target.get("namespace", "")
-        if not cluster_id or not await user_permission_service.check_cluster_permission(user, cluster_id, ns):
-            return {"code": 403, "message": "无该集群/命名空间权限", "data": None}
+        # 创建诊断属项目管理动作（老板口径：普通用户只能看，不能建）→ 要求 manager
+        if not cluster_id or not await user_permission_service.check_cluster_permission(
+                user, cluster_id, ns, "manager"):
+            return {"code": 403, "message": "无该集群/命名空间的诊断管理权限", "data": None}
     else:
         # 数据库诊断：创建诊断属项目管理动作，只读成员不得触发（越权修复 2026-12-12）
         conn_id = target.get("db_connection_id") or target.get("db_conn_id")
