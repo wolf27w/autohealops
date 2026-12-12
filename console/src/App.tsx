@@ -70,6 +70,7 @@ const AuditTrace = lazy(() => import('./pages/AuditTrace'))
 const Reports = lazy(() => import('./pages/Reports'))
 const PlatformSettings = lazy(() => import('./pages/PlatformSettings'))
 const CodeSecurity = lazy(() => import('./pages/CodeSecurity'))
+const ProjectMembers = lazy(() => import('./pages/ProjectMembers'))
 
 
 function DashboardEntry() {
@@ -199,6 +200,8 @@ export default function App() {
         <Route path="dashboard" element={<DashboardEntry />} />
         {/* 日志查询（2026-12-12）：平台/项目视图共用 */}
         <Route path="logs/query" element={guardProject('/logs/query', <LogQuery />)} />
+        {/* 项目成员管理（项目管理员） */}
+        <Route path="projects/members" element={guardProject('/projects/members', <ProjectMembers />)} />
 
         {/* ===== 资源中心 ===== */}
         <Route path="clusters" element={<ClusterList />} />

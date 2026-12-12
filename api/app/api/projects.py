@@ -315,11 +315,22 @@ async def list_project_users(project_id: int, user=Depends(require_any_user)):
 
 
 @router.post("/projects/{project_id}/users")
-async def add_project_user(project_id: int, payload: dict, user=Depends(require_admin)):
+async def add_project_user(project_id: int, payload: dict, user=Depends(require_any_user)):
+    """授权项目成员：admin 或项目 manager。
+
+    项目管理员（非全局 admin）额外限制：
+    - 只能授予 read / operate，不能授 manager；
+    - 不能修改已存在的 manager 授权（含自己的）。
+    """
+    if not await _can_manage_project(user, project_id):
+        return {"code": 403, "message": "仅项目管理员可管理项目成员", "data": None}
     user_id = payload.get("user_id")
     permission = payload.get("permission", "read")
     if not user_id or permission not in ("read", "operate", "manager"):
         return {"code": 400, "message": "参数错误（permission 需为 read/operate/manager）", "data": None}
+    is_admin = user.role == "admin"
+    if not is_admin and permission == "manager":
+        return {"code": 403, "message": "项目管理员只能授予 read/operate 权限", "data": None}
     async with async_session() as session:
         exists = (await session.execute(
             select(UserProjectPermission).where(
@@ -328,6 +339,8 @@ async def add_project_user(project_id: int, payload: dict, user=Depends(require_
             )
         )).scalar_one_or_none()
         if exists:
+            if not is_admin and exists.permission == "manager":
+                return {"code": 403, "message": "不能修改项目管理员（manager）的授权", "data": None}
             exists.permission = permission
         else:
             session.add(UserProjectPermission(project_id=project_id, user_id=user_id, permission=permission))
@@ -384,11 +397,22 @@ async def add_project_users_batch(project_id: int, payload: dict, user=Depends(r
 
 
 @router.delete("/projects/{project_id}/users/{perm_id}")
-async def delete_project_user(project_id: int, perm_id: int, user=Depends(require_admin)):
+async def delete_project_user(project_id: int, perm_id: int, user=Depends(require_any_user)):
+    """移除项目成员：admin 或项目 manager。
+
+    项目管理员（非全局 admin）不能移除 manager 角色成员，也不能移除自己。
+    """
+    if not await _can_manage_project(user, project_id):
+        return {"code": 403, "message": "仅项目管理员可管理项目成员", "data": None}
     async with async_session() as session:
         p = await session.get(UserProjectPermission, perm_id)
         if not p or p.project_id != project_id:
             return {"code": 404, "message": "授权不存在", "data": None}
+        if user.role != "admin":
+            if p.permission == "manager":
+                return {"code": 403, "message": "不能移除项目管理员（manager）成员", "data": None}
+            if p.user_id == user.id:
+                return {"code": 403, "message": "不能移除自己的项目授权", "data": None}
         await session.delete(p)
         await session.commit()
     import asyncio

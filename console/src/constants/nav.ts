@@ -91,6 +91,7 @@ export const PROJECT_NAV: NavLeaf[] = [
   { key: '/alerts/on-duty', label: '排班管理', icon: 'CalendarOutlined' },
   { key: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined' },
   { key: '/code-security', label: '代码与安全', icon: 'CodeOutlined' },
+  { key: '/projects/members', label: '成员管理', icon: 'TeamOutlined', minProjectRole: 'manager' },
 ]
 
 // 向后兼容：默认 NAV 指向平台管理视图
