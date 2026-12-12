@@ -394,6 +394,12 @@
     },
     {
       "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/auth/capabilities"
+    },
+    {
+      "methods": [
         "POST"
       ],
       "path": "/api/v1/auth/change-password"

@@ -4326,6 +4326,28 @@
         "summary": "Verify Chain"
       }
     },
+    "/api/v1/auth/capabilities": {
+      "get": {
+        "description": "当前用户可执行动作列表（前端三视角按此控制入口）",
+        "operationId": "get_api_v1_auth_capabilities",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Capabilities"
+      }
+    },
     "/api/v1/auth/change-password": {
       "post": {
         "description": "修改当前用户密码",
@@ -4448,6 +4470,7 @@
     },
     "/api/v1/auth/me": {
       "get": {
+        "description": "当前用户：平台角色 + 项目范围（旧字段 id/username/role/email 保持不变）",
         "operationId": "get_api_v1_auth_me",
         "responses": {
           "200": {
