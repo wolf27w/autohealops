@@ -80,6 +80,12 @@ async def delete_task(task_id: int, user=Depends(require_any_user)):
 @router.post("/diagnostic-tasks/{task_id}/run")
 async def run_task(task_id: int, user=Depends(require_any_user)):
     """手动触发诊断任务"""
+    async with async_session() as session:
+        t = await session.get(DiagnosticTask, task_id)
+        if t is None:
+            return {"code": 404, "message": "任务不存在", "data": None}
+        if t.created_by != user.id and user.role != "admin":
+            return {"code": 403, "message": "无权操作该任务", "data": None}
     diagnostic_service.schedule_run(task_id)
     return {"code": 200, "message": "success", "data": None}
 
@@ -87,10 +93,13 @@ async def run_task(task_id: int, user=Depends(require_any_user)):
 @router.get("/diagnostic-reports")
 async def list_reports(task_id: int | None = None, user=Depends(require_any_user)):
     async with async_session() as session:
-        stmt = select(DiagnosticReport).order_by(DiagnosticReport.id.desc())
+        stmt = select(DiagnosticReport)
+        if user.role != "admin":
+            stmt = stmt.join(DiagnosticTask, DiagnosticTask.id == DiagnosticReport.task_id).where(
+                DiagnosticTask.created_by == user.id)
         if task_id:
             stmt = stmt.where(DiagnosticReport.task_id == task_id)
-        result = await session.execute(stmt.limit(100))
+        result = await session.execute(stmt.order_by(DiagnosticReport.id.desc()).limit(100))
         reports = list(result.scalars())
     return {"code": 200, "message": "success", "data": [
         {"id": r.id, "task_id": r.task_id, "task_type": r.task_type,

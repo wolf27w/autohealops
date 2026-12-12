@@ -7,7 +7,7 @@
 - 数据库诊断    → 诊断中心（/diagnostic，数据库）
 """
 from fastapi import APIRouter, Depends
-from sqlalchemy import select, func
+from sqlalchemy import and_, func, or_, select
 
 from app.core.database import async_session
 from app.middleware.permission import require_any_user, require_operator
@@ -16,7 +16,31 @@ from app.models import AIDiagnosisResult, AiFeedback, Alert, Cluster
 router = APIRouter(prefix="/api/v1/fault-diagnoses")
 
 
-async def _list_grouped(page: int, page_size: int, category: str, with_total: bool):
+async def _alert_visibility_conditions(user):
+    """非 admin 用户：返回 Alert 可见范围过滤条件列表；admin 返回 None（全量）。"""
+    if getattr(user, "role", None) == "admin":
+        return None
+    from app.models import DBConnection
+    from app.services.user_permission_service import visible_cluster_namespaces, visible_db_ids
+    conds = []
+    scope = await visible_cluster_namespaces(user)
+    for cid, ns_set in (scope or {}).items():
+        if ns_set is None:
+            conds.append(Alert.cluster_id == cid)
+        elif ns_set:
+            conds.append(and_(Alert.cluster_id == cid, Alert.namespace.in_(sorted(ns_set))))
+    db_ids = await visible_db_ids(user)
+    if db_ids:
+        async with async_session() as session:
+            db_names = list((await session.execute(
+                select(DBConnection.name).where(DBConnection.id.in_(db_ids))
+            )).scalars())
+        if db_names:
+            conds.append(and_(Alert.cluster_id.is_(None), Alert.resource_name.in_(db_names)))
+    return conds
+
+
+async def _list_grouped(page: int, page_size: int, category: str, with_total: bool, user):
     """按「集群 + namespace + 资源名 + fault_type」归并的诊断台账
 
     同一问题多次告警只出一行：occurrences = 告警次数，diagnosis_count = 诊断条数，
@@ -39,6 +63,9 @@ async def _list_grouped(page: int, page_size: int, category: str, with_total: bo
     )
     if category:
         agg = agg.where(Alert.diag_category == category)
+    vis_conds = await _alert_visibility_conditions(user)
+    if vis_conds is not None:
+        agg = agg.where(or_(*vis_conds) if vis_conds else Alert.id == -1)
     agg = agg.group_by(*key_cols).subquery()
 
     async with async_session() as session:
@@ -117,16 +144,22 @@ async def list_fault_diagnoses(page: int = 1, page_size: int = 50, category: str
     page = max(1, int(page or 1))
     page_size = min(max(1, int(page_size or 50)), 500)
     if group:
-        return await _list_grouped(page, page_size, category, with_total)
+        return await _list_grouped(page, page_size, category, with_total, user)
+    vis_conds = await _alert_visibility_conditions(user)
+    vc = or_(*vis_conds) if vis_conds else Alert.id == -1
     async with async_session() as session:
         stmt = select(Alert)
         if category:
             stmt = stmt.where(Alert.diag_category == category)
+        if vis_conds is not None:
+            stmt = stmt.where(vc)
         total = 0
         if with_total:
             cnt_stmt = select(func.count()).select_from(Alert)
             if category:
                 cnt_stmt = cnt_stmt.where(Alert.diag_category == category)
+            if vis_conds is not None:
+                cnt_stmt = cnt_stmt.where(vc)
             total = int((await session.execute(cnt_stmt)).scalar() or 0)
         alerts = list((await session.execute(
             stmt.order_by(Alert.detected_at.desc(), Alert.id.desc())

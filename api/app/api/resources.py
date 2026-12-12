@@ -51,11 +51,17 @@ def _deny_object_write_kind(user, *kinds: str):
     return None
 
 
-async def _deny_cluster(user, cluster_id: int, namespace: str = "", required: str = "read"):
+async def _deny_cluster(user, cluster_id: int, namespace: str = "", required: str = "read",
+                        allow_any_namespace: bool | None = None):
     """集群资源级鉴权：无权限返回 403，否则返回 None。
     只读且未指定 namespace 的概览/命名空间列表查询，允许在该集群下有任意项目 namespace 授权的用户通过。
+    allow_any_namespace=None 时自动判断（read 且未指定 ns 放行任意 ns）；显式 True/False 覆盖，
+    用于全集群数据面列表（pod/secret 等）强制要求集群级授权，防跨 namespace 泄露。
     """
-    allow_any = (required == "read" and not namespace)
+    if allow_any_namespace is None:
+        allow_any = (required == "read" and not namespace)
+    else:
+        allow_any = allow_any_namespace
     if not await check_cluster_permission(user, cluster_id, namespace, required, allow_any_namespace=allow_any):
         return {"code": 403, "message": "无权限访问该集群", "data": None}
     return None
@@ -652,7 +658,7 @@ async def apply_pod_yaml(cluster_id: int, namespace: str, pod_name: str, payload
 @router.get("/clusters/{cluster_id}/pods")
 async def cluster_pods(cluster_id: int, namespace: str = "", user=Depends(require_any_user)):
     """集群 Pod 实时列表（含创建时间/状态/重启/节点，集群管理「容器组」用；namespace 空=全部）"""
-    if denied := await _deny_cluster(user, cluster_id, namespace):
+    if denied := await _deny_cluster(user, cluster_id, namespace, allow_any_namespace=False):
         return denied
     r = await executor_client.acall(executor_client.list_pods, cluster_id, namespace)
     if not r.get("success"):
@@ -753,7 +759,7 @@ async def pod_detail(cluster_id: int, namespace: str, pod_name: str, user=Depend
 @router.get("/clusters/{cluster_id}/misc-resources")
 async def misc_resources(cluster_id: int, namespace: str = "", user=Depends(require_any_user)):
     """集群管理其它资源：服务/路由(Ingress)/ConfigMap/Secret/存储(PVC)（namespace 空=全部）"""
-    if denied := await _deny_cluster(user, cluster_id, namespace):
+    if denied := await _deny_cluster(user, cluster_id, namespace, allow_any_namespace=False):
         return denied
     r = await executor_client.acall(executor_client.list_misc_resources, cluster_id, namespace)
     if not r.get("success"):

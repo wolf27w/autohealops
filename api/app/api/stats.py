@@ -259,19 +259,24 @@ _DASH_WAIT_TICKS = 15         # 抢不到锁时的等待轮次（每轮 0.2s →
 
 async def _dashboard_cache_key(range_: str, start: str, end: str,
                                cluster_id: int | None, project_id: int | None, ai_range: str,
-                               env_tag: str | None) -> str:
+                               env_tag: str | None, user=None) -> str:
     """仪表盘缓存键（默认实时视图走裸键，其余按筛选参数拼键）
 
     键内嵌「缓存代次」gen：告警/工单/审批/任务任一变更 → gen+1（见 app/core/orm_hooks.py），
     旧键立即不可达（无需 SCAN 删除，靠 TTL 自然回收）→ 下次取数即重算，解决后即时刷新。
+    非 admin 用户追加 :u<id>，避免不同用户/后台预热共享同一缓存造成越权数据串台。
     """
     gen = await get_dashboard_generation()
     if range_ != "24h" or cluster_id is not None or project_id is not None or env_tag or start or end or ai_range:
-        return (f"cache:dashboard:v5:{gen}:{range_}:{start}:{end}:"
+        base = (f"cache:dashboard:v5:{gen}:{range_}:{start}:{end}:"
                 f"{cluster_id if cluster_id is not None else '-'}:"
                 f"{project_id if project_id is not None else '-'}:"
                 f"{ai_range or '-'}:{env_tag or '-'}")
-    return f"cache:dashboard:v5:{gen}"
+    else:
+        base = f"cache:dashboard:v5:{gen}"
+    if user is not None and getattr(user, "role", None) != "admin":
+        base += f":u{user.id}"
+    return base
 
 
 async def _cache_get(key: str):
@@ -341,7 +346,7 @@ async def _compute_dashboard(
     db_health/action_stat/action_timeline/cluster_waterline 区块。
     range/cluster_id/project_id 仅作用于新增区块与趋势，不影响原有 core/ai_runtime/trend_* 兜底统计。
     """
-    cache_key = await _dashboard_cache_key(range_, start, end, cluster_id, project_id, ai_range, env_tag)
+    cache_key = await _dashboard_cache_key(range_, start, end, cluster_id, project_id, ai_range, env_tag, _user)
     if not _force:
         cached = await _cache_get(cache_key)
         if cached is not None:
@@ -351,10 +356,41 @@ async def _compute_dashboard(
     today_start = datetime.combine(now.date(), time.min)
     since_24h = now - timedelta(hours=24)
 
+    # 对象级越权收敛（2026-12-12）：非 admin 用户只看可见集群/数据库，防跨项目泄露
+    _vis_cids: set[int] | None = None
+    _vis_dbids: set[int] | None = None
+    _vis_cluster_cond = None
+    _vis_alert_cond = None
+    if _user is not None and getattr(_user, "role", None) != "admin":
+        from app.services.user_permission_service import visible_cluster_ids, visible_db_ids
+        _vc = await visible_cluster_ids(_user)
+        if _vc is not None:
+            _vis_cids = set(_vc)
+        _vd = await visible_db_ids(_user)
+        if _vd is not None:
+            _vis_dbids = set(_vd)
+        if _vis_cids is not None:
+            if _vis_cids:
+                _vis_cluster_cond = Cluster.id.in_(_vis_cids)
+                _vis_alert_cond = Alert.cluster_id.in_(_vis_cids)
+            else:
+                _vis_cluster_cond = text("1=0")
+                _vis_alert_cond = text("1=0")
+
+    def _scope_c(stmt):
+        if _vis_cluster_cond is not None:
+            stmt = stmt.where(_vis_cluster_cond)
+        return stmt
+
+    def _scope_a(stmt):
+        if _vis_alert_cond is not None:
+            stmt = stmt.where(_vis_alert_cond)
+        return stmt
+
     async with async_session() as session:
-        cluster_total = (await session.execute(select(func.count()).select_from(Cluster))).scalar() or 0
-        cluster_healthy = (await session.execute(select(func.count()).select_from(Cluster).where(Cluster.status == "healthy"))).scalar() or 0
-        alert_pending = (await session.execute(select(func.count()).select_from(Alert).where(Alert.status == "pending"))).scalar() or 0
+        cluster_total = (await session.execute(_scope_c(select(func.count()).select_from(Cluster)))).scalar() or 0
+        cluster_healthy = (await session.execute(_scope_c(select(func.count()).select_from(Cluster).where(Cluster.status == "healthy")))).scalar() or 0
+        alert_pending = (await session.execute(_scope_a(select(func.count()).select_from(Alert).where(Alert.status == "pending")))).scalar() or 0
         # 活跃告警（未修复）：与告警列表「未修复」同口径——pending + awaiting_approval + ticketed，
         # 并按「集群 + 命名空间 + fault_type + 服务」合并同故障（与列表 group=true 一致）。
         # 2026-11-24 老板反馈「运行态势数字和列表对不上」：原来只算 pending 且不合并。
@@ -363,18 +399,22 @@ async def _compute_dashboard(
         _ns_col = func.coalesce(Alert.namespace, "")
         alert_active = (await session.execute(
             select(func.count()).select_from(
-                select(Alert.cluster_id, _ns_col, Alert.fault_type, _svc_col)
-                .where(Alert.status.in_(_ACTIVE_STATUSES))
+                _scope_a(
+                    select(Alert.cluster_id, _ns_col, Alert.fault_type, _svc_col)
+                    .where(Alert.status.in_(_ACTIVE_STATUSES))
+                )
                 .group_by(Alert.cluster_id, _ns_col, Alert.fault_type, _svc_col)
                 .subquery()
             )
         )).scalar() or 0
         approval_pending = (await session.execute(select(func.count()).select_from(Approval).where(Approval.status == "pending"))).scalar() or 0
-        alert_total = (await session.execute(select(func.count()).select_from(Alert))).scalar() or 0
+        alert_total = (await session.execute(_scope_a(select(func.count()).select_from(Alert)))).scalar() or 0
         # 分集群活跃告警（同口径：活跃态 + 同故障合并；每行 = 一个合并组）
         _active_sub = (
-            select(Alert.cluster_id.label("cid"))
-            .where(Alert.status.in_(_ACTIVE_STATUSES))
+            _scope_a(
+                select(Alert.cluster_id.label("cid"))
+                .where(Alert.status.in_(_ACTIVE_STATUSES))
+            )
             .group_by(Alert.cluster_id, _ns_col, Alert.fault_type, _svc_col)
             .subquery()
         )
@@ -382,7 +422,7 @@ async def _compute_dashboard(
             select(_active_sub.c.cid, func.count()).group_by(_active_sub.c.cid)
         )).all()
         alert_healed = (await session.execute(
-            select(func.count()).select_from(Alert).where(Alert.status.in_(["self_healed", "resolved"]))
+            _scope_a(select(func.count()).select_from(Alert).where(Alert.status.in_(["self_healed", "resolved"])))
         )).scalar() or 0
         plan_total = (await session.execute(select(func.count()).select_from(RepairPlan))).scalar() or 0
         plan_done = (await session.execute(
@@ -407,10 +447,10 @@ async def _compute_dashboard(
                    or_(Alert.id.is_(None), Alert.status.notin_(("pending", "awaiting_approval", "ticketed"))))
         )).scalar() or 0
         manual_pending = (await session.execute(
-            select(func.count()).select_from(Alert).where(
+            _scope_a(select(func.count()).select_from(Alert).where(
                 Alert.manual_required.is_(True),
                 Alert.status.in_(["pending", "awaiting_approval", "ticketed"]),
-            )
+            ))
         )).scalar() or 0
 
         # 今日 AI 运行区
@@ -429,17 +469,17 @@ async def _compute_dashboard(
 
         # 24h 内相关告警（趋势 + MTTR + 今日处理数）
         rows = (await session.execute(
-            select(Alert.detected_at, Alert.resolved_at)
-            .where(or_(Alert.detected_at >= since_24h, Alert.resolved_at >= since_24h))
+            _scope_a(select(Alert.detected_at, Alert.resolved_at)
+                     .where(or_(Alert.detected_at >= since_24h, Alert.resolved_at >= since_24h)))
             .limit(5000)
         )).all()
 
         _cl_rows = list((await session.execute(select(Cluster))).scalars())
         cluster_names = {c.id: c.name for c in _cl_rows}
         cluster_envs = {c.id: (getattr(c, "env_tag", "") or "") for c in _cl_rows}
-        cluster_rows = (await session.execute(select(Cluster))).scalars().all()
+        cluster_rows = (await session.execute(_scope_c(select(Cluster)))).scalars().all()
         recent = (await session.execute(
-            select(Alert).where(Alert.status.in_(["pending", "awaiting_approval", "ticketed"]))
+            _scope_a(select(Alert).where(Alert.status.in_(["pending", "awaiting_approval", "ticketed"])))
             .order_by(Alert.detected_at.desc()).limit(15)
         )).scalars().all()
         flows = (await session.execute(
@@ -480,10 +520,15 @@ async def _compute_dashboard(
                 .where(ProjectDBConnection.project_id == project_id)
             )).all()
             project_db_ids = {int(x[0]) for x in pdb_rows}
+        if _vis_cids is not None:
+            filter_cluster_ids = _vis_cids if filter_cluster_ids is None else (filter_cluster_ids & _vis_cids)
 
         def _filter(stmt):
-            """给统计语句追加（可选）告警过滤条件（AND）"""
-            return stmt.where(*alert_filter_conds) if alert_filter_conds else stmt
+            """给统计语句追加告警过滤条件（AND）：显式 project/cluster/env + 非 admin 可见集群收敛"""
+            conds = list(alert_filter_conds)
+            if _vis_alert_cond is not None:
+                conds.append(_vis_alert_cond)
+            return stmt.where(*conds) if conds else stmt
 
         # 时间窗（趋势/成功率/MTTR 用）
         # 自定义时间段优先（start + end）
@@ -553,6 +598,8 @@ async def _compute_dashboard(
         db_conns = list((await session.execute(select(DBConnection))).scalars())
         if project_db_ids is not None:
             db_conns = [c for c in db_conns if c.id in project_db_ids]
+        if _vis_dbids is not None:
+            db_conns = [c for c in db_conns if c.id in _vis_dbids]
         db_abnormal = sum(1 for c in db_conns if c.status == "failed")
 
         db_metric_map: dict[int, dict] = {}
@@ -998,16 +1045,16 @@ async def _compute_dashboard(
 
         # 告警级别分布
         sev_rows = (await session.execute(
-            select(Alert.severity, func.count()).group_by(Alert.severity)
+            _scope_a(select(Alert.severity, func.count()).group_by(Alert.severity))
         )).all()
         # 故障类型 Top8
         fault_rows = (await session.execute(
-            select(Alert.fault_type, func.count()).group_by(Alert.fault_type)
-            .order_by(func.count().desc()).limit(8)
+            _scope_a(select(Alert.fault_type, func.count()).group_by(Alert.fault_type)
+                     .order_by(func.count().desc()).limit(8))
         )).all()
         # 告警状态分布
         status_rows = (await session.execute(
-            select(Alert.status, func.count()).group_by(Alert.status)
+            _scope_a(select(Alert.status, func.count()).group_by(Alert.status))
         )).all()
         # 审批状态汇总
         ap_rows = (await session.execute(
@@ -1385,9 +1432,10 @@ async def _compute_dashboard(
 
 
 async def dashboard_cached(range_: str, start: str, end: str, cluster_id: int | None,
-                           project_id: int | None, ai_range: str, env_tag: str | None = None) -> dict:
+                           project_id: int | None, ai_range: str, env_tag: str | None = None,
+                           user=None) -> dict:
     """带缓存 + 单飞锁的仪表盘取数（路由与后台预热共用；返回 payload，不含 code/message 包装）"""
-    cache_key = await _dashboard_cache_key(range_, start, end, cluster_id, project_id, ai_range, env_tag)
+    cache_key = await _dashboard_cache_key(range_, start, end, cluster_id, project_id, ai_range, env_tag, user)
     payload = await _cache_get(cache_key)
     if payload is not None:
         return payload
@@ -1397,7 +1445,7 @@ async def dashboard_cached(range_: str, start: str, end: str, cluster_id: int | 
         lock_val = await acquire_lock(redis_pool, lock_key, timeout_ms=_DASH_CACHE_TTL * 2 * 1000)
     except Exception as e:  # noqa: BLE001  Redis 不可用 → 不锁不等，直接计算
         logger.warning("仪表盘缓存锁不可用，直接计算: %s", e)
-        return (await _compute_dashboard(range_, start, end, cluster_id, project_id, env_tag, ai_range, True))["data"]
+        return (await _compute_dashboard(range_, start, end, cluster_id, project_id, env_tag, ai_range, True, _user=user))["data"]
 
     if lock_val is None:
         # 已有请求在计算：等它写 fresh；等不到则回 last-good 旧值；两者都没有才自己算
@@ -1409,10 +1457,10 @@ async def dashboard_cached(range_: str, start: str, end: str, cluster_id: int | 
         payload = await _cache_get(cache_key + ":last")
         if payload is not None:
             return payload
-        return (await _compute_dashboard(range_, start, end, cluster_id, project_id, env_tag, ai_range, True))["data"]
+        return (await _compute_dashboard(range_, start, end, cluster_id, project_id, env_tag, ai_range, True, _user=user))["data"]
 
     try:
-        return (await _compute_dashboard(range_, start, end, cluster_id, project_id, env_tag, ai_range, True))["data"]
+        return (await _compute_dashboard(range_, start, end, cluster_id, project_id, env_tag, ai_range, True, _user=user))["data"]
     finally:
         try:
             await release_lock(redis_pool, lock_key, lock_val)
@@ -1432,7 +1480,17 @@ async def dashboard(
     user=Depends(require_any_user),
 ):
     """仪表盘 / 大屏聚合数据（fresh 缓存 45s + 单飞锁 + last-good 兜底 + 后台 10s 预热）"""
-    payload = await dashboard_cached(range_, start, end, cluster_id, project_id, ai_range, env_tag)
+    if getattr(user, "role", None) != "admin":
+        from app.services.user_permission_service import visible_cluster_ids, visible_project_ids
+        if project_id is not None:
+            vis_pids = await visible_project_ids(user)
+            if vis_pids is not None and int(project_id) not in vis_pids:
+                return {"code": 403, "message": "无该项目权限", "data": None}
+        if cluster_id is not None:
+            vis_cids = await visible_cluster_ids(user)
+            if vis_cids is not None and int(cluster_id) not in vis_cids:
+                return {"code": 403, "message": "无该集群权限", "data": None}
+    payload = await dashboard_cached(range_, start, end, cluster_id, project_id, ai_range, env_tag, user=user)
     return {"code": 200, "message": "success", "data": payload}
 
 
