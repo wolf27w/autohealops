@@ -66,8 +66,14 @@ export default function ReleaseSettings() {
   }
 
   const instCols = [
-    { title: '名称', dataIndex: 'name' },
+    { title: '名称', dataIndex: 'name', render: (v: string, r: JenkinsInstance) => (
+      <Space size={4}>
+        <span>{v}</span>
+        {r.mode === 'agent' ? <Tag color="green">agent 上报</Tag> : null}
+      </Space>
+    ) },
     { title: '地址', dataIndex: 'url', ellipsis: true },
+    { title: '集群', dataIndex: 'cluster_id', width: 90, render: (v: number | null) => v ? `#${v}` : '-' },
     { title: '认证', dataIndex: 'auth_type', render: (v: string) => AUTH_TYPE[v] || v },
     { title: '用户名', dataIndex: 'username', render: (v: string) => v || '-' },
     { title: '忽略证书', dataIndex: 'ignore_ssl', width: 90, render: (v: boolean) => v ? <Tag color="orange">是</Tag> : <Tag>否</Tag> },
