@@ -17,7 +17,7 @@ from app.core.redis_client import redis_pool
 from app.middleware.permission import require_any_user, require_operator
 from app.models import PodMetric, ResourceSnapshot
 from app.services import resource_service
-from app.services.user_permission_service import check_cluster_permission
+from app.services.user_permission_service import check_cluster_permission, visible_cluster_namespaces
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +49,23 @@ def _deny_object_write_kind(user, *kinds: str):
     if not normalized or not normalized.issubset(_NON_ADMIN_EDITABLE_OBJECT_KINDS):
         return {"code": 403, "message": "仅超级管理员允许修改该类型资源", "data": None}
     return None
+
+
+async def _visible_ns_set(user, cluster_id: int) -> set[str] | None:
+    """该集群下用户可见的 namespace 集合（越权收敛 2026-12-12）。
+
+    None = 不限制（admin 或对该集群有集群级授权）；set() = 完全不可见；
+    否则返回限定集合，调用方必须据此过滤 ns / 工作负载列表。
+    """
+    if getattr(user, "role", None) == "admin":
+        return None
+    scope = await visible_cluster_namespaces(user)
+    if scope is None:
+        return None
+    if cluster_id not in scope:
+        return set()
+    ns_set = scope[cluster_id]
+    return None if ns_set is None else set(ns_set)
 
 
 async def _deny_cluster(user, cluster_id: int, namespace: str = "", required: str = "read",
@@ -215,6 +232,9 @@ async def namespaces(cluster_id: int, user=Depends(require_any_user)):
     if denied := await _deny_cluster(user, cluster_id):
         return denied
     data = await resource_service.get_namespace_quotas(cluster_id)
+    allowed = await _visible_ns_set(user, cluster_id)
+    if allowed is not None:
+        data = [d for d in data if d.get("namespace") in allowed]
     return {"code": 200, "message": "success", "data": data}
 
 
@@ -288,6 +308,10 @@ async def namespace_list(cluster_id: int, user=Depends(require_any_user)):
         await redis_pool.set(cache_key, json.dumps(ns_list), ex=NS_CACHE_TTL)
     except Exception:  # noqa: BLE001
         pass
+    # 越权收敛（2026-12-12）：非集群级授权只返回被分配的 namespace
+    allowed = await _visible_ns_set(user, cluster_id)
+    if allowed is not None:
+        ns_list = [ns for ns in ns_list if ns in allowed]
     return {"code": 200, "message": "success", "data": ns_list}
 
 
@@ -1404,6 +1428,10 @@ async def list_workloads(cluster_id: int, namespace: str = "", user=Depends(requ
     if not r.get("success"):
         return {"code": 500, "message": r.get("error", "查询失败"), "data": None}
     wls = r.get("workloads", [])
+    # 越权收敛（2026-12-12）：未限定 ns 时按可见命名空间过滤，防跨项目泄露
+    allowed = await _visible_ns_set(user, cluster_id)
+    if allowed is not None:
+        wls = [w for w in wls if w.get("namespace") in allowed]
     # 附带「上次停止前副本数」：改副本为 0 时平台会记住原值，方便前端直接回填恢复
     zero = [w for w in wls if int(w.get("replicas") or 0) == 0]
     if zero:

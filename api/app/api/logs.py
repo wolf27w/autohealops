@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 from app.api.terminal import _resolve_user
 from app.core.config import settings
+from app.core.database import async_session
 from app.services.logstream_client import _auth_headers
 from app.middleware.permission import require_any_user
 from app.services.es_client import es_client
@@ -24,8 +25,22 @@ async def search_logs(cluster_name: str = "", namespace: str = "", pod: str = ""
     log_source_id 指定时用该日志源；不传走默认源（is_default 源，否则全局 ES 配置）。
     传 cluster_id 时做资源级鉴权。
     """
-    if cluster_id and not await check_cluster_permission(user, cluster_id, namespace, "read"):
-        return {"code": 403, "message": "无权限访问该集群", "data": None}
+    if getattr(user, "role", None) != "admin":
+        # 越权收敛（2026-12-12）：不传 cluster_id 时原先直接放行，普通用户可跨项目读日志。
+        # 现在按「集群直接授权」或「日志源所属集群授权」判定；平台级日志源仅 admin 可看。
+        if cluster_id:
+            if not await check_cluster_permission(user, cluster_id, namespace, "read"):
+                return {"code": 403, "message": "无权限访问该集群", "data": None}
+        elif log_source_id:
+            from app.models import LogSource
+            async with async_session() as session:
+                src = await session.get(LogSource, log_source_id)
+            if src is None or src.cluster_id is None:
+                return {"code": 403, "message": "无权限访问该日志源", "data": None}
+            if not await check_cluster_permission(user, src.cluster_id, namespace, "read"):
+                return {"code": 403, "message": "无权限访问该日志源", "data": None}
+        else:
+            return {"code": 403, "message": "请指定 cluster_id 或 log_source_id", "data": None}
     try:
         res = await es_client.search_logs_result(namespace, pod, tail, log_source_id=log_source_id)
         logs, err = res.get("logs", ""), res.get("error", "")
