@@ -167,10 +167,54 @@ async def _ldap_login(username: str, password: str):
     }}
 
 
+# 项目角色 → 能力映射（角色契约，写死；未列出的角色无能力）
+_CAPABILITIES_BY_PROJECT_ROLE = {
+    "manager": [
+        "diagnosis:create", "diagnosis:view",
+        "ticket:create", "ticket:approve", "ticket:assign", "ticket:close",
+        "member:manage", "release:trigger", "service:operate",
+    ],
+    "operate": ["diagnosis:view", "ticket:create", "service:operate"],
+    "read": ["diagnosis:view", "ticket:create"],
+}
+
+
+def _capabilities_for(platform_role: str, projects: list[dict]) -> list[str]:
+    """按平台角色 + 项目角色推导能力集合（admin 全量）"""
+    if (platform_role or "").strip().lower() == "admin":
+        return ["platform:*"]
+    actions: list[str] = []
+    # 项目角色从高到低合并，去重保序
+    for role in ("manager", "operate", "read"):
+        if any(p["role"] == role for p in projects):
+            for action in _CAPABILITIES_BY_PROJECT_ROLE[role]:
+                if action not in actions:
+                    actions.append(action)
+    return actions
+
+
 @router.get("/me")
 async def me(user: User = Depends(get_current_active_user)):
+    """当前用户：平台角色 + 项目范围（旧字段 id/username/role/email 保持不变）"""
+    from app.services import scope_service
+
+    projects = await scope_service.user_projects(user)
     return {"code": 200, "message": "success", "data": {
         "id": user.id, "username": user.username, "role": user.role, "email": user.email,
+        "platform_role": user.role,
+        "projects": projects,
+        "has_project": bool(projects),
+    }}
+
+
+@router.get("/capabilities")
+async def capabilities(user: User = Depends(get_current_active_user)):
+    """当前用户可执行动作列表（前端三视角按此控制入口）"""
+    from app.services import scope_service
+
+    projects = await scope_service.user_projects(user)
+    return {"code": 200, "message": "success", "data": {
+        "actions": _capabilities_for(user.role, projects),
     }}
 
 
