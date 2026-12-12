@@ -48,6 +48,8 @@ export default function Tickets() {
   const [envTag, setEnvTag] = useState<string | undefined>()
   const [keyword, setKeyword] = useState('')
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null)
+  // 待认领（自动转人工单，2026-12-12）
+  const [unassignedOnly, setUnassignedOnly] = useState(false)
 
   const [detail, setDetail] = useState<TicketDetail | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -76,6 +78,7 @@ export default function Tickets() {
     if (keyword) params.keyword = keyword
     if (dateRange?.[0]) params.created_after = dateRange[0].format('YYYY-MM-DD 00:00:00')
     if (dateRange?.[1]) params.created_before = dateRange[1].format('YYYY-MM-DD 23:59:59')
+    if (unassignedOnly) params.unassigned = 1
     getTickets(params)
       .then((d) => { setItems(d?.items ?? []); setTotal(d?.total ?? 0) })
       .catch(() => {})
@@ -92,7 +95,7 @@ export default function Tickets() {
       .catch(() => {})
   }
 
-  useEffect(() => { loadList() }, [page, status, priority, source, clusterId, envTag, keyword, dateRange]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadList() }, [page, status, priority, source, clusterId, envTag, keyword, dateRange, unassignedOnly]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { loadStats() }, [statYear]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     getUsers().then((d) => setUsers(d ?? [])).catch(() => {})
@@ -222,6 +225,10 @@ export default function Tickets() {
       </Card>
 
       <Space style={{ marginBottom: 12 }} wrap>
+        <Button type={unassignedOnly ? 'primary' : 'default'} danger={unassignedOnly}
+          onClick={() => { setUnassignedOnly((v) => !v); setPage(1) }}>
+          待认领
+        </Button>
         <Select allowClear placeholder="状态（默认待处理/处理中）" style={{ width: 170 }} value={status}
           onChange={(v) => { setStatus(v); setPage(1) }}
           options={Object.entries(STATUS_LABEL).map(([k, v]) => ({ value: k, label: v }))} />

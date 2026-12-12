@@ -11,7 +11,6 @@ import type {
   Alert, ApprovalListItem, ProjectAppBinding, ProjectHostBinding, ProjectResources, Ticket,
 } from '../types'
 import { getCurrentUser } from '../utils/auth'
-
 const PENDING_APPROVAL = new Set(['pending', 'approved', 'executing', 'failed'])
 const PENDING_TICKET = new Set(['open', 'processing', 'pending', 'in_progress', 'pending_approval'])
 
@@ -69,6 +68,8 @@ export default function ProjectWorkspace() {
   const [activeAlertTotal, setActiveAlertTotal] = useState(0)
   const [recentRuns, setRecentRuns] = useState<Run[]>([])
   const [pendingTotal, setPendingTotal] = useState<number | null>(null)
+  // 项目待认领自动单（2026-12-12）
+  const [claimable, setClaimable] = useState<Ticket[]>([])
 
   useEffect(() => {
     if (!activeProjectId) {
@@ -94,7 +95,8 @@ export default function ProjectWorkspace() {
       getAlertsPaged({ status: 'active', project_id: activeProjectId, page: 1, page_size: 5 }).catch(() => ({ items: [], total: 0 })),
       listRuns({ project_id: activeProjectId, page: 1, page_size: 5 }).catch(() => ({ items: [], total: 0 })),
       getApprovalSummary({ project_id: activeProjectId }).catch(() => null),
-    ]).then(([res, hostList, appList, appRes, tktRes, alertRes, runRes, sumRes]) => {
+      getTickets({ page: 1, page_size: 20, unassigned: 1 }).catch(() => ({ items: [] })),
+    ]).then(([res, hostList, appList, appRes, tktRes, alertRes, runRes, sumRes, claimRes]) => {
       if (!alive) return
       setResources(res)
       setHosts(Array.isArray(hostList) ? hostList : [])
@@ -105,6 +107,7 @@ export default function ProjectWorkspace() {
       setActiveAlertTotal(alertRes?.total ?? (alertRes?.items?.length || 0))
       setRecentRuns(runRes?.items || [])
       setPendingTotal(sumRes ? sumRes.pending : null)
+      setClaimable(claimRes?.items || [])
     }).finally(() => {
       if (alive) setLoading(false)
     })
@@ -152,6 +155,16 @@ export default function ProjectWorkspace() {
 
     return [...pendingApps, ...pendingTkts].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
   }, [approvals, tickets, isPlatformAdmin, username])
+
+  // 待认领自动单（系统转人工、还没人接）
+  const claimTodos: TodoItem[] = useMemo(() => claimable.map((t) => ({
+    key: `c-${t.id}`,
+    kind: 'ticket' as const,
+    code: t.ticket_no || `TK-${t.id}`,
+    title: `[待认领] ${t.title || `工单 #${t.id}`}`,
+    status: t.status,
+    createdAt: t.created_at || '',
+  })), [claimable])
 
   if (!activeProjectId) {
     return (
@@ -287,14 +300,14 @@ export default function ProjectWorkspace() {
 
       <Card
         size="small"
-        title={`我的待处理工单与审批（${pendingTotal ?? myTodos.length}）`}
-        extra={<Button size="small" type="link" onClick={() => navigate('/approvals')}>全部处理</Button>}
+        title={`我的待处理工单与审批（${(pendingTotal ?? 0) + claimTodos.length}）`}
+        extra={<Button size="small" type="link" onClick={() => navigate('/tickets')}>全部处理</Button>}
       >
         <Table<TodoItem>
           rowKey="key"
           size="small"
           pagination={false}
-          dataSource={myTodos.slice(0, 10)}
+          dataSource={[...claimTodos, ...myTodos].slice(0, 10)}
           locale={{ emptyText: '当前没有待处理的工单或审批' }}
           columns={[
             { title: '单号', dataIndex: 'code', width: 130 },
