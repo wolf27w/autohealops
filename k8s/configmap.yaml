@@ -72,6 +72,19 @@ data:
   # 后台定时循环开关（api 单副本时保持 true；拆 worker 后置 false）
   ENABLE_BACKGROUND_WORKERS: "true"
 
+  # ---------- 诊断用量配额 / 工单 SLA（2026-12-12）----------
+  # 单用户每日人工诊断次数（admin 不受限；0=不限）
+  DIAG_QUOTA_USER_DAILY: "10"
+  # 单项目每日诊断次数（含项目内所有成员；0=不限）
+  DIAG_QUOTA_PROJECT_DAILY: "20"
+  # 单告警 24h 内最多重诊次数
+  DIAG_QUOTA_ALERT_DAILY: "3"
+  # 同一告警两次诊断最小间隔（秒）
+  DIAG_QUOTA_ALERT_INTERVAL_SECONDS: "600"
+  # 自动转人工工单：多少小时提醒 / 多少小时升级
+  TICKET_SLA_REMIND_HOURS: "2"
+  TICKET_SLA_ESCALATE_HOURS: "24"
+
   # ---------- Oracle thick 模式（可选，留空=thin） ----------
   ORACLE_CLIENT_HOME: ""
   ORACLE_CLIENT_LIB_DIR: ""
