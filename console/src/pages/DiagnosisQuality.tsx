@@ -1,8 +1,8 @@
 // 诊断质量看板：评价分布 / 失败原因 / 待复盘（低置信度、被标无用）
 import { useEffect, useState } from 'react'
-import { Card, Col, Empty, Progress, Row, Select, Space, Statistic, Table, Tabs, Tag, theme } from 'antd'
+import { Button, Card, Col, Empty, Progress, Row, Select, Space, Statistic, Table, Tabs, Tag, message, theme } from 'antd'
 import { useNavigate } from 'react-router-dom'
-import { getDiagnosisFailureStats, getDiagnosisQuality } from '../services/api'
+import { autoEnrollLowQuality, getDiagnosisFailureStats, getDiagnosisQuality } from '../services/api'
 
 interface LowConfidence {
   diagnosis_id: number
@@ -54,6 +54,7 @@ export default function DiagnosisQuality() {
   const [q, setQ] = useState<QualityData | null>(null)
   const [f, setF] = useState<FailureStats | null>(null)
   const [loading, setLoading] = useState(false)
+  const [enrolling, setEnrolling] = useState(false)
 
   useEffect(() => {
     setLoading(true)
@@ -78,6 +79,23 @@ export default function DiagnosisQuality() {
           options={[{ value: 7, label: '近 7 天' }, { value: 30, label: '近 30 天' }]}
         />
         {q?.scoped ? <Tag color="blue">已按你的可见范围收敛</Tag> : null}
+        <Button
+          loading={enrolling}
+          onClick={async () => {
+            setEnrolling(true)
+            try {
+              const d = await autoEnrollLowQuality(days)
+              if (d.added > 0) message.success(`已加入评测集：新增 ${d.added} 条，当前共 ${d.total} 条`)
+              else message.info(d.reason || '没有可加入的低质量诊断')
+            } catch {
+              /* 拦截器提示 */
+            } finally {
+              setEnrolling(false)
+            }
+          }}
+        >
+          低质量诊断加入评测集
+        </Button>
       </Space>
 
       <Row gutter={12} style={{ marginBottom: 12 }}>

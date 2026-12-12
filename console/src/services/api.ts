@@ -1577,3 +1577,9 @@ export interface UnifiedRequest {
 }
 export const getRequests = (params?: PageParams) =>
   http.get<{ items: UnifiedRequest[]; total: number; counts: Record<string, number> }>('/requests', { params })
+
+// 低质量诊断自动进评测集（A2 质量闭环）
+export const autoEnrollLowQuality = (days = 7) =>
+  http.post<{ added: number; total: number; set_id: string | null; name: string; reason?: string }>(
+    '/eval/auto-enroll', undefined, { params: { days } },
+  )
