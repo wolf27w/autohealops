@@ -32,6 +32,17 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261212-13 诊断配额 + 工单待认领 + SLA ✅
+- **验收（全部通过）**：
+  - [x] 三级配额实测：同一告警第 **4 次**被拒（上限 3）；间隔锁生效（10 分钟内重诊直接拒）
+  - [x] `ai_usage_logs` 表已建（12 列），`tickets.assignee_scope` 已加
+  - [x] 自动转人工单带 `assignee_scope=project`，工单页支持「待认领」筛选
+  - [x] 项目工作台待办纳入待认领单
+  - [x] SLA 扫描挂入后台（5 分钟）：2h 提醒项目/平台管理员，24h 升级平台管理员
+  - [x] `ci_check.sh` ✅ passed，api 重启后 health 200
+- **配置**：`DIAG_QUOTA_USER_DAILY=10`、`DIAG_QUOTA_PROJECT_DAILY=20`、`DIAG_QUOTA_ALERT_DAILY=3`、`DIAG_QUOTA_ALERT_INTERVAL_SECONDS=600`、`TICKET_SLA_REMIND_HOURS=2`、`TICKET_SLA_ESCALATE_HOURS=24`
+- **提交**：`f6c0cd63` `0d0312c0` `91924f36` `5e95b939`
+
 ### T-20261212-12 诊断权限收紧 + 重新诊断按钮 ✅
 - **验收（全部通过）**：
   - [x] 创建诊断（app + db）统一要求 `manager`，普通只读成员只能看报告
