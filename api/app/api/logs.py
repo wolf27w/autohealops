@@ -19,6 +19,7 @@ router = APIRouter(prefix="/api/v1/logs")
 @router.get("/search")
 async def search_logs(cluster_name: str = "", namespace: str = "", pod: str = "", tail: int = 100,
                       cluster_id: int | None = None, log_source_id: int | None = None,
+                      index: str = "",
                       user=Depends(require_any_user)):
     """日志查询（前端日志查看入口，数据源为 Elasticsearch）。
 
@@ -42,7 +43,7 @@ async def search_logs(cluster_name: str = "", namespace: str = "", pod: str = ""
         else:
             return {"code": 403, "message": "请指定 cluster_id 或 log_source_id", "data": None}
     try:
-        res = await es_client.search_logs_result(namespace, pod, tail, log_source_id=log_source_id)
+        res = await es_client.search_logs_result(namespace, pod, tail, log_source_id=log_source_id, index=index)
         logs, err = res.get("logs", ""), res.get("error", "")
         # 解析为行列表
         lines = logs.split("\n") if logs else []

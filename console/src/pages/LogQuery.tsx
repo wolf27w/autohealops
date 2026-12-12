@@ -28,6 +28,7 @@ export default function LogQuery() {
   const [namespace, setNamespace] = useState('')
   const [pod, setPod] = useState('')
   const [keyword, setKeyword] = useState('')
+  const [index, setIndex] = useState('')
   const [tail, setTail] = useState(500)
 
   const [lines, setLines] = useState<string[]>([])
@@ -57,6 +58,7 @@ export default function LogQuery() {
         pod: pod.trim(),
         tail,
         keyword: keyword.trim(),
+        index: index.trim(),
       })) as LogSearchResult
       setLines(res.logs || [])
       setSourceLabel(res.source || sources.find((s) => s.id === sourceId)?.name || '-')
@@ -145,6 +147,15 @@ export default function LogQuery() {
             placeholder="Pod 名称，支持前缀"
             allowClear
             style={{ width: 200 }}
+          />
+          <span style={{ fontSize: 13, color: token.colorTextSecondary }}>索引（可选）</span>
+          <Input
+            value={index}
+            onChange={(e) => setIndex(e.target.value)}
+            onPressEnter={runSearch}
+            placeholder="留空=日志源默认索引，如 k8s-prod-*"
+            allowClear
+            style={{ width: 220 }}
           />
           <span style={{ fontSize: 13, color: token.colorTextSecondary }}>关键词</span>
           <Input

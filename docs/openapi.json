@@ -14641,6 +14641,16 @@
               ],
               "title": "Log Source Id"
             }
+          },
+          {
+            "in": "query",
+            "name": "index",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Index",
+              "type": "string"
+            }
           }
         ],
         "responses": {

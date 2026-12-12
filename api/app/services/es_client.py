@@ -278,16 +278,17 @@ class ESClient:
         return {"count": count, "pods": pods, "namespaces": namespaces, "index": eff_index, "error": ""}
 
     async def search_logs_result(self, namespace: str, pod: str, tail: int = 50,
-                                 log_source_id: int | None = None) -> dict:
+                                 log_source_id: int | None = None,
+                                 index: str = "") -> dict:
         """按 namespace + pod 查最近日志，返回 {logs, error, source}
 
-        与 search_logs 的区别：**失败时给出明确原因**（未配置 / 不可达 / HTTP 错误），
-        避免前端只看到「空日志」而不知道是配置问题还是真的没日志。
+        index 非空时覆盖日志源配置的 index_pattern（老板 2026-12-12：指定索引查）。
         """
         cfg = await self._cfg(log_source_id)
         if not cfg["base_url"]:
             return {"logs": "", "error": "未配置日志源（请到「策略配置 → 日志源」配置 ES 地址与索引）", "source": ""}
-        src_label = f"{cfg['base_url']}/{cfg['index']}"
+        use_index = (index or "").strip() or cfg["index"]
+        src_label = f"{cfg['base_url']}/{use_index}"
         time_field = cfg.get("time_field") or "@timestamp"
         ns_field = cfg.get("namespace_field") or ""
         pod_field = cfg.get("pod_field") or ""
@@ -302,7 +303,7 @@ class ESClient:
             "size": tail,
         }
         try:
-            resp = await self._request(cfg, "POST", f"{cfg['base_url']}/{cfg['index']}/_search",
+            resp = await self._request(cfg, "POST", f"{cfg['base_url']}/{use_index}/_search",
                                        json_body=body, timeout=8)
             resp.raise_for_status()
             hits = resp.json().get("hits", {}).get("hits", [])
