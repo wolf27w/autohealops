@@ -9985,6 +9985,50 @@
         "summary": "Upsert Annotation"
       }
     },
+    "/api/v1/eval/auto-annotate": {
+      "post": {
+        "description": "按隐式反馈（修复结果）自动生成评测标注；不覆盖人工标注",
+        "operationId": "post_api_v1_eval_auto_annotate",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Auto Annotate"
+      }
+    },
     "/api/v1/eval/auto-enroll": {
       "post": {
         "description": "把近 N 天低置信度/被标无用的诊断自动收进评测集（滚动集合，幂等）",
@@ -10854,6 +10898,50 @@
           }
         ],
         "summary": "Diagnosis Quality"
+      }
+    },
+    "/api/v1/fault-diagnoses/quality/alert-check": {
+      "post": {
+        "description": "诊断质量巡检：低有用率故障类型 → 通知管理员（每日去重）",
+        "operationId": "post_api_v1_fault_diagnoses_quality_alert_check",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Diagnosis Quality Alert Check"
       }
     },
     "/api/v1/fault-diagnoses/{alert_id}": {

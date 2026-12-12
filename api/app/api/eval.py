@@ -105,3 +105,10 @@ async def auto_enroll(days: int = 7, user=Depends(require_operator)):
 async def eval_history(limit: int = 30, user=Depends(require_any_user)):
     """评测趋势：最近 N 次运行的准确率摘要"""
     return {"code": 200, "message": "success", "data": eval_service.get_run_history(limit)}
+
+
+@router.post("/auto-annotate")
+async def auto_annotate(days: int = 7, user=Depends(require_operator)):
+    """按隐式反馈（修复结果）自动生成评测标注；不覆盖人工标注"""
+    return {"code": 200, "message": "success",
+            "data": await eval_service.auto_annotate_from_outcomes(days=days)}

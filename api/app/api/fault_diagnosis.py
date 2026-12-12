@@ -254,3 +254,11 @@ async def get_fault_diagnosis(alert_id: int, user=Depends(require_any_user)):
     return {"code": 200, "message": "success", "data": {
         "diagnosis_json": d.diagnosis_json, "confidence": d.confidence, "created_at": str(d.created_at),
     }}
+
+
+@router.post("/quality/alert-check")
+async def diagnosis_quality_alert_check(days: int = 7, user=Depends(require_operator)):
+    """诊断质量巡检：低有用率故障类型 → 通知管理员（每日去重）"""
+    from app.services import diagnosis_feedback_service as dfb
+    return {"code": 200, "message": "success",
+            "data": await dfb.check_low_quality_and_alert(days=days)}

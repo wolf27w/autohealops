@@ -475,6 +475,10 @@ async def startup_tasks() -> None:
         ("僵尸计划收尾", close_stale_repair_plans, 120.0),
     ):
         _background_tasks.append(asyncio.create_task(_interval_worker(name, 5 if name == "僵尸计划收尾" else 30, fn, timeout)))
+    # 诊断质量巡检（每小时）：低有用率故障类型通知管理员（每日去重）
+    from app.services.diagnosis_feedback_service import check_low_quality_and_alert as _quality_alert
+    _background_tasks.append(asyncio.create_task(
+        _interval_worker("诊断质量巡检", 3600, _quality_alert, 120.0)))
     # AutoHealOps 2026-12-12：自动转人工工单 SLA（2h 提醒 / 24h 升级，每 5 分钟扫描）
     from app.services.ticket_service import sweep_unattended_auto_tickets as _ticket_sla
     _background_tasks.append(asyncio.create_task(

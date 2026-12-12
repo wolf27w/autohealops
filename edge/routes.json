@@ -1004,6 +1004,12 @@
       "methods": [
         "POST"
       ],
+      "path": "/api/v1/eval/auto-annotate"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
       "path": "/api/v1/eval/auto-enroll"
     },
     {
@@ -1085,6 +1091,12 @@
         "GET"
       ],
       "path": "/api/v1/fault-diagnoses/quality"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/fault-diagnoses/quality/alert-check"
     },
     {
       "methods": [

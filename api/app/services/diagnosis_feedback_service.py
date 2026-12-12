@@ -321,3 +321,45 @@ async def submit_feedback_and_learn(
     )
     logger.info("诊断 %d 纠正反馈已沉淀知识库 knowledge_id=%s", diagnosis_id, knowledge_id)
     return {"ok": True, "learned": True, "knowledge_id": knowledge_id}
+
+
+async def check_low_quality_and_alert(days: int = 7, min_judged: int = 5,
+                                      threshold: float = 50.0) -> dict:
+    """诊断质量预警：某故障类型有用率低于阈值且样本足够 → 站内通知管理员（每日去重）。"""
+    from datetime import datetime as _dt
+
+    from app.core.redis_client import redis_pool
+    from app.models import User
+    from app.services import notification_service
+
+    stats = await quality_stats(days)
+    bad = [x for x in stats.get("by_fault_type", [])
+           if x["judged"] >= min_judged and (x["useful_rate"] or 0) < threshold]
+    if not bad:
+        return {"alerted": 0, "fault_types": [], "threshold": threshold, "min_judged": min_judged}
+
+    day = _dt.now().strftime("%Y%m%d")
+    async with async_session() as session:
+        admin_ids = list((await session.execute(
+            select(User.id).where(User.role == "admin")
+        )).scalars())
+
+    alerted: list[str] = []
+    for x in bad:
+        key = f"diagquality:alert:{day}:{x['fault_type']}"
+        try:
+            if not await redis_pool.set(key, "1", nx=True, ex=86400 * 2):
+                continue  # 今天已提醒过
+        except Exception:  # noqa: BLE001  Redis 不可用则照发
+            pass
+        for uid in admin_ids:
+            await notification_service.write_in_app_message(
+                uid,
+                f"诊断质量预警：{x['fault_type']} 有用率 {x['useful_rate']}%",
+                f"近 {days} 天 {x['judged']} 次评价（有用 {x['useful']} / 无用 {x['useless']}），"
+                f"低于阈值 {threshold}%。建议排查该故障类型的提示词与模型。",
+                kind="alert", link="/diagnose/quality",
+            )
+        alerted.append(x["fault_type"])
+    return {"alerted": len(alerted), "fault_types": alerted,
+            "threshold": threshold, "min_judged": min_judged}

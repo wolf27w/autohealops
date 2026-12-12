@@ -601,3 +601,53 @@ async def auto_enroll_low_quality(days: int = 7, limit: int = 50) -> dict:
     )
     return {"added": len(trace_ids), "total": len(trace_ids),
             "set_id": created.get("id"), "name": name}
+
+
+async def auto_annotate_from_outcomes(days: int = 7, limit: int = 200) -> dict:
+    """按隐式反馈（修复结果）自动生成评测标注（A2 质量闭环，2026-12-12）。
+
+    - is_useful=1 → judgment=correct；is_useful=-1 → judgment=wrong
+    - **不覆盖已有标注**（人工优先）
+    - 标注来源标记 source=implicit，便于区分与后续复核
+    """
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.core.database import async_session
+    from app.models import AIDiagnosisResult
+
+    days = max(1, int(days or 7))
+    limit = min(max(1, int(limit or 200)), 1000)
+    since = datetime.now() - timedelta(days=days)
+
+    async with async_session() as session:
+        rows = (await session.execute(
+            select(AIDiagnosisResult.alert_id, AIDiagnosisResult.is_useful)
+            .where(AIDiagnosisResult.created_at >= since,
+                   AIDiagnosisResult.alert_id.isnot(None),
+                   AIDiagnosisResult.is_useful.isnot(None))
+            .order_by(AIDiagnosisResult.id.desc()).limit(limit)
+        )).all()
+
+    store = _read_store()
+    anns = store.setdefault("annotations", {})
+    added = skipped = 0
+    for alert_id, is_useful in rows:
+        tid = f"alert-{int(alert_id)}"
+        if tid in anns:
+            skipped += 1
+            continue
+        anns[tid] = {
+            "judgment": "correct" if int(is_useful) == 1 else "wrong",
+            "correct_root_cause": "",
+            "expected_tools": [],
+            "note": "按修复结果自动标注",
+            "annotated_by": "system_auto",
+            "source": "implicit",
+            "annotated_at": _now(),
+        }
+        added += 1
+    if added:
+        _write_store(store)
+    return {"added": added, "skipped": skipped, "candidates": len(rows)}
