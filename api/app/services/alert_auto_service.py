@@ -1643,6 +1643,28 @@ async def record_action_diagnosis(alert: Alert, *, root_cause: str, actions: lis
         return 0
 
 
+async def _broadcast_diagnosis_to_project(alert: Alert, diagnosis: dict) -> None:
+    """把自动诊断结果广播给项目全体成员（站内消息）。失败只记日志，不影响主链路。"""
+    try:
+        from app.services import diagnosis_quota, notification_service
+
+        project_id = await diagnosis_quota.project_of_cluster(getattr(alert, "cluster_id", None))
+        if not project_id:
+            return
+        rc = diagnosis.get("root_cause") or diagnosis.get("analysis") or ""
+        sug = diagnosis.get("suggestions") or ""
+        if isinstance(sug, list):
+            sug = "；".join(str(x) for x in sug[:3])
+        title = f"AI 诊断完成：{getattr(alert, 'fault_type', '') or ''} {getattr(alert, 'resource_name', '') or ''}".strip()
+        await notification_service.notify_project_members(
+            project_id, title,
+            f"根因：{str(rc)[:300]}\n建议：{str(sug)[:500]}",
+            kind="alert", link=f"/alerts/handling?alert={alert.id}",
+        )
+    except Exception as e:  # noqa: BLE001
+        logger.debug("自动诊断结果广播失败 alert=%s: %s", getattr(alert, "id", None), e)
+
+
 async def _persist_react_diagnosis(alert: Alert, diagnosis: dict, alert_data: dict, diag_ctx: dict) -> int:
     """R75.8：把 ReAct 诊断结果落 `ai_diagnosis_results`（原来只在内存，四段展示/工单/复盘拿不到）。
 
@@ -2891,6 +2913,8 @@ async def _process_one(alert: Alert) -> bool:
                 raise _diag_err  # 交给外层 except → 转人工 + 通知
             # R75.8：ReAct 结果补落库（单次诊断自带 diagnosis_id，会跳过）
             await _persist_react_diagnosis(alert, diagnosis, alert_data, diag_ctx)
+            # 老板 2026-12-12 流程：诊断结果发给项目下所有用户
+            await _broadcast_diagnosis_to_project(alert, diagnosis)
             root_cause = diagnosis.get("root_cause", "")
             # 2026-11-23：优先用三层结论拼根因（机制 + 触发），避免只有表象
             _mech = (diagnosis.get("mechanism") or "").strip()

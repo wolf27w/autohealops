@@ -524,6 +524,7 @@ export interface Ticket {
   status: string
   assignee_id: number | null
   assignee_name: string
+  assignee_scope?: string
   created_by: number | null
   creator_name: string
   resolved_at: string

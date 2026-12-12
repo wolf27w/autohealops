@@ -19,7 +19,7 @@ import UnifiedApplyModal, {
 } from '../components/UnifiedApplyModal'
 
 type KindFilter = '' | 'approval' | 'ticket'
-type ViewMode = 'all' | 'pending' | 'done' | 'rejected' | 'draft'
+type ViewMode = 'all' | 'pending' | 'done' | 'rejected' | 'draft' | 'claim'
 
 interface UnifiedRow {
   rowKey: string
@@ -225,6 +225,9 @@ export default function ApprovalHub() {
     rejected: summary ? summary.rejected : yearRows.filter((r) => r.status === 'rejected').length,
     approvalCount: summary ? summary.approval_count : yearRows.filter((r) => r.kind === 'approval').length,
     ticketCount: summary ? summary.ticket_count : yearRows.filter((r) => r.kind === 'ticket').length,
+    claimCount: yearRows.filter((r) => r.kind === 'ticket' && r.status === 'open'
+      && (r.rawTicket?.assignee_id ?? null) === null
+      && (r.rawTicket?.assignee_scope || '') === 'project').length,
   }), [summary, yearRows])
 
   const visibleRows = useMemo(() => {
@@ -233,6 +236,11 @@ export default function ApprovalHub() {
       if (viewMode === 'pending') return PENDING_SET.has(r.status)
       if (viewMode === 'done') return DONE_SET.has(r.status)
       if (viewMode === 'rejected') return r.status === 'rejected'
+      if (viewMode === 'claim') {
+        return r.kind === 'ticket' && r.status === 'open'
+          && (r.rawTicket?.assignee_id ?? null) === null
+          && (r.rawTicket?.assignee_scope || '') === 'project'
+      }
       return true
     })
   }, [yearRows, kindFilter, viewMode])
@@ -409,6 +417,7 @@ export default function ApprovalHub() {
             options={[
               { label: '全部', value: 'all' },
               { label: `未完成 (${stats.pending})`, value: 'pending' },
+              { label: `待认领 (${stats.claimCount})`, value: 'claim' },
               { label: `已完成 (${stats.done})`, value: 'done' },
               { label: `已拒绝 (${stats.rejected})`, value: 'rejected' },
               { label: `未提交 (${drafts.length})`, value: 'draft' },
