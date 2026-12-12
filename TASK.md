@@ -12,10 +12,11 @@
 ## 待办
 
 ### T-20261212-14 角色页面细化（第 2 波余下）
-- [ ] 三张首页差异化：平台总览（跨项目）/ 项目概览（manager）/ 项目概览（只读）
-- [ ] 项目管理员「成员管理」页（增删本项目成员，只能授 read/operate）
-- [ ] 页面级 `<Can action>` 组件，按钮级动作控制
-- [ ] 死页面清理（ApprovalCenter / DiagnosticCenter / FaultDiagnosis）
+- [x] 三张首页差异化：平台总览（admin）/ 项目概览（manager）/ 项目概览（只读）
+- [x] 项目管理员「成员管理」页（增删本项目成员，只能授 read/operate）
+- [x] `Can` 组件 + `useCapabilities`（动作级权限）
+- [x] 死页面清理（ApprovalCenter / DiagnosticCenter / FaultDiagnosis 已删）
+- [ ] 成员页「添加」按钮对非 admin 的 manager 已由后端限制，前端可再加提示（低优先）
 
 ### T-20261212-15 会签 + DB 工单接入
 - [ ] 工单验收节点支持多人会签，最后一人结单
