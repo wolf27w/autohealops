@@ -56,6 +56,8 @@ function writeStoredProjectId(id: number | null) {
 export interface ProjectContextValue {
   viewMode: ViewMode
   projects: ApprovalProjectBrief[]
+  /** 项目列表是否已加载完（用于「无项目用户 → /welcome」判定，避免闪跳） */
+  projectsReady: boolean
   activeProjectId: number | null
   activeProject: ApprovalProjectBrief | null
   setActiveProjectId: (id: number | null) => void
@@ -68,6 +70,7 @@ const ProjectContext = createContext<ProjectContextValue | undefined>(undefined)
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const [viewMode, setViewModeState] = useState<ViewMode>(() => readStoredViewMode())
   const [projects, setProjects] = useState<ApprovalProjectBrief[]>([])
+  const [projectsReady, setProjectsReady] = useState(false)
   const [activeProjectId, setActiveProjectIdState] = useState<number | null>(() =>
     readStoredProjectId(),
   )
@@ -100,6 +103,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     if (!token) {
       setProjects([])
       setActiveProjectIdState(null)
+      setProjectsReady(true)
       return
     }
 
@@ -122,6 +126,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       })
     } catch {
       setProjects([])
+    } finally {
+      setProjectsReady(true)
     }
   }, [])
 
@@ -144,13 +150,14 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     () => ({
       viewMode: isAdmin() ? viewMode : 'project',
       projects,
+      projectsReady,
       activeProjectId,
       activeProject,
       setActiveProjectId,
       setViewMode,
       refreshProjects,
     }),
-    [viewMode, projects, activeProjectId, activeProject, setActiveProjectId, setViewMode, refreshProjects],
+    [viewMode, projects, projectsReady, activeProjectId, activeProject, setActiveProjectId, setViewMode, refreshProjects],
   )
 
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>

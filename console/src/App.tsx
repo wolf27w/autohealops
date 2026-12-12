@@ -3,15 +3,18 @@
 import { Fragment, lazy, Suspense, useEffect, useState } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Spin, message } from 'antd'
-import { isAdmin } from './utils/auth'
+import { isAdmin, getCurrentUser } from './utils/auth'
 import { getHostGroups } from './services/api'
 import MainLayout from './components/MainLayout'
 import { GlobalRefreshProvider } from './components/GlobalRefreshContext'
 import { ProjectProvider, useProject } from './components/ProjectContext'
-import { LEGACY_REDIRECTS, minRoleForPath } from './constants/nav'
+import { LEGACY_REDIRECTS, minRoleForPath, minProjectRoleForPath, PROJECT_ROLE_RANK } from './constants/nav'
+import type { ProjectRole } from './constants/nav'
 
 // 页面按路由懒加载（M5 打包优化）：首屏只加载壳 + 当前页，其余按需加载
 const Login = lazy(() => import('./pages/Login'))
+const Welcome = lazy(() => import('./pages/Welcome'))
+const LogQuery = lazy(() => import('./pages/LogQuery'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const ProjectWorkspace = lazy(() => import('./pages/ProjectWorkspace'))
 const ClusterList = lazy(() => import('./pages/ClusterList'))
@@ -98,6 +101,31 @@ function guard(path: string, el: JSX.Element) {
   return minRoleForPath(path) === 'admin' ? <RequireRole role="admin">{el}</RequireRole> : el
 }
 
+// 无项目用户 → /welcome 空态页（保持登录态，不踢回登录页）
+function ProjectGate({ children }: { children: JSX.Element }) {
+  const { projectsReady, projects } = useProject()
+  const user = getCurrentUser()
+  if (user.role === 'admin') return children
+  if (!projectsReady) {
+    return <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}><Spin size="large" /></div>
+  }
+  if (projects.length === 0) return <Navigate to="/welcome" replace />
+  return children
+}
+
+// 项目内角色守卫：路由与菜单同源（minProjectRoleForPath）
+function RequireProjectRole({ need, children }: { need: ProjectRole; children: JSX.Element }) {
+  const { activeProject } = useProject()
+  const rank = PROJECT_ROLE_RANK[(activeProject?.my_role || '') as ProjectRole] ?? 0
+  if (rank < PROJECT_ROLE_RANK[need]) return <Navigate to="/dashboard" replace />
+  return children
+}
+
+function guardProject(path: string, el: JSX.Element) {
+  const need = minProjectRoleForPath(path)
+  return need ? <RequireProjectRole need={need}>{el}</RequireProjectRole> : el
+}
+
 // 主机授权守卫：独立整屏页（/terminal）不在 MainLayout 内，需自行判定主机组授权
 function RequireHostGrant({ children }: { children: JSX.Element }) {
   const [ok, setOk] = useState<boolean | null>(isAdmin() ? true : null)
@@ -138,6 +166,8 @@ export default function App() {
     <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}><Spin size="large" /></div>}>
     <Routes>
       <Route path="/login" element={<Login />} />
+      {/* 无项目用户空态页（不渲染侧栏，保持登录态） */}
+      <Route path="/welcome" element={<RequireAuth><Welcome /></RequireAuth>} />
       {/* 大屏：独立路由（无侧栏/顶栏框架），加载自研监控大屏（docs/monitor-bigscreen.html → frontend/public 同源服务） */}
       <Route
         path="/screen"
@@ -157,14 +187,18 @@ export default function App() {
         path="/"
         element={
           <RequireAuth>
-            <GlobalRefreshProvider>
-              <MainLayout />
-            </GlobalRefreshProvider>
+            <ProjectGate>
+              <GlobalRefreshProvider>
+                <MainLayout />
+              </GlobalRefreshProvider>
+            </ProjectGate>
           </RequireAuth>
         }
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardEntry />} />
+        {/* 日志查询（2026-12-12）：平台/项目视图共用 */}
+        <Route path="logs/query" element={guardProject('/logs/query', <LogQuery />)} />
 
         {/* ===== 资源中心 ===== */}
         <Route path="clusters" element={<ClusterList />} />
