@@ -11,6 +11,20 @@
 
 ## 待办
 
+### T-20261212-14 角色页面细化（第 2 波余下）
+- [ ] 三张首页差异化：平台总览（跨项目）/ 项目概览（manager）/ 项目概览（只读）
+- [ ] 项目管理员「成员管理」页（增删本项目成员，只能授 read/operate）
+- [ ] 页面级 `<Can action>` 组件，按钮级动作控制
+- [ ] 死页面清理（ApprovalCenter / DiagnosticCenter / FaultDiagnosis）
+
+### T-20261212-15 会签 + DB 工单接入
+- [ ] 工单验收节点支持多人会签，最后一人结单
+- [ ] DB 诊断单与 ticket 关联（ticket_id）或统一到请求单模型
+
+### T-20261212-16 agent 代理 Jenkins
+- [ ] JenkinsInstance 加 cluster_id，agent 上报 jenkins 能力
+- [ ] 平台按能力显示发布入口
+
 ### T-20261212-09 第 1 波：角色契约（后端）
 - **做什么**：`/auth/me` 返回 `projects[{id,name,role}]` + `has_project` + `platform_role`；`visible_scope(user)` 统一入口；`GET /auth/capabilities` 动作表
 - **验收**：
@@ -31,6 +45,17 @@
 - **状态**：待确认（不擅自建定时任务）
 
 ## 已完成（最近 10 条）
+
+### T-20261212-17 并发批：角色契约 + 通知广播 + 日志页 + 待认领 ✅
+- **验收（实测）**：
+  - [x] `/auth/me`：admin → projects=[{BGS项目,manager}]、has_project=true；viewer → projects=[{BGS项目,operate}]
+  - [x] `/auth/capabilities`：admin=`[platform:*]`；viewer(operate)=`[diagnosis:view,ticket:create,service:operate]`
+  - [x] 诊断结果广播：`notify_project_members` 已接到手动重诊成功路径
+  - [x] 日志查询页 `/logs/query`（平台+项目菜单）
+  - [x] 批量发布改走 `/release/batch-trigger`（service_names 数组）
+  - [x] 无项目用户 → `/welcome` 空态页（ProjectGate）
+  - [x] `tsc` / `npm run build` / `ci_check.sh` 全绿；api+edge 重启后 health 200
+- **提交**：`cc40fb21` `078d9433` `6d688afb` `1f8142e7` `0a96ab03`
 
 ### T-20261212-13 诊断配额 + 工单待认领 + SLA ✅
 - **验收（全部通过）**：
