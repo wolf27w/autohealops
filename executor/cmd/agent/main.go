@@ -20,6 +20,7 @@ import (
 
 	"github.com/autohealops/executor/internal/agentbridge"
 	"github.com/autohealops/executor/internal/agentdb"
+	agentcfg "github.com/autohealops/executor/internal/config"
 	"github.com/autohealops/executor/internal/esproxy"
 	"github.com/autohealops/executor/internal/jenkinsproxy"
 	"github.com/autohealops/executor/internal/eventstore"
@@ -43,6 +44,9 @@ import (
 )
 
 const defaultWhitelist = "get,list,describe,logs,top,explain,rollout,scale,set,apply,patch,delete,exec,create,edit,cordon,uncordon,drain,label,taint"
+
+// jenkinsReport 启动时从 agent.yaml 解析出的 Jenkins 接入信息（注册后上报平台）
+var jenkinsReport []byte
 
 // version 由构建时注入：-ldflags "-X main.version=<tag>"
 var version = "dev"
@@ -113,6 +117,7 @@ func main() {
 	dbInterval := flag.Duration("db-interval", 10*time.Second, "数据库指标采集间隔")
 	dbSlowInterval := flag.Duration("db-slow-interval", 60*time.Second, "慢 SQL 采集间隔（内部子循环）")
 	hostConfig := flag.String("host-config", "", "主机代采配置 hosts.json 路径（空=不启用）")
+	agentConfig := flag.String("config", "", "agent.yaml 路径（也可用 AGENT_CONFIG_FILE；配置 Jenkins 时必填）")
 	sshKey := flag.String("ssh-key", "", "主机代采 SSH 私钥路径")
 	// R14 双接入：push=主动连平台（反向隧道，默认）/ pull=平台直连拉取（agent 只监听）
 	mode := flag.String("mode", "push", "接入模式：push=主动连平台 / pull=平台拉取")
@@ -138,6 +143,31 @@ func main() {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "加载主机代采配置失败: %v\n", err)
 		os.Exit(1)
+	}
+
+	// Jenkins 接入（2026-12-12）：agent 侧配置，注册后上报平台，平台自动建实例
+	cfgPath := strings.TrimSpace(*agentConfig)
+	if cfgPath == "" {
+		cfgPath = strings.TrimSpace(os.Getenv("AGENT_CONFIG_FILE"))
+	}
+	if cfgPath != "" {
+		cfg, cerr := agentcfg.LoadAgentYAML(cfgPath)
+		if cerr != nil {
+			fmt.Fprintf(os.Stderr, "[agent] 加载 agent.yaml 失败（忽略 Jenkins 上报）: %v\n", cerr)
+		} else if cfg.Jenkins != nil && strings.TrimSpace(cfg.Jenkins.URL) != "" {
+			jkToken := ""
+			if cfg.Jenkins.TokenEnv != "" {
+				jkToken = os.Getenv(cfg.Jenkins.TokenEnv)
+			}
+			jenkinsReport, _ = json.Marshal(map[string]any{"jenkins": map[string]string{
+				"url":   strings.TrimSpace(cfg.Jenkins.URL),
+				"user":  strings.TrimSpace(cfg.Jenkins.User),
+				"token": jkToken,
+			}})
+			if jkToken == "" {
+				fmt.Println("[agent] 警告：Jenkins token 环境变量为空，平台将无法通过 agent 鉴权 Jenkins")
+			}
+		}
 	}
 
 	rc, err := buildRestConfig(*kubeconfig)
@@ -284,6 +314,14 @@ func runTunnel(ctx context.Context, conn *grpc.ClientConn, clusterID int64, toke
 		return err
 	}
 	fmt.Printf("[agent] 已向平台注册集群 %d（version=%s，能力 %d 项），等待指令\n", clusterID, version, len(buildCapabilities()))
+
+	// 上报 agent 侧 Jenkins 配置（平台自动建/更新 Jenkins 实例）
+	if len(jenkinsReport) > 0 {
+		if err := send(&agentpb.AgentFrame{Type: "plugin_report", Payload: jenkinsReport}); err != nil {
+			return err
+		}
+		fmt.Println("[agent] 已上报 Jenkins 接入配置")
+	}
 
 	// 指标上报（agent 集群无平台侧采集器 → agent 在集群内采集 Pod 指标，经隧道上报平台落库）
 	stopMetrics := startMetricsPush(ctx, mc, send, uint(clusterID), logger)

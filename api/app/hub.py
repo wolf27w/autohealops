@@ -29,6 +29,51 @@ _server: grpc.Server | None = None
 _loop = None
 
 
+async def _upsert_agent_jenkins(cluster_id: int, payload: bytes) -> str:
+    """agent 上报 Jenkins 接入配置 → 自动 upsert 平台 JenkinsInstance（2026-12-12）。
+
+    同一个集群只保留一条 agent 模式实例；重复上报即更新（url/user/token）。
+    """
+    try:
+        from sqlalchemy import select
+        from app.core.database import async_session
+        from app.core.security import encrypt_aes256_gcm
+        from app.models import JenkinsInstance
+
+        info = (json.loads(payload.decode("utf-8") or "{}") or {}).get("jenkins") or {}
+        url = str(info.get("url") or "").strip().rstrip("/")
+        if not url:
+            return "jenkins url 为空"
+        username = str(info.get("user") or "")
+        token = str(info.get("token") or "")
+        name = f"agent-{cluster_id}"
+
+        async with async_session() as session:
+            row = (await session.execute(
+                select(JenkinsInstance).where(
+                    JenkinsInstance.mode == "agent",
+                    JenkinsInstance.cluster_id == int(cluster_id),
+                ).limit(1)
+            )).scalars().first()
+            if row is None:
+                session.add(JenkinsInstance(
+                    name=name, url=url, auth_type="api_token", username=username,
+                    api_token_encrypted=encrypt_aes256_gcm(token) if token else "",
+                    ignore_ssl=False, mode="agent", cluster_id=int(cluster_id),
+                ))
+            else:
+                row.url = url
+                row.username = username
+                if token:
+                    row.api_token_encrypted = encrypt_aes256_gcm(token)
+            await session.commit()
+        logger.info("agent Jenkins 配置已同步 cluster=%s url=%s", cluster_id, url)
+        return ""
+    except Exception as e:  # noqa: BLE001
+        logger.warning("同步 agent Jenkins 配置失败 cluster=%s: %s", cluster_id, e)
+        return str(e)
+
+
 async def _verify_and_mark(cluster_id: int, token: str, version: str = "", capabilities: list | None = None) -> str:
     """校验 agent 令牌（按集群 sha256 哈希），通过则标记 connected + 心跳 + 版本 + 能力；返回空串=成功
 
@@ -291,6 +336,15 @@ class _Servicer(agent_pb2_grpc.AgentServiceServicer):
                                     a.cluster_id, f.version or "-", len(a.capabilities))
                         # P2：把告警策略下发给 agent（agent 内 watcher 用；agent 连不到平台库）
                         _push_config(a)
+                    elif f.type == "plugin_report":
+                        a = state["a"]
+                        if a and _loop:
+                            try:
+                                asyncio.run_coroutine_threadsafe(
+                                    _upsert_agent_jenkins(a.cluster_id, bytes(f.payload)), _loop
+                                ).result(timeout=8)
+                            except Exception as e:  # noqa: BLE001
+                                logger.warning("处理 agent 插件上报失败 cluster=%s: %s", a.cluster_id, e)
                     elif f.type == "stream_msg":
                         a = state["a"]
                         if a:
