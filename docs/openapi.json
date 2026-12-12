@@ -9401,7 +9401,7 @@
     },
     "/api/v1/db-diagnosis/{conn_id}/run": {
       "post": {
-        "description": "对数据库连接执行按需诊断（采集→AI 分析→报告→沉淀知识库）",
+        "description": "对数据库连接执行按需诊断（采集→AI 分析→报告→沉淀知识库）。\n\n鉴权（2026-12-12 越权修复）：拉起诊断属项目管理动作，要求数据库连接的 manager 权限；\n普通只读成员只能查看已有报告，不得触发。",
         "operationId": "post_api_v1_db_diagnosis_conn_id_run",
         "parameters": [
           {
