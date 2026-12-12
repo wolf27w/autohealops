@@ -12,7 +12,10 @@
   - 新增单测 `test_scope_service.py`（5 个用例）
 - **A3 已完成（工单）**：`state_machines.TICKET` 单一定义 + `/meta/state-machine/{name}` + 前端按钮由接口生成
   - 新增 7 个纯逻辑单测；审批单/DB 审核单状态机暂未抽（结构支持，需要时加一行注册）
-- A2 未开始
+- **A2 第一步已完成（只读视图）**：`GET /api/v1/requests` + `/workbench` 待办中心
+  - 聚合 Ticket / Approval / DbApprovalRequest；每源最近 200 条内存合并
+  - 已知限制：工单源沿用「在途」口径（ticket 计数可能为 0），审批/DB 含历史；确认体验后再定统一口径
+- A2 第二步（合表）未开始
 
 ---
 
