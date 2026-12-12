@@ -553,6 +553,22 @@ async def diagnose_alert(alert_id: int, user=Depends(require_any_user)):
     await diagnosis_quota.record_usage(
         user_id=getattr(user, "id", None), project_id=_project_id, alert_id=alert_id,
         kind="manual", scene="manual_diagnose", diagnosis=diagnosis)
+    # 诊断结果广播给项目全体成员（老板 2026-12-12 流程：结果发给项目下所有用户）
+    if _project_id:
+        try:
+            from app.services import notification_service as _ns
+            _rc = diagnosis.get("root_cause") or diagnosis.get("analysis") or ""
+            _sug = diagnosis.get("suggestions") or ""
+            if isinstance(_sug, list):
+                _sug = "；".join(str(x) for x in _sug[:3])
+            await _ns.notify_project_members(
+                _project_id,
+                f"AI 诊断完成：{alert_data.get('fault_type') or ''} {alert_data.get('resource_name') or ''}".strip(),
+                f"根因：{str(_rc)[:300]}\n建议：{str(_sug)[:500]}",
+                kind="alert", link=f"/alerts/handling?alert={alert_id}",
+            )
+        except Exception as _ne:  # noqa: BLE001  广播失败不影响诊断
+            logger.debug("诊断结果广播失败 alert=%s: %s", alert_id, _ne)
     # 重新诊断成功后清理旧失败记录（老板 2026-12-12：重诊后旧的失败诊断不保留）
     await _drop_superseded_diagnosis(alert_id)
     return {"code": 200, "message": "success", "data": diagnosis}

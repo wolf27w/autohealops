@@ -1634,3 +1634,38 @@ async def alert_digest_sweep_loop() -> None:
         except Exception as e:  # noqa: BLE001
             logger.warning("告警汇总扫描异常: %s", e)
         await asyncio.sleep(ALERT_DIGEST_SWEEP_INTERVAL)
+
+
+# ============ 项目成员站内消息广播（2026-12-12） ============
+
+async def project_member_ids(project_id: int) -> list[int]:
+    """项目成员 user_id 列表（user_project_permissions 授权成员，去重）"""
+    if not project_id:
+        return []
+    from app.models import UserProjectPermission
+    async with async_session() as session:
+        rows = (await session.execute(
+            select(UserProjectPermission.user_id).where(UserProjectPermission.project_id == project_id)
+        )).scalars().all()
+    seen: set[int] = set()
+    out: list[int] = []
+    for uid in rows:
+        if uid is None or uid in seen:
+            continue
+        seen.add(uid)
+        out.append(int(uid))
+    return out
+
+
+async def notify_project_members(project_id: int, title: str, content: str,
+                                 kind: str = "info", link: str = "") -> int:
+    """给项目所有成员写站内消息，返回成功写入条数；无成员返回 0，单条失败不影响其他。"""
+    uids = await project_member_ids(project_id)
+    sent = 0
+    for uid in uids:
+        try:
+            await write_in_app_message(uid, title, content, kind=kind, link=link)
+            sent += 1
+        except Exception as e:  # noqa: BLE001
+            logger.warning("项目 %s 成员 %s 站内消息写入失败: %s", project_id, uid, e)
+    return sent
