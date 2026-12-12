@@ -39,6 +39,8 @@ class Ticket(Base):
     status: Mapped[str] = mapped_column(String(20), default="open", index=True)
     # 处理人 / 创建人（用户 id）
     assignee_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
+    # 待认领归属（2026-12-12）：project = 本项目管理员可认领（系统自动转单用）；空 = 指定到人
+    assignee_scope: Mapped[str] = mapped_column(String(10), default="", server_default="")
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

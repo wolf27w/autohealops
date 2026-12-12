@@ -10,6 +10,7 @@ from app.core.database import async_session
 from app.middleware.permission import require_any_user
 from app.models import DiagnosticReport, DiagnosticTask
 from app.services import diagnostic_service, user_permission_service
+from app.services import diagnosis_quota
 from app.services.user_permission_service import check_db_permission
 
 router = APIRouter(prefix="/api/v1")
@@ -39,6 +40,14 @@ async def create_task(payload: dict, user=Depends(require_any_user)):
             conn_id = None
         if not conn_id or not await check_db_permission(user, conn_id, "manager"):
             return {"code": 403, "message": "无该数据库连接的管理权限", "data": None}
+    # 无 cron = 立即执行一次 → 先计配额（有 cron 的定时任务在执行时计）
+    if not payload.get("cron"):
+        _project_id = await diagnosis_quota.resolve_project_id(
+            user, cluster_id=target.get("cluster_id"), db_connection_id=target.get("db_connection_id"))
+        _allowed, _reason = await diagnosis_quota.check_and_consume(
+            user, project_id=_project_id, kind="manual")
+        if not _allowed:
+            return {"code": 429, "message": _reason, "data": None}
     async with async_session() as session:
         t = DiagnosticTask(
             task_type=task_type,
@@ -53,6 +62,7 @@ async def create_task(payload: dict, user=Depends(require_any_user)):
         session.add(t)
         await session.commit()
         await session.refresh(t)
+
         # 无 cron = 立即执行一次；有 cron = 注册定时调度
         if t.cron:
             diagnostic_service.register_diagnostic_cron(t)
@@ -98,6 +108,13 @@ async def run_task(task_id: int, user=Depends(require_any_user)):
             return {"code": 404, "message": "任务不存在", "data": None}
         if t.created_by != user.id and user.role != "admin":
             return {"code": 403, "message": "无权操作该任务", "data": None}
+        _target = json.loads(t.target or "{}")
+    _project_id = await diagnosis_quota.resolve_project_id(
+        user, cluster_id=_target.get("cluster_id"), db_connection_id=_target.get("db_connection_id"))
+    _allowed, _reason = await diagnosis_quota.check_and_consume(
+        user, project_id=_project_id, kind="manual")
+    if not _allowed:
+        return {"code": 429, "message": _reason, "data": None}
     diagnostic_service.schedule_run(task_id)
     return {"code": 200, "message": "success", "data": None}
 

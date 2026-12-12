@@ -127,6 +127,19 @@ class Settings(BaseSettings):
     # 是否在 API 进程内启动后台定时任务循环（多副本部署且独立运行 python -m app.worker_main 时设为 false）
     ENABLE_BACKGROUND_WORKERS: bool = True
 
+    # ---- 诊断用量配额（2026-12-12）----
+    # 单用户每日人工诊断次数（创建/手动重诊）；0 = 不限
+    DIAG_QUOTA_USER_DAILY: int = 10
+    # 单项目每日诊断次数（含项目内所有成员）；0 = 不限
+    DIAG_QUOTA_PROJECT_DAILY: int = 20
+    # 单告警 24h 内最多重诊次数
+    DIAG_QUOTA_ALERT_DAILY: int = 3
+    # 同一告警两次诊断的最小间隔（秒）
+    DIAG_QUOTA_ALERT_INTERVAL_SECONDS: int = 600
+    # 自动转人工工单的 SLA：多少小时提醒 / 多少小时升级
+    TICKET_SLA_REMIND_HOURS: int = 2
+    TICKET_SLA_ESCALATE_HOURS: int = 24
+
     # 镜像仓库（R3）：列仓库标签用。可选全局只读凭据；或 REGISTRY_CREDS 按 host 配（JSON）
     #   例：REGISTRY_CREDS={"harbor.efreight.cn":{"username":"ro","password":"xxx"}}
     # 安全：全局凭据只对 REGISTRY_DEFAULT_HOST 生效，避免任意镜像 host 拿到全局凭据（SEC-01）

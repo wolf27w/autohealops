@@ -4,6 +4,7 @@ from app.models.agent_session import DiagnosisMessage, DiagnosisSession
 from app.models.agent_endpoint import AgentEndpoint
 from app.models.ai_feedback import AiFeedback
 from app.models.ai_model import AICallLog, AIModelConfig
+from app.models.ai_usage import AIUsageLog
 from app.models.im_group import IMGroup
 from app.models.in_app_message import InAppMessage
 from app.models.resource_alert_rule import ResourceAlertRule
@@ -133,6 +134,7 @@ __all__ = [
     "Role",
     "AIModelConfig",
     "AICallLog",
+    "AIUsageLog",
     "PromptTemplate",
     "PromptVersion",
     "AIDiagnosisResult",

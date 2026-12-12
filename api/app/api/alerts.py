@@ -16,7 +16,7 @@ from app.core.logging import get_logger
 from app.core.security import generate_trace_id
 from app.middleware.permission import require_any_user, require_operator
 from app.models import AIDiagnosisResult, Alert, AlertComment, Approval, Cluster, DiagnosisFailure, DiagnosisRun, RepairPlan
-from app.services import audit_service
+from app.services import audit_service, diagnosis_quota
 from app.services.alert_grouping import group_alerts
 
 router = APIRouter(prefix="/api/v1/alerts")
@@ -465,6 +465,13 @@ async def diagnose_alert(alert_id: int, user=Depends(require_any_user)):
         }
         cluster_id, namespace, resource_type = a.cluster_id, a.namespace, a.resource_type
         resource_name = a.resource_name
+        _project_id = await diagnosis_quota.resolve_project_id(user, cluster_id=a.cluster_id)
+
+    # 诊断配额（老板 2026-12-12：限制重诊频率与日额度，防 token 烧光）
+    _allowed, _reason = await diagnosis_quota.check_and_consume(
+        user, project_id=_project_id, alert_id=alert_id, kind="manual")
+    if not _allowed:
+        return {"code": 429, "message": _reason, "data": None}
 
     trace_id = generate_trace_id()
     diag_ctx: dict = {}
@@ -542,6 +549,10 @@ async def diagnose_alert(alert_id: int, user=Depends(require_any_user)):
 
     # 审计
     await audit_service.create_audit_record(trace_id, ai_call_detail=str(diagnosis)[:500])
+    # 用量流水（成本归集：谁、哪个项目、哪条告警）
+    await diagnosis_quota.record_usage(
+        user_id=getattr(user, "id", None), project_id=_project_id, alert_id=alert_id,
+        kind="manual", scene="manual_diagnose", diagnosis=diagnosis)
     # 重新诊断成功后清理旧失败记录（老板 2026-12-12：重诊后旧的失败诊断不保留）
     await _drop_superseded_diagnosis(alert_id)
     return {"code": 200, "message": "success", "data": diagnosis}
