@@ -7,7 +7,7 @@ import type { ApprovalSummary } from '../services/api'
 import type { ColumnsType } from 'antd/es/table'
 import api, {
   addTicketComment, assignTicket, cancelApproval, decideApproval, executeApproval, getApprovalDetail, getApprovalSummary, getProjectUsers, getTicket, getTickets, getUsers,
-  listApprovalCenter, listApprovalProjects, updateTicket,
+  listApprovalCenter, listApprovalProjects, updateTicket, getRequests,
 } from '../services/api'
 import type {
   ApprovalDetailData, ApprovalListItem, ApprovalProjectBrief, Ticket, TicketDetail,
@@ -18,7 +18,7 @@ import UnifiedApplyModal, {
   loadApprovalDrafts, saveApprovalDrafts, type ApprovalDraft,
 } from '../components/UnifiedApplyModal'
 
-type KindFilter = '' | 'approval' | 'ticket'
+type KindFilter = '' | 'approval' | 'ticket' | 'db_approval'
 type ViewMode = 'all' | 'pending' | 'done' | 'rejected' | 'draft' | 'claim'
 
 interface UnifiedRow {
@@ -79,6 +79,9 @@ export default function ApprovalHub() {
   const [viewMode, setViewMode] = useState<ViewMode>('pending')
   const [year, setYear] = useState<number>(() => new Date().getFullYear())
   const [kindFilter, setKindFilter] = useState<KindFilter>('')
+  // 数据库审核单（并入本页，替代原「待办中心」）
+  const [dbRows, setDbRows] = useState<{ id: number; code: string; title: string; status_label: string; actor: string; created_at: string; link: string }[]>([])
+  const [dbLoading, setDbLoading] = useState(false)
   const [projectId, setProjectId] = useState<number | undefined>()
 
   const [applyOpen, setApplyOpen] = useState(false)
@@ -229,6 +232,15 @@ export default function ApprovalHub() {
       && (r.rawTicket?.assignee_id ?? null) === null
       && (r.rawTicket?.assignee_scope || '') === 'project').length,
   }), [summary, yearRows])
+
+  useEffect(() => {
+    if (kindFilter !== 'db_approval') return
+    setDbLoading(true)
+    getRequests({ kind: 'db_approval', page_size: 100 })
+      .then((d) => setDbRows((d?.items ?? []) as never))
+      .catch(() => {})
+      .finally(() => setDbLoading(false))
+  }, [kindFilter])
 
   const visibleRows = useMemo(() => {
     return yearRows.filter((r) => {
@@ -437,6 +449,7 @@ export default function ApprovalHub() {
               options={[
                 { value: 'approval', label: '审批单' },
                 { value: 'ticket', label: '系统工单' },
+                { value: 'db_approval', label: '数据库审核' },
               ]}
             />
             {projectViewMode !== 'project' && (
@@ -491,6 +504,25 @@ export default function ApprovalHub() {
                     >删除</Button>
                   </Space>
                 ),
+              },
+            ]}
+          />
+        ) : kindFilter === 'db_approval' ? (
+          <Table
+            rowKey="id"
+            size="small"
+            loading={dbLoading}
+            dataSource={dbRows}
+            locale={{ emptyText: '没有数据库审核单' }}
+            columns={[
+              { title: '单号', dataIndex: 'code', width: 110 },
+              { title: '内容', dataIndex: 'title', ellipsis: true },
+              { title: '状态', dataIndex: 'status_label', width: 100 },
+              { title: '申请人', dataIndex: 'actor', width: 120 },
+              { title: '时间', dataIndex: 'created_at', width: 170, render: (v: string) => v ? v.slice(0, 19) : '-' },
+              {
+                title: '操作', width: 90,
+                render: (_: unknown, r: { link: string }) => <a href={r.link}>去处理</a>,
               },
             ]}
           />

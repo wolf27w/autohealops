@@ -34,7 +34,6 @@ export const PLATFORM_NAV: NavGroup[] = [
     key: 'g-alert', label: '告警监控', icon: 'WarningOutlined',
     children: [
       { key: '/alerts/handling', label: '实时告警', icon: 'AlertOutlined' },
-      { key: '/workbench', label: '待办中心', icon: 'InboxOutlined' },
       { key: '/logs/query', label: '日志查询', icon: 'FileSearchOutlined' },
       { key: '/alerts/policies', label: '告警策略与屏蔽', icon: 'SafetyOutlined', minRole: 'admin' },
       { key: '/alerts/sources', label: '采集与监控源', icon: 'DatabaseOutlined', minRole: 'admin' },
@@ -45,7 +44,6 @@ export const PLATFORM_NAV: NavGroup[] = [
     children: [
       { key: '/diagnose/insights', label: '诊断中心', icon: 'NodeIndexOutlined' },
       { key: '/diagnose/quality', label: '诊断质量', icon: 'LineChartOutlined' },
-  { key: '/ai-usage', label: 'AI 用量', icon: 'BarChartOutlined' },
       { key: '/ai-usage', label: 'AI 用量', icon: 'BarChartOutlined' },
       { key: '/diagnose/automation', label: '自愈策略', icon: 'ControlOutlined', minRole: 'admin' },
     ],
@@ -89,7 +87,6 @@ export const PROJECT_NAV: NavLeaf[] = [
   { key: '/resources/databases', label: '数据库', icon: 'DatabaseOutlined' },
   { key: '/resources/hosts', label: '主机跳板机', icon: 'DesktopOutlined', requiresGrant: 'host' },
   { key: '/alerts/handling', label: '告警监控', icon: 'AlertOutlined' },
-  { key: '/workbench', label: '待办中心', icon: 'InboxOutlined' },
   { key: '/logs/query', label: '日志查询', icon: 'FileSearchOutlined' },
   { key: '/diagnose/insights', label: '诊断中心', icon: 'MedicineBoxOutlined' },
   { key: '/diagnose/quality', label: '诊断质量', icon: 'LineChartOutlined' },

@@ -15,7 +15,6 @@ import type { ProjectRole } from './constants/nav'
 const Login = lazy(() => import('./pages/Login'))
 const Welcome = lazy(() => import('./pages/Welcome'))
 const LogQuery = lazy(() => import('./pages/LogQuery'))
-const Workbench = lazy(() => import('./pages/Workbench'))
 const DiagnosisQuality = lazy(() => import('./pages/DiagnosisQuality'))
 const AIUsage = lazy(() => import('./pages/AIUsage'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -205,7 +204,7 @@ export default function App() {
         <Route path="logs/query" element={guardProject('/logs/query', <LogQuery />)} />
         {/* 项目成员管理（项目管理员） */}
         <Route path="projects/members" element={guardProject('/projects/members', <ProjectMembers />)} />
-        <Route path="workbench" element={<Workbench />} />
+        <Route path="workbench" element={<Navigate to="/approvals" replace />} />
         <Route path="diagnose/quality" element={<DiagnosisQuality />} />
         <Route path="ai-usage" element={<AIUsage />} />
 
