@@ -1589,3 +1589,9 @@ export const getEvalHistory = (limit = 30) =>
   http.get<{ at: string; set_name: string; total: number; scored: number; accuracy_pct: number; by: string }[]>(
     '/eval/history', { params: { limit } },
   )
+
+// 按修复结果自动标注（A2 质量闭环）
+export const autoAnnotateFromOutcomes = (days = 7) =>
+  http.post<{ added: number; skipped: number; candidates: number }>(
+    '/eval/auto-annotate', undefined, { params: { days } },
+  )

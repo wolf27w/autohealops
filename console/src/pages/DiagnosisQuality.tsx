@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Card, Col, Empty, Progress, Row, Select, Space, Statistic, Table, Tabs, Tag, message, theme } from 'antd'
 import { useNavigate } from 'react-router-dom'
-import { autoEnrollLowQuality, getDiagnosisFailureStats, getDiagnosisQuality, getEvalHistory } from '../services/api'
+import { autoAnnotateFromOutcomes, autoEnrollLowQuality, getDiagnosisFailureStats, getDiagnosisQuality, getEvalHistory } from '../services/api'
 
 interface LowConfidence {
   diagnosis_id: number
@@ -67,6 +67,7 @@ export default function DiagnosisQuality() {
   const [history, setHistory] = useState<EvalRun[]>([])
   const [loading, setLoading] = useState(false)
   const [enrolling, setEnrolling] = useState(false)
+  const [annotating, setAnnotating] = useState(false)
 
   useEffect(() => {
     setLoading(true)
@@ -109,6 +110,22 @@ export default function DiagnosisQuality() {
           }}
         >
           低质量诊断加入评测集
+        </Button>
+        <Button
+          loading={annotating}
+          onClick={async () => {
+            setAnnotating(true)
+            try {
+              const d = await autoAnnotateFromOutcomes(days)
+              message.success(`自动标注完成：新增 ${d.added} 条，跳过已有 ${d.skipped} 条（候选 ${d.candidates}）`)
+            } catch {
+              /* 拦截器提示 */
+            } finally {
+              setAnnotating(false)
+            }
+          }}
+        >
+          按修复结果自动标注
         </Button>
       </Space>
 
