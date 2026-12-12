@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """工单 API（N1 平台内部工单）"""
+import hmac
+
 from fastapi import APIRouter, Depends, Header
 
 from app.core.config import settings
@@ -144,8 +146,11 @@ async def list_ticket_approvals(ticket_id: int, user=Depends(require_any_user)):
 async def ticket_approval_callback(ticket_id: int, payload: dict,
                                    x_internal_token: str | None = Header(None)):
     """内部：审批引擎回调回写工单状态（X-Internal-Token）。"""
-    token = settings.internal_token or settings.jwt_secret_key
-    if not x_internal_token or x_internal_token != token:
+    # 只认 INTERNAL_TOKEN，不再回退 JWT 密钥（JWT 泄露不应等于内部服务失守）
+    token = settings.INTERNAL_TOKEN
+    if not token:
+        return {"code": 503, "message": "内部令牌未配置", "data": None}
+    if not x_internal_token or not hmac.compare_digest(str(x_internal_token), str(token)):
         return {"code": 401, "message": "未认证", "data": None}
     mapping = {"pending": "pending_approval", "approved": "in_progress",
                "rejected": "rejected", "cancelled": "open"}

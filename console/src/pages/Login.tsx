@@ -5,17 +5,11 @@ import { UserOutlined, LockOutlined, SafetyCertificateOutlined } from '@ant-desi
 import { useNavigate } from 'react-router-dom'
 import { login } from '../services/api'
 
-// 「记住密码」存储键：勾选后把账号密码存 localStorage，下次进登录页自动回填
-const REMEMBER_KEY = 'remembered_credentials'
-
 export default function Login() {
   const navigate = useNavigate()
   const [form] = Form.useForm()
   const [ldapEnabled, setLdapEnabled] = useState(false)
   const [ldapLogin, setLdapLogin] = useState(false)
-  const [remember, setRemember] = useState(() => {
-    try { return !!localStorage.getItem(REMEMBER_KEY) } catch { return false }
-  })
 
   // 获取公开认证配置，判断后端是否开启 LDAP 登录
   useEffect(() => {
@@ -33,29 +27,13 @@ export default function Login() {
     return () => { active = false }
   }, [])
 
-  // 进入登录页时，若之前勾选过「记住密码」，自动回填账号密码
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(REMEMBER_KEY)
-      if (!raw) return
-      const c = JSON.parse(raw)
-      if (c && typeof c === 'object' && c.username) {
-        form.setFieldsValue({ username: c.username, password: c.password || '' })
-      }
-    } catch { /* ignore */ }
-  }, [form])
-
   const onFinish = async (values: { username: string; password: string }) => {
     try {
       const data = await login({ ...values, auth_type: ldapEnabled && ldapLogin ? 'ldap' : 'local' })
       localStorage.setItem('token', data.token)
       localStorage.setItem('user', JSON.stringify(data.user))
-      // 记住密码：勾选则存，未勾选则清掉
-      if (remember) {
-        localStorage.setItem(REMEMBER_KEY, JSON.stringify({ username: values.username, password: values.password }))
-      } else {
-        localStorage.removeItem(REMEMBER_KEY)
-      }
+      // 不再本地保存口令（历史版本可能残留，登录成功时顺手清掉）
+      localStorage.removeItem('remembered_credentials')
       message.success('登录成功')
       navigate('/dashboard')
     } catch (e) {
@@ -113,15 +91,12 @@ export default function Login() {
               <Input.Password name="password" autoComplete="current-password" prefix={<LockOutlined style={{ color: '#bfbfbf' }} />} placeholder="密码" />
             </Form.Item>
             <Form.Item style={{ marginBottom: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center' }}>
                 {ldapEnabled && (
                   <Checkbox checked={ldapLogin} onChange={(e) => setLdapLogin(e.target.checked)}>
                     LDAP 登录
                   </Checkbox>
                 )}
-                <Checkbox checked={remember} onChange={(e) => setRemember(e.target.checked)}>
-                  记住密码
-                </Checkbox>
               </div>
             </Form.Item>
             <Form.Item style={{ marginBottom: 0 }}>

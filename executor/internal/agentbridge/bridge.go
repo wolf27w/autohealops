@@ -39,7 +39,6 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"k8s.io/client-go/kubernetes"
@@ -168,7 +167,7 @@ func (b *Bridge) ServePull(addr, token, certFile, keyFile, caFile string) error 
 	}
 	srv := grpc.NewServer(opts...)
 	pb.RegisterExecutorServiceServer(srv, b.svc)
-	reflection.Register(srv)
+	// 不注册 gRPC reflection：pull 端口对外，反射会把全部方法暴露给未认证扫描
 
 	lis, lerr := net.Listen("tcp", addr)
 	if lerr != nil {

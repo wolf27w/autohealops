@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -505,17 +506,46 @@ func (e *Executor) execDescribe(ctx context.Context, pc *ParsedCommand, ns strin
 	return "", fmt.Errorf("describe 仅支持 pod/node，且需指定名称")
 }
 
+// parseScaleReplicas 解析 `--replicas 5` / `--replicas=5`；必须显式给出且为非负整数。
+func parseScaleReplicas(args []string) (int32, error) {
+	var replicas int32
+	set := false
+	parse := func(raw string) error {
+		n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 32)
+		if err != nil || n < 0 {
+			return fmt.Errorf("--replicas 值非法：%q", raw)
+		}
+		replicas = int32(n)
+		set = true
+		return nil
+	}
+	for i, a := range args {
+		if a == "--replicas" {
+			if i+1 >= len(args) {
+				return 0, fmt.Errorf("--replicas 缺少取值")
+			}
+			if err := parse(args[i+1]); err != nil {
+				return 0, err
+			}
+		} else if strings.HasPrefix(a, "--replicas=") {
+			if err := parse(strings.TrimPrefix(a, "--replicas=")); err != nil {
+				return 0, err
+			}
+		}
+	}
+	if !set {
+		return 0, fmt.Errorf("scale 需要 --replicas 参数")
+	}
+	return replicas, nil
+}
+
 func (e *Executor) execScale(ctx context.Context, pc *ParsedCommand, ns string) (string, error) {
 	if pc.Resource != "deployment" || pc.Name == "" {
 		return "", fmt.Errorf("scale 仅支持 deployment/名称")
 	}
-	var replicas int32 = 1
-	for i, a := range pc.Args {
-		if a == "--replicas" && i+1 < len(pc.Args) {
-			var n int32
-			fmt.Sscanf(pc.Args[i+1], "%d", &n)
-			replicas = n
-		}
+	replicas, err := parseScaleReplicas(pc.Args)
+	if err != nil {
+		return "", err
 	}
 	dep, err := e.clientset.AppsV1().Deployments(ns).Get(ctx, pc.Name, metav1.GetOptions{})
 	if err != nil {

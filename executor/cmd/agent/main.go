@@ -21,7 +21,6 @@ import (
 	"github.com/autohealops/executor/internal/agentbridge"
 	"github.com/autohealops/executor/internal/agentdb"
 	"github.com/autohealops/executor/internal/esproxy"
-	"github.com/autohealops/executor/internal/webproxy"
 	"github.com/autohealops/executor/internal/eventstore"
 	"github.com/autohealops/executor/internal/hostagent"
 	"github.com/autohealops/executor/internal/k8sclient"
@@ -29,6 +28,7 @@ import (
 	"github.com/autohealops/executor/internal/prometheus"
 	"github.com/autohealops/executor/internal/quota"
 	"github.com/autohealops/executor/internal/watcher"
+	"github.com/autohealops/executor/internal/webproxy"
 	pb "github.com/autohealops/executor/proto"
 	agentpb "github.com/autohealops/executor/proto/agent"
 	"go.uber.org/zap"
@@ -115,8 +115,8 @@ func main() {
 	sshKey := flag.String("ssh-key", "", "主机代采 SSH 私钥路径")
 	// R14 双接入：push=主动连平台（反向隧道，默认）/ pull=平台直连拉取（agent 只监听）
 	mode := flag.String("mode", "push", "接入模式：push=主动连平台 / pull=平台拉取")
-	listen := flag.String("listen", ":9100", "pull 模式监听地址（如 :9100）")
-	pullToken := flag.String("pull-token", "", "pull 模式访问令牌（与平台侧配置一致；空=不校验，仅限内网调试）")
+	listen := flag.String("listen", "127.0.0.1:9100", "pull 模式监听地址（默认仅本机；跨机请配 TLS + 令牌）")
+	pullToken := flag.String("pull-token", "", "pull 模式访问令牌（与平台侧配置一致；空则会拒绝启动，除非启用 mTLS）")
 	pullCert := flag.String("pull-cert", "", "pull 模式服务端 TLS 证书（与 -pull-key 一起提供才启用 TLS）")
 	pullKey := flag.String("pull-key", "", "pull 模式服务端 TLS 私钥")
 	pullCA := flag.String("pull-ca", "", "pull 模式客户端 CA（配置后要求并校验客户端证书 = mTLS）")
@@ -226,6 +226,11 @@ func main() {
 	// R14 pull 模式：不连平台，直接监听 gRPC 端口等平台来拉取。
 	// 注意：推送型能力（watcher 告警上报 / 指标 / 事件 / 配额定时上报）依赖隧道，pull 模式下不启用。
 	if strings.EqualFold(strings.TrimSpace(*mode), "pull") {
+		// 安全默认：无令牌且无 mTLS = 任何人可直连执行器，直接拒绝启动
+		if strings.TrimSpace(*pullToken) == "" && strings.TrimSpace(*pullCA) == "" {
+			fmt.Fprintln(os.Stderr, "[agent] pull 模式必须配置 -pull-token 或 -pull-ca（mTLS），拒绝以无鉴权方式启动")
+			os.Exit(1)
+		}
 		fmt.Printf("[agent] pull 模式启动：监听 %s（令牌 %v，TLS %v，mTLS %v）\n",
 			*listen, *pullToken != "", *pullCert != "" && *pullKey != "", *pullCA != "")
 		if err := bridge.ServePull(*listen, *pullToken, *pullCert, *pullKey, *pullCA); err != nil {

@@ -211,13 +211,23 @@ def delete_client(name: str) -> None:
     shutil.rmtree(d)
 
 
+def _validated_member_path(dest: Path, name: str) -> Path:
+    """成员路径必须严格落在 dest 内：拒绝绝对路径、`..` 与前缀同名目录绕过。"""
+    if not name or name.startswith(("/", "\\")):
+        raise ValueError(f"压缩包包含非法路径：{name}")
+    target = (dest / name).resolve()
+    try:
+        target.relative_to(dest)
+    except ValueError:
+        raise ValueError(f"压缩包包含非法路径：{name}") from None
+    return target
+
+
 def _safe_extract_zip(zf: zipfile.ZipFile, dest: Path) -> None:
     total = 0
     dest = dest.resolve()
     for info in zf.infolist():
-        target = (dest / info.filename).resolve()
-        if not str(target).startswith(str(dest)):
-            raise ValueError(f"压缩包包含非法路径：{info.filename}")
+        _validated_member_path(dest, info.filename)
         total += int(info.file_size or 0)
         if total > MAX_EXTRACTED_BYTES:
             raise ValueError("解压后体积超过 2GB，拒绝解压")
@@ -227,16 +237,23 @@ def _safe_extract_zip(zf: zipfile.ZipFile, dest: Path) -> None:
 def _safe_extract_tar(tf: tarfile.TarFile, dest: Path) -> None:
     dest = dest.resolve()
     total = 0
+    safe_members: list[tarfile.TarInfo] = []
     for m in tf.getmembers():
-        target = (dest / m.name).resolve()
-        if not str(target).startswith(str(dest)):
-            raise ValueError(f"压缩包包含非法路径：{m.name}")
+        _validated_member_path(dest, m.name)
+        # 链接成员会被 extractall 真正创建（可用于先 symlink 到 /etc 再写入），直接拒绝
+        if m.issym() or m.islnk():
+            raise ValueError(f"压缩包包含链接成员：{m.name}")
+        if m.isdev() or m.isfifo():
+            raise ValueError(f"压缩包包含设备/管道成员：{m.name}")
         total += int(m.size or 0)
         if total > MAX_EXTRACTED_BYTES:
             raise ValueError("解压后体积超过 2GB，拒绝解压")
-        if m.issym() or m.islnk():
-            continue
-    tf.extractall(dest)
+        m.mode = m.mode & 0o777  # 去掉 setuid/setgid/sticky
+        safe_members.append(m)
+    try:
+        tf.extractall(dest, members=safe_members, filter="data")
+    except TypeError:  # Python < 3.11.4 无 filter 参数
+        tf.extractall(dest, members=safe_members)
 
 
 def _flatten_if_needed(dest: Path) -> None:
