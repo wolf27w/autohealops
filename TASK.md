@@ -21,12 +21,14 @@
 ### T-20261212-15 会签 + DB 工单接入
 - [x] 指派排除申请者；已有处理人时仅当前处理人/admin 可结单
 - [x] DB 审核单自动建工单 + 审批/驳回同步（迁移 p13dbticket001）
-- [ ] 多人会签（approve_count 可配）——需产品确认默认是否要求全员
+- [x] 会签策略：老板定「任一人批准即可」——现有节点 receivers=项目全部 manager、approve_count=1，已符合
 
 ### T-20261212-16 agent 代理 Jenkins
-- [ ] JenkinsInstance 加 cluster_id（按集群隔离实例）
-- [ ] agent 上报 jenkins 能力（capabilities）+ 平台按能力显示发布入口
-- [ ] 备注：完整代理需扩展 agent 协议（JenkinsRequest），建议单独一轮做
+- [x] agent 新增 JenkinsRequest 隧道代理（jenkinsproxy，限制 http/https + 方法白名单 + 32MB）
+- [x] JenkinsInstance 加 mode/cluster_id（迁移 p14jenkinsagent001）
+- [x] JenkinsClient 用 httpx 自定义 transport 走隧道，现有方法零改动
+- [x] 前端实例表单：接入方式 direct/agent + 所属集群
+- [ ] 未实测：本机无在线 agent（hub.connected=[]），需在有 agent 的集群验证一次真实构建")
 
 ### T-20261212-09 第 1 波：角色契约（后端）
 - **做什么**：`/auth/me` 返回 `projects[{id,name,role}]` + `has_project` + `platform_role`；`visible_scope(user)` 统一入口；`GET /auth/capabilities` 动作表
