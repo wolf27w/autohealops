@@ -5,7 +5,8 @@ import type { Key, ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { Table, Select, Button, Space, Drawer, message, Modal, Form, Input, Tag, Tooltip, Badge, Collapse, Alert as AntAlert } from 'antd'
-import { getAlertsPaged, getDiagnosis, getAlertDescribe, batchResolveAlerts, manualResolveAlert, searchLogs, assignAlert, ackAlert, getAlertComments, addAlertComment, getProjectResources } from '../services/api'
+import { ReloadOutlined } from '@ant-design/icons'
+import { getAlertsPaged, getDiagnosis, getAlertDescribe, batchResolveAlerts, manualResolveAlert, searchLogs, assignAlert, ackAlert, getAlertComments, addAlertComment, getProjectResources, diagnoseAlert } from '../services/api'
 import { useProject } from '../components/ProjectContext'
 import { canWrite } from '../utils/auth'
 import StatusTag from '../components/StatusTag'
@@ -478,11 +479,38 @@ function DiagnosisPanel({ alert }: { alert: Alert }) {
   const navigate = useNavigate()
   const [data, setData] = useState<DiagnosisData | null>(null)
   const [loading, setLoading] = useState(true)
-  useEffect(() => {
+  const [retrying, setRetrying] = useState(false)
+  const load = () => {
+    setLoading(true)
     getDiagnosis(alert.id).then((d) => setData(d as DiagnosisData)).catch(() => setData(null)).finally(() => setLoading(false))
-  }, [alert.id])
+  }
+  useEffect(load, [alert.id])
+  // 重新诊断：无诊断结果 / 结果属于上一轮故障时可手动重跑；后端成功后清理旧失败记录
+  const retry = async () => {
+    setRetrying(true)
+    try {
+      await diagnoseAlert(alert.id)
+      message.success('已重新诊断')
+      load()
+    } catch {
+      // 错误提示由请求拦截器统一处理
+    } finally {
+      setRetrying(false)
+    }
+  }
   if (loading) return <div>加载中...</div>
-  if (!data) return <div>暂无诊断结果（告警写入后系统立即自动诊断/修复，已恢复的会自动解决）</div>
+  if (!data) {
+    return (
+      <div style={{ padding: '4px 0' }}>
+        <div style={{ marginBottom: 10, color: '#8c8c8c' }}>
+          暂无诊断结果（告警写入后系统会立即自动诊断）
+        </div>
+        <Button size="small" icon={<ReloadOutlined />} loading={retrying} onClick={retry}>
+          重新诊断
+        </Button>
+      </div>
+    )
+  }
 
   const phenomenon = (alert.message || '').trim() || `${alert.fault_type || ''}（${alert.resource_name || ''}）`
   const firstOccurrence = alert.occurred_at || alert.detected_at || '-'
@@ -519,6 +547,11 @@ function DiagnosisPanel({ alert }: { alert: Alert }) {
             `诊断时间 ${String(data.created_at || '').slice(0, 19) || '未知'}` +
             `；本轮故障始于 ${String(data.episode_started_at || alert.detected_at || '').slice(0, 19) || '未知'}` +
             '。以「原因」为准前请先确认是否已重新诊断，否则可能是上一次故障的结论。'
+          }
+          action={
+            <Button size="small" icon={<ReloadOutlined />} loading={retrying} onClick={retry}>
+              重新诊断
+            </Button>
           }
         />
       )}
