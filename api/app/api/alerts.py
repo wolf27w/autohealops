@@ -150,26 +150,9 @@ async def list_alerts(cluster_id: int | None = None, severity: str | None = None
                 proj_conds.append(and_(Alert.cluster_id.is_(None), Alert.resource_name.in_(proj_db_names)))
             conditions.append(or_(*proj_conds) if proj_conds else Alert.id == -1)
         if getattr(user, "role", None) != "admin":
-            from app.services.user_permission_service import visible_cluster_namespaces, visible_db_ids
-            scope = await visible_cluster_namespaces(user)
-            vis_conds = []
-            for cid, ns_set in (scope or {}).items():
-                if ns_set is None:
-                    vis_conds.append(Alert.cluster_id == cid)
-                elif ns_set:
-                    vis_conds.append(and_(Alert.cluster_id == cid, Alert.namespace.in_(sorted(ns_set))))
-            db_ids = await visible_db_ids(user)
-            if db_ids:
-                from app.models import DBConnection
-                db_names = list((await session.execute(
-                    select(DBConnection.name).where(DBConnection.id.in_(db_ids))
-                )).scalars())
-                if db_names:
-                    vis_conds.append(and_(Alert.cluster_id.is_(None), Alert.resource_name.in_(db_names)))
-            if vis_conds:
-                conditions.append(or_(*vis_conds))
-            else:
-                conditions.append(Alert.id == -1)
+            from app.services.scope_service import alert_visible_conds
+            vis_conds = await alert_visible_conds(user) or []
+            conditions.append(or_(*vis_conds) if vis_conds else Alert.id == -1)
         if conditions:
             query = query.where(and_(*conditions))
         if page < 1:
