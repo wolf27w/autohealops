@@ -959,6 +959,10 @@ async def update_ticket(ticket_id: int, payload: dict, user) -> dict:
         status_changed = False
         closed_alert_ids: list[int] = []
         if new_status is not None and new_status != t.status:
+            # 结单收口（老板 2026-12-12）：已有处理人时，只有当前处理人或管理员可确认结束
+            if (new_status in ("resolved", "closed") and t.assignee_id
+                    and getattr(user, "role", "") != "admin" and t.assignee_id != user.id):
+                return {"ok": False, "reason": "只有当前处理人可以确认结束该工单（如需收口请先指派给自己）"}
             err, closed_alert_ids = await _transition_status(session, t, new_status, user, (payload.get("note") or ""))
             if err:
                 return {"ok": False, "reason": err}
@@ -992,6 +996,9 @@ async def assign_ticket(ticket_id: int, assignee_id: int | None, user) -> dict:
         new_assignee = assignee_id if assignee_id else None
         target_name = ""
         if new_assignee is not None:
+            # 老板 2026-12-12：只能指派给「除申请者之外」的用户
+            if t.created_by and int(new_assignee) == int(t.created_by):
+                return {"ok": False, "reason": "不能指派给工单申请者本人"}
             u = await session.get(User, new_assignee)
             if not u:
                 return {"ok": False, "reason": f"用户不存在：{new_assignee}"}
