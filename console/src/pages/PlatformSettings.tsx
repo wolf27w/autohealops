@@ -6,6 +6,7 @@ import type { MonitoringSource, TerminalSecurity } from '../services/api'
 import RiskPolicy from './RiskPolicy'
 import ReleaseSettings from './ReleaseSettings'
 import OracleClientsPanel from '../components/settings/OracleClientsPanel'
+import SystemParamsPanel from '../components/settings/SystemParamsPanel'
 
 const TERMINAL_SEC_DEFAULTS: TerminalSecurity = { block_dangerous: true, allow_paste: true, watermark: true, no_copy: true }
 
@@ -350,6 +351,11 @@ export default function PlatformSettings() {
                 </Form>
               </Card>
             ),
+          },
+          {
+            key: 'system-params',
+            label: '系统参数',
+            children: <SystemParamsPanel />,
           },
           {
             key: 'external',

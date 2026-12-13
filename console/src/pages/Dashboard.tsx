@@ -11,7 +11,7 @@ import {
 } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import dayjs, { type Dayjs } from 'dayjs'
-import { getDashboard, getPlatformHealth } from '../services/api'
+import { getDashboard, getPlatformHealth, getDashboardExtras, type DashboardExtras } from '../services/api'
 import SeverityTag from '../components/SeverityTag'
 import StatusTag from '../components/StatusTag'
 import { ALERT_STATUS_LABEL } from '../constants'
@@ -119,6 +119,18 @@ export default function Dashboard() {
     placeholderData: keepPreviousData,
     refetchInterval: 5000,
   })
+
+  // 扩展指标（诊断质量 / AI 成本 / 待认领工单）：独立接口异步补位，失败静默，不影响首屏
+  const customSpanDays = customRange ? customRange[1].diff(customRange[0], 'day', true) : 0
+  const extrasRange: '24h' | '7d' | '30d' = !live && customSpanDays > 7 ? '30d' : !live && customSpanDays > 1 ? '7d' : '24h'
+  const { data: extras } = useQuery<DashboardExtras>({
+    queryKey: ['dashboard-extras', extrasRange],
+    queryFn: () => getDashboardExtras(extrasRange),
+    staleTime: 30000,
+    retry: false,
+  })
+  const usefulRate = extras?.diagnosis.useful_rate
+  const usefulRateText = !extras ? '-' : usefulRate === null || usefulRate === undefined ? '暂无评价' : `${Math.round(usefulRate * 10) / 10}%`
 
   const hs: HealthScore = data?.health_score ?? { total: 0, cluster_score: 0, alert_score: 0, db_score: 0 }
   const kpi = data?.kpi
@@ -284,6 +296,43 @@ export default function Dashboard() {
               <div style={{ fontSize: 12, color: faint, marginTop: 2 }}>{k.foot}</div>
             </div>
           ))}
+        </div>
+      </Card>
+
+      {/* ===== 扩展指标带：诊断质量 / AI 成本 / 待认领工单（异步补位，缺数据显示 -） ===== */}
+      <Card size="small" bodyStyle={{ padding: '10px 20px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch' }}>
+          {/* 诊断有用率 */}
+          <div style={{ flex: '1 1 220px', minWidth: 200, padding: '2px 20px 2px 0', borderRight: `1px solid ${token.colorBorderSecondary}` }}>
+            <div style={{ fontSize: 12, color: muted }}>诊断有用率</div>
+            <div style={{ marginTop: 2, fontWeight: 600, color: ink, fontVariantNumeric: 'tabular-nums', fontSize: usefulRateText === '暂无评价' ? 18 : 22, lineHeight: 1.3 }}>
+              {usefulRateText}
+            </div>
+            <div style={{ fontSize: 12, color: faint, marginTop: 2 }}>
+              {extras ? `已评价 ${extras.diagnosis.judged} 条 · 低置信度 ${extras.diagnosis.low_confidence} 条` : '-'}
+            </div>
+          </div>
+          {/* AI 今日成本 */}
+          <div style={{ flex: '1 1 220px', minWidth: 200, padding: '2px 20px', borderRight: `1px solid ${token.colorBorderSecondary}` }}>
+            <div style={{ fontSize: 12, color: muted }}>AI 今日成本</div>
+            <div style={{ marginTop: 2, fontWeight: 600, color: ink, fontVariantNumeric: 'tabular-nums', fontSize: 22, lineHeight: 1.3 }}>
+              {extras ? `$${extras.ai_cost.today_cost.toFixed(4)}` : '-'}
+            </div>
+            <div style={{ fontSize: 12, color: faint, marginTop: 2 }}>
+              {extras ? `今日调用 ${extras.ai_cost.today_calls} 次 · ${extras.ai_cost.today_tokens.toLocaleString()} tokens` : '-'}
+            </div>
+          </div>
+          {/* 待认领工单 */}
+          <div
+            style={{ flex: '1 1 180px', minWidth: 160, padding: '2px 0 2px 20px', cursor: extras ? 'pointer' : 'default' }}
+            onClick={() => { if (extras) navigate('/approvals') }}
+          >
+            <div style={{ fontSize: 12, color: muted }}>待认领工单</div>
+            <div style={{ marginTop: 2, fontWeight: 600, color: extras && extras.tickets.claimable > 0 ? token.colorError : ink, fontVariantNumeric: 'tabular-nums', fontSize: 22, lineHeight: 1.3 }}>
+              {extras ? extras.tickets.claimable : '-'}
+            </div>
+            <div style={{ fontSize: 12, color: extras ? linkColor : faint, marginTop: 2 }}>去认领 ›</div>
+          </div>
         </div>
       </Card>
 

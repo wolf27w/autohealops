@@ -400,6 +400,31 @@ export interface DashboardParams {
 
 export const getDashboard = (params?: DashboardParams) =>
   http.get<DashboardData>('/stats/dashboard', { params })
+
+/** F2 仪表盘扩展指标：诊断质量 / AI 成本 / 待认领工单（独立快接口，异步补位） */
+export interface DashboardExtras {
+  range: string
+  diagnosis: {
+    total: number
+    judged: number
+    useful: number
+    useless: number
+    useful_rate: number | null
+    low_confidence: number
+  }
+  ai_cost: {
+    today_calls: number
+    today_tokens: number
+    today_cost: number
+    window_calls: number
+    window_tokens: number
+    window_cost: number
+  }
+  tickets: { claimable: number }
+}
+
+export const getDashboardExtras = (range: string = '24h') =>
+  http.get<DashboardExtras>('/stats/dashboard-extras', { params: { range } })
 export const getPlatformHealth = () => http.get<PlatformHealth>('/stats/platform-health')
 export const getAIEffectiveness = (range: string = '7d') => http.get('/stats/ai-effectiveness', { params: { range } })
 export const getModelCost = (range: string = '7d') => http.get('/stats/model-cost', { params: { range } })
