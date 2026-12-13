@@ -19,6 +19,7 @@ from app.models import (AICallLog, AIDiagnosisResult, AIModelConfig, Alert, Appr
                         DBMetricSnapshot, DBConnection, DiagnosticReport, ExecutionLog, K8sEvent,
                         KnowledgeEntry, PodMetric, ProjectClusterNS, ProjectDBConnection,
                         QuotaSnapshot, RepairPlan, ResourceSnapshot, User)
+from app.services import ws_ticket_service
 
 router = APIRouter(prefix="/api/v1/stats")
 
@@ -1495,33 +1496,38 @@ async def dashboard(
 
 
 @router.get("/dashboard/stream")
-async def dashboard_stream(request: Request, token: str = Query("")):
+async def dashboard_stream(request: Request, ticket: str = Query("")):
     """仪表盘实时推送（SSE）：缓存代次一变即下发事件，前端收到即刷新（<1s）。
 
-    鉴权：EventSource 无法带 Authorization 头 → 用 ?token=；也兼容 Bearer 头。
+    鉴权（2026-12-13 改）：不再接受 `?token=`（长期 JWT 进 URL 会落日志/历史，且撤权后
+    无法即时失效）。前端先用 Bearer 头调 `POST /api/v1/auth/ws-ticket` 换一次性 ticket，
+    再拼 `?ticket=`（TTL 60s、用后即删）；fetch 直连场景也兼容 Bearer 头。
     实现：本端点仅每秒 GET 一次 Redis 里的「缓存代次」（极轻），代次变化
     （告警/工单/审批/任务任一写入触发，见 app/core/orm_hooks.py）便推送一次 →
     前端 invalidate 仪表盘查询。前端保留 5s 轮询作兜底。
     """
-    # ---- 鉴权（复用 JWT 校验逻辑）----
-    if not token:
+    # ---- 鉴权（ticket 优先；兼容 Bearer 头；token 参数明确拒绝）----
+    if request.query_params.get("token"):
+        raise HTTPException(status_code=401, detail="token 参数已弃用，请用 /api/v1/auth/ws-ticket 换取 ticket")
+    user = await ws_ticket_service.resolve_user(ticket) if ticket else None
+    if user is None and not ticket:
         auth = request.headers.get("authorization", "")
         if auth.lower().startswith("bearer "):
-            token = auth[7:]
-    if not token:
-        raise HTTPException(status_code=401, detail="未认证")
-    try:
-        if await redis_pool.get(f"token_blacklist:{token}"):
-            raise HTTPException(status_code=401, detail="token 已失效")
-        payload = decode_jwt(token)
-    except JWTError:
-        raise HTTPException(status_code=401, detail="无效的 token")
-    async with async_session() as session:
-        user = (await session.execute(
-            select(User).where(User.id == int(payload.get("sub", 0)))
-        )).scalar_one_or_none()
+            bearer = auth[7:]
+            try:
+                if await redis_pool.get(f"token_blacklist:{bearer}"):
+                    raise HTTPException(status_code=401, detail="token 已失效")
+                payload = decode_jwt(bearer)
+            except JWTError:
+                raise HTTPException(status_code=401, detail="无效的 token")
+            async with async_session() as session:
+                user = (await session.execute(
+                    select(User).where(User.id == int(payload.get("sub", 0)))
+                )).scalar_one_or_none()
+            if user is not None and not user.is_active:
+                user = None
     if user is None:
-        raise HTTPException(status_code=401, detail="用户不存在")
+        raise HTTPException(status_code=401, detail="未认证或 ticket 已失效")
 
     async def _event_gen():
         last = await get_dashboard_generation()

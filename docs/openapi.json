@@ -4649,6 +4649,28 @@
         "summary": "Me"
       }
     },
+    "/api/v1/auth/ws-ticket": {
+      "post": {
+        "description": "签发 SSE / WebSocket 短时票据（2026-12-13 安全整改）。\n\nEventSource / WS 无法带 Authorization 头，历史上把长期 JWT 拼在 URL（`?token=`），\n会进网关/nginx 访问日志、浏览器历史，且撤权后无法即时失效。\n前端改为先用 Bearer 头换一次性 ticket（TTL 60s、绑定 user、用后即删），再拼 `?ticket=`。",
+        "operationId": "post_api_v1_auth_ws_ticket",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Issue Ws Ticket"
+      }
+    },
     "/api/v1/batch": {
       "get": {
         "operationId": "get_api_v1_batch",
@@ -22345,7 +22367,7 @@
     },
     "/api/v1/resources/clusters/{cluster_id}/namespaces/{namespace}/workloads/{kind}/{name}/logs/stream": {
       "get": {
-        "description": "聚合日志跟随（SSE）。EventSource 无法带 Authorization 头，token 走 query param\n（同时兼容 fetch + Authorization 头）。帧：event: log / event: error / 注释心跳帧。",
+        "description": "聚合日志跟随（SSE）。EventSource 无法带 Authorization 头 →\n\n2026-12-13 起改用一次性 ticket（`?ticket=`，TTL 60s，见 ws_ticket_service），\n不再接受 `?token=`（长期 JWT 进 URL 会落网关日志/浏览器历史，撤权后无法即时失效）；\nfetch 直连场景仍兼容 Bearer 头。帧：event: log / event: error / 注释心跳帧。",
         "operationId": "get_api_v1_resources_clusters_cluster_id_namespaces_namespace_workloads_kind_name_logs_stream",
         "parameters": [
           {
@@ -22396,11 +22418,11 @@
           },
           {
             "in": "query",
-            "name": "token",
+            "name": "ticket",
             "required": false,
             "schema": {
               "default": "",
-              "title": "Token",
+              "title": "Ticket",
               "type": "string"
             }
           }
@@ -27412,16 +27434,16 @@
     },
     "/api/v1/stats/dashboard/stream": {
       "get": {
-        "description": "仪表盘实时推送（SSE）：缓存代次一变即下发事件，前端收到即刷新（<1s）。\n\n鉴权：EventSource 无法带 Authorization 头 → 用 ?token=；也兼容 Bearer 头。\n实现：本端点仅每秒 GET 一次 Redis 里的「缓存代次」（极轻），代次变化\n（告警/工单/审批/任务任一写入触发，见 app/core/orm_hooks.py）便推送一次 →\n前端 invalidate 仪表盘查询。前端保留 5s 轮询作兜底。",
+        "description": "仪表盘实时推送（SSE）：缓存代次一变即下发事件，前端收到即刷新（<1s）。\n\n鉴权（2026-12-13 改）：不再接受 `?token=`（长期 JWT 进 URL 会落日志/历史，且撤权后\n无法即时失效）。前端先用 Bearer 头调 `POST /api/v1/auth/ws-ticket` 换一次性 ticket，\n再拼 `?ticket=`（TTL 60s、用后即删）；fetch 直连场景也兼容 Bearer 头。\n实现：本端点仅每秒 GET 一次 Redis 里的「缓存代次」（极轻），代次变化\n（告警/工单/审批/任务任一写入触发，见 app/core/orm_hooks.py）便推送一次 →\n前端 invalidate 仪表盘查询。前端保留 5s 轮询作兜底。",
         "operationId": "get_api_v1_stats_dashboard_stream",
         "parameters": [
           {
             "in": "query",
-            "name": "token",
+            "name": "ticket",
             "required": false,
             "schema": {
               "default": "",
-              "title": "Token",
+              "title": "Ticket",
               "type": "string"
             }
           }
@@ -27561,16 +27583,16 @@
     },
     "/api/v1/stats/screen/stream": {
       "get": {
-        "description": "大屏实时推送（SSE）：订阅 ScreenBus，业务事件即时下发。\n\n事件帧为 `event: <event_type>` + `data: <JSON>`（JSON 结构见 screen_bus.encode_frame）。",
+        "description": "大屏实时推送（SSE）：订阅 ScreenBus，业务事件即时下发。\n\n事件帧为 `event: <event_type>` + `data: <JSON>`（JSON 结构见 screen_bus.encode_frame）。\n鉴权：`?ticket=`（一次性、TTL 60s，见 app.services.ws_ticket_service）或 Bearer 头；\n`?token=` 已弃用，显式返回 401。",
         "operationId": "get_api_v1_stats_screen_stream",
         "parameters": [
           {
             "in": "query",
-            "name": "token",
+            "name": "ticket",
             "required": false,
             "schema": {
               "default": "",
-              "title": "Token",
+              "title": "Ticket",
               "type": "string"
             }
           }

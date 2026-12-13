@@ -14,12 +14,24 @@ interface LogRow { container: string; line: string }
 const DEFAULT_TAIL = 200
 const LIVE_WINDOW_SECONDS = 120
 
-function buildWsUrl(clusterId: number, ns: string, pod: string, container: string, follow: boolean,
-  previous: boolean, sinceSeconds: number, tail: number) {
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+async function fetchWsTicket(): Promise<string> {
   const token = localStorage.getItem('token') || ''
+  const resp = await fetch('/api/v1/auth/ws-ticket', {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  const body = await resp.json().catch(() => null)
+  if (!resp.ok || body?.code !== 200 || !body?.data?.ticket) {
+    throw new Error(body?.message || '获取实时日志票据失败')
+  }
+  return body.data.ticket
+}
+
+function buildWsUrl(clusterId: number, ns: string, pod: string, container: string, follow: boolean,
+  previous: boolean, sinceSeconds: number, tail: number, ticket: string) {
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   const p = new URLSearchParams({
-    token, container, follow: String(follow), previous: String(previous), tail: String(tail),
+    ticket, container, follow: String(follow), previous: String(previous), tail: String(tail),
   })
   if (sinceSeconds > 0) p.set('since_seconds', String(sinceSeconds))
   return `${proto}//${window.location.host}/api/v1/logs/ws/clusters/${clusterId}/namespaces/${ns}/pods/${pod}/logs?${p.toString()}`
@@ -117,8 +129,15 @@ export default function PodLogStreamModal({ pod, onClose }: Props) {
     setRows((r) => { const n = [...r, ...newRows]; return n.length > MAX_LINES ? n.slice(n.length - MAX_LINES) : n })
   }
 
-  const connect = (preserve = false) => {
+  const connect = async (preserve = false) => {
     if (!pod) return
+    let ticket = ''
+    try {
+      ticket = await fetchWsTicket()
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '获取实时日志票据失败')
+      return
+    }
     closeAllWs()
     if (preserve) {
       // 实时续接：保留现有内容，把它记为"已见过"，后续只追加末位之后的新行
@@ -133,7 +152,7 @@ export default function PodLogStreamModal({ pod, onClose }: Props) {
     for (const c of targets) {
       const ws = new WebSocket(buildWsUrl(
         pod.clusterId, pod.namespace, pod.name, c, live, previous,
-        live ? LIVE_WINDOW_SECONDS : 0, DEFAULT_TAIL,
+        live ? LIVE_WINDOW_SECONDS : 0, DEFAULT_TAIL, ticket,
       ))
       wsMapRef.current.set(c, ws)
       ws.onopen = () => { openCountRef.current++; setConnected(true) }

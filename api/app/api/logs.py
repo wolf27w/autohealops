@@ -5,9 +5,9 @@ import asyncio
 import httpx
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
-from app.api.terminal import _resolve_user
 from app.core.config import settings
 from app.core.database import async_session
+from app.services import ws_ticket_service
 from app.services.logstream_client import _auth_headers
 from app.middleware.permission import require_any_user
 from app.services.es_client import es_client
@@ -174,11 +174,18 @@ async def _pump_logs(websocket: WebSocket, params: dict) -> None:
 
 @router.websocket("/ws/clusters/{cluster_id}/namespaces/{namespace}/pods/{pod_name}/logs")
 async def ws_pod_logs(websocket: WebSocket, cluster_id: int, namespace: str, pod_name: str):
-    """实时日志跟随（WS）。query: token, container, tail, previous, follow"""
-    token = websocket.query_params.get("token", "")
-    user = await _resolve_user(token)
+    """实时日志跟随（WS）。query: ticket, container, tail, previous, follow
+
+    2026-12-13 起用一次性 ticket（`?ticket=`，TTL 60s，见 ws_ticket_service）替代
+    URL 里的长期 JWT；`?token=` 已弃用（浏览器 WS 无法带 Authorization 头，故不再回退）。
+    建连后仍按 user 现有权限判定，撤权在下次连接即生效。
+    """
+    if websocket.query_params.get("token"):
+        await websocket.close(code=4001, reason="token 参数已弃用，请用 ws-ticket")
+        return
+    user = await ws_ticket_service.resolve_user(websocket.query_params.get("ticket", ""))
     if user is None:
-        await websocket.close(code=4001, reason="未认证")
+        await websocket.close(code=4001, reason="未认证或 ticket 已失效")
         return
     if not await check_cluster_permission(user, cluster_id, namespace, "read"):
         await websocket.close(code=4003, reason="无权限")

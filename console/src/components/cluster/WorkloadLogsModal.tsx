@@ -1,7 +1,7 @@
 // 工作负载聚合日志弹窗（R5 剩余）：快照 + 跟随(SSE) + 下载(gzip)
 // 数据源：
 //   快照  GET /api/v1/resources/clusters/{id}/namespaces/{ns}/workloads/{kind}/{name}/logs
-//   跟随  GET .../logs/stream（EventSource，SSE，token 走 query param）
+//   跟随  GET .../logs/stream（EventSource，SSE，2026-12-13 起用一次性 ?ticket=）
 //   下载  客户端把聚合 rows 合并成带 `[pod] ` 前缀的文本，CompressionStream 压 gzip
 // 多容器：容器下拉为多选（留空=全部），每个容器各拉一次快照 / 各开一条 SSE 合并到同一列表，
 //         多容器时行前缀额外带 `[容器]` 区分。
@@ -64,9 +64,21 @@ function pickDefaultContainer(list: string[]): string {
   return list.find((c) => !SIDECAR_NAMES.includes(c.toLowerCase())) || list[0] || ''
 }
 
-function buildStreamUrl(clusterId: number, ns: string, kind: string, name: string, container: string): string {
-  const token = localStorage.getItem('token') || ''
-  const p = new URLSearchParams({ container, token })
+/** 换一次性 SSE ticket（2026-12-13）：JWT 不再进 URL；ticket TTL 60s 且用后即删，重连需重换。 */
+async function fetchWsTicket(): Promise<string> {
+  const jwt = localStorage.getItem('token') || ''
+  const resp = await fetch('/api/v1/auth/ws-ticket', {
+    method: 'POST',
+    headers: jwt ? { Authorization: `Bearer ${jwt}` } : {},
+  })
+  const body = (await resp.json().catch(() => ({}))) as { data?: { ticket?: string }; message?: string }
+  const ticket = body?.data?.ticket
+  if (!resp.ok || !ticket) throw new Error(body?.message || '换取日志流 ticket 失败')
+  return ticket
+}
+
+function buildStreamUrl(clusterId: number, ns: string, kind: string, name: string, container: string, ticket: string): string {
+  const p = new URLSearchParams({ container, ticket })
   return `/api/v1/resources/clusters/${clusterId}/namespaces/${encodeURIComponent(ns)}/workloads/${kind}/${name}/logs/stream?${p.toString()}`
 }
 
@@ -102,6 +114,8 @@ export default function WorkloadLogsModal({ clusterId, namespace, kind, name, op
 
 
   const esMapRef = useRef<Map<string, EventSource>>(new Map())
+  // 换票/重连世代：关闭或切换容器时自增，作废掉还在换票中的待开连接
+  const followGenRef = useRef(0)
   const boxRef = useRef<HTMLPreElement | null>(null)
 
   // 留空 = 全部容器
@@ -111,6 +125,7 @@ export default function WorkloadLogsModal({ clusterId, namespace, kind, name, op
   )
 
   const closeStreams = useCallback(() => {
+    followGenRef.current += 1  // 作废待开/待重连的流
     esMapRef.current.forEach((es) => { es.onopen = null; es.close() })
     esMapRef.current.clear()
     setConnected(false)
@@ -154,6 +169,8 @@ export default function WorkloadLogsModal({ clusterId, namespace, kind, name, op
   }, [clusterId, namespace, kind, name, selected])
 
   // 开始跟随：为每个容器各开一条 SSE（SSE 先推快照，再每 2s 增量）
+  // 2026-12-13：JWT 不再进 URL —— 每个容器先 POST /auth/ws-ticket 换一次性 ticket
+  // （TTL 60s、用后即删），再拼 `?ticket=`；断线/过期时重新换票重连。
   const startFollow = useCallback((preserve = false) => {
     // 2026-11-23：开实时=从当前内容末位继续追加（不清空）；关实时=重新拉最近 200 行
     if (!preserve) setLines([])
@@ -163,8 +180,21 @@ export default function WorkloadLogsModal({ clusterId, namespace, kind, name, op
     setTruncated(false)   // 实时态没有“截断”概念，清掉快照遗留标记
     // 未选容器 → 一条流 + container=''，后端按 Pod 实际容器逐个拉取（含 sidecar）
     const targets = selected.length ? selected : ['']
-    for (const c of targets) {
-      const es = new EventSource(buildStreamUrl(clusterId, namespace, kind, name, c))
+    const gen = ++followGenRef.current
+
+    const openStream = async (c: string) => {
+      if (gen !== followGenRef.current) return
+      let ticket: string
+      try {
+        ticket = await fetchWsTicket()
+      } catch (e) {
+        message.error(String((e as Error)?.message || e))
+        if (gen === followGenRef.current) setTimeout(() => openStream(c), 3000)
+        return
+      }
+      if (gen !== followGenRef.current) return   // 换票期间已关闭/切换
+      let retried = false
+      const es = new EventSource(buildStreamUrl(clusterId, namespace, kind, name, c, ticket))
       esMapRef.current.set(c, es)
       es.onopen = () => setConnected(true)
       es.addEventListener('log', (ev) => {
@@ -187,13 +217,20 @@ export default function WorkloadLogsModal({ clusterId, namespace, kind, name, op
             const j = JSON.parse(data) as { pod?: string; error?: string }
             message.error(`[${j.pod || ''}] ${j.error || '日志流错误'}`)
           } catch { /* ignore */ }
-        } else {
-          // 断线（EventSource 会自动重连）；全部断线才标记未连接
-          const anyOpen = Array.from(esMapRef.current.values()).some((x) => x.readyState === EventSource.OPEN)
-          if (!anyOpen) setConnected(false)
+          return
         }
+        // 断线/401（ticket 已消费或超过 60s）→ 原生自动重连必失败，换新票重开
+        if (retried) return
+        retried = true
+        try { es.close() } catch { /* ignore */ }
+        if (esMapRef.current.get(c) === es) esMapRef.current.delete(c)
+        const anyOpen = Array.from(esMapRef.current.values()).some((x) => x.readyState === EventSource.OPEN)
+        if (!anyOpen) setConnected(false)
+        if (gen === followGenRef.current) setTimeout(() => openStream(c), 2000)
       })
     }
+
+    for (const c of targets) openStream(c)
   }, [clusterId, namespace, kind, name, selected, appendRows])
 
   // 容器列表

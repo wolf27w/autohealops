@@ -88,16 +88,50 @@ export default function Dashboard() {
   const [env, setEnv] = useState<string | undefined>(undefined)
 
   // 实时推送（SSE）：后端缓存代次变化（告警/工单/审批/任务变更）→ 立即刷新，5s 轮询作兜底
+  // 2026-12-13 安全整改：不再把 JWT 拼在 URL（会落网关/nginx 访问日志、浏览器历史，撤权后
+  // 也无法即时失效）。改为先用 Bearer 头换一次性 ticket（TTL 60s、用后即删）再拼 `?ticket=`；
+  // ticket 一次性 → EventSource 原生自动重连必失败，断线时这里关掉并重新换票重连。
   const qc = useQueryClient()
   useEffect(() => {
-    const t = localStorage.getItem('token')
-    if (!t) return
-    const es = new EventSource(`/api/v1/stats/dashboard/stream?token=${encodeURIComponent(t)}`)
-    es.addEventListener('dashboard', () => {
-      qc.invalidateQueries({ queryKey: ['dashboard-v3'] })
-      qc.invalidateQueries({ queryKey: ['platform-health'] })
-    })
-    return () => es.close()
+    if (!localStorage.getItem('token')) return
+    let es: EventSource | null = null
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
+    let disposed = false
+
+    const open = async () => {
+      const jwt = localStorage.getItem('token')
+      if (!jwt || disposed) return
+      try {
+        const resp = await fetch('/api/v1/auth/ws-ticket', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${jwt}` },
+        })
+        const body = (await resp.json().catch(() => ({}))) as { data?: { ticket?: string }; message?: string }
+        const ticket = body?.data?.ticket
+        if (!resp.ok || !ticket) throw new Error(body?.message || '换取 ticket 失败')
+        if (disposed) return
+        es = new EventSource(`/api/v1/stats/dashboard/stream?ticket=${encodeURIComponent(ticket)}`)
+        es.addEventListener('dashboard', () => {
+          qc.invalidateQueries({ queryKey: ['dashboard-v3'] })
+          qc.invalidateQueries({ queryKey: ['platform-health'] })
+        })
+        es.onerror = () => {
+          // ticket 已消费/过期：关掉（阻止原生重连）并换新票重开
+          try { es?.close() } catch { /* ignore */ }
+          es = null
+          if (!disposed) retryTimer = setTimeout(open, 3000)
+        }
+      } catch {
+        if (!disposed) retryTimer = setTimeout(open, 5000)
+      }
+    }
+
+    open()
+    return () => {
+      disposed = true
+      if (retryTimer) clearTimeout(retryTimer)
+      try { es?.close() } catch { /* ignore */ }
+    }
   }, [qc])
 
   // 平台健康（右上角小标，独立接口）

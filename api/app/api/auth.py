@@ -207,6 +207,21 @@ async def me(user: User = Depends(get_current_active_user)):
     }}
 
 
+@router.post("/ws-ticket")
+async def issue_ws_ticket(user: User = Depends(get_current_active_user)):
+    """签发 SSE / WebSocket 短时票据（2026-12-13 安全整改）。
+
+    EventSource / WS 无法带 Authorization 头，历史上把长期 JWT 拼在 URL（`?token=`），
+    会进网关/nginx 访问日志、浏览器历史，且撤权后无法即时失效。
+    前端改为先用 Bearer 头换一次性 ticket（TTL 60s、绑定 user、用后即删），再拼 `?ticket=`。
+    """
+    from app.services import ws_ticket_service
+
+    ticket = await ws_ticket_service.issue(user.id)
+    return {"code": 200, "message": "success",
+            "data": {"ticket": ticket, "expires_in": ws_ticket_service.WS_TICKET_TTL_SECONDS}}
+
+
 @router.get("/capabilities")
 async def capabilities(user: User = Depends(get_current_active_user)):
     """当前用户可执行动作列表（前端三视角按此控制入口）"""

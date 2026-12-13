@@ -27,6 +27,7 @@ from app.clients.executor_client import executor_client
 from app.core.database import async_session
 from app.core.security import decode_jwt
 from app.models import User
+from app.services import ws_ticket_service
 from app.services.user_permission_service import check_cluster_permission
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,7 @@ def incremental_new_lines(lines: list[str], pushed: int, last_line: str = "") ->
 # ==================== 鉴权辅助 ====================
 
 async def _resolve_user(token: str) -> User | None:
-    """从 JWT token 解析用户（SSE/EventSource 无法带 Authorization 头，token 走 query param）。"""
+    """从 JWT token 解析用户（仅用于 Bearer 头兼容路径；EventSource 的 query 鉴权已改 ticket）。"""
     if not token:
         return None
     try:
@@ -276,20 +277,26 @@ async def _stream_events(request: Request, cluster_id: int, namespace: str, kind
 
 @router.get("/clusters/{cluster_id}/namespaces/{namespace}/workloads/{kind}/{name}/logs/stream")
 async def workload_logs_stream(request: Request, cluster_id: int, namespace: str, kind: str, name: str,
-                               container: str = "", token: str = ""):
-    """聚合日志跟随（SSE）。EventSource 无法带 Authorization 头，token 走 query param
-    （同时兼容 fetch + Authorization 头）。帧：event: log / event: error / 注释心跳帧。"""
+                               container: str = "", ticket: str = ""):
+    """聚合日志跟随（SSE）。EventSource 无法带 Authorization 头 →
+
+    2026-12-13 起改用一次性 ticket（`?ticket=`，TTL 60s，见 ws_ticket_service），
+    不再接受 `?token=`（长期 JWT 进 URL 会落网关日志/浏览器历史，撤权后无法即时失效）；
+    fetch 直连场景仍兼容 Bearer 头。帧：event: log / event: error / 注释心跳帧。
+    """
     kind = _normalize_kind(kind)
     if kind not in _VALID_KINDS:
         raise HTTPException(status_code=400, detail=f"不支持的 kind：{kind or '(空)'}")
+    if request.query_params.get("token"):
+        raise HTTPException(status_code=401, detail="token 参数已弃用，请用 /api/v1/auth/ws-ticket 换取 ticket")
 
-    user = await _resolve_user(token) if token else None
-    if user is None:
+    user = await ws_ticket_service.resolve_user(ticket) if ticket else None
+    if user is None and not ticket:
         auth = request.headers.get("authorization", "")
         if auth.lower().startswith("bearer "):
             user = await _resolve_user(auth[7:].strip())
     if user is None:
-        raise HTTPException(status_code=401, detail="未认证")
+        raise HTTPException(status_code=401, detail="未认证或 ticket 已失效")
     if not await check_cluster_permission(user, cluster_id, namespace, "read"):
         raise HTTPException(status_code=403, detail="无权限访问该集群")
 

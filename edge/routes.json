@@ -448,6 +448,12 @@
     },
     {
       "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/auth/ws-ticket"
+    },
+    {
+      "methods": [
         "GET",
         "POST"
       ],
