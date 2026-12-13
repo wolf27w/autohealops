@@ -65,6 +65,7 @@ export const PLATFORM_NAV: NavGroup[] = [
       { key: '/resources/hosts', label: '主机与虚拟机', icon: 'DesktopOutlined', requiresGrant: 'host' },
       { key: '/resources/databases', label: '数据库管理', icon: 'DatabaseOutlined' },
       { key: '/resources/applications', label: '应用中心', icon: 'AppstoreOutlined' },
+      { key: '/resources/agents', label: 'Agent 接入', icon: 'ApiOutlined', minRole: 'admin' },
     ],
   },
   {
@@ -75,6 +76,7 @@ export const PLATFORM_NAV: NavGroup[] = [
       { key: '/platform/ai', label: 'AI 配置与知识库', icon: 'RobotOutlined', minRole: 'admin' },
       { key: '/platform/notifications', label: '通知配置', icon: 'NotificationOutlined', minRole: 'admin' },
           { key: '/platform/reports', label: '报表', icon: 'BarChartOutlined' },
+      { key: '/platform/audit', label: '审计日志', icon: 'AuditOutlined', minRole: 'admin' },
       { key: '/platform/settings', label: '系统设置', icon: 'SettingOutlined', minRole: 'admin' },
     ],
   },

@@ -1,6 +1,6 @@
 // 项目工作台概览：当前项目已授权资源数量 + 实时健康（活跃告警/最近诊断） + 个人待办工单与审批汇总
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Card, Col, Empty, Row, Space, Spin, Statistic, Table, Tag, Typography } from 'antd'
+import { Button, Card, Col, Empty, Row, Space, Spin, Statistic, Table, Tag, Typography, theme } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import { useProject } from '../components/ProjectContext'
 import {
@@ -53,7 +53,8 @@ const OUTCOME_LABEL: Record<string, { label: string; color: string }> = {
 
 export default function ProjectWorkspace() {
   const navigate = useNavigate()
-  const { activeProject, activeProjectId } = useProject()
+  const { token } = theme.useToken()
+  const { activeProject, activeProjectId, setViewMode } = useProject()
   const me = getCurrentUser()
   const username = me?.username || ''
   const isPlatformAdmin = me?.role === 'admin'
@@ -183,6 +184,38 @@ export default function ProjectWorkspace() {
 
   return (
     <Spin spinning={loading}>
+      {isPlatformAdmin && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            padding: '6px 12px',
+            marginBottom: 12,
+            fontSize: 12,
+            background: token.colorInfoBg,
+            border: `1px solid ${token.colorInfoBorder}`,
+            borderRadius: token.borderRadius,
+            color: token.colorTextSecondary,
+          }}
+        >
+          <span>
+            当前为项目视图，仅统计项目「{activeProject?.name || `#${activeProjectId}`}」内的授权资源、告警与诊断数据。
+          </span>
+          <Button
+            size="small"
+            type="link"
+            style={{ padding: 0, height: 'auto', fontSize: 12 }}
+            onClick={() => {
+              setViewMode('platform')
+              navigate('/dashboard')
+            }}
+          >
+            返回平台总览
+          </Button>
+        </div>
+      )}
       <Card size="small" style={{ marginBottom: 12 }}>
         <Space style={{ width: '100%', justifyContent: 'space-between' }}>
           <Space>
@@ -306,14 +339,27 @@ export default function ProjectWorkspace() {
       </Row>
 
       {readOnly ? (
-        <Card size="small">
+        <Card
+          size="small"
+          title={(
+            <Space size={6}>
+              <span>工单与审批</span>
+              <Tag color="default" bordered={false}>只读成员</Tag>
+            </Space>
+          )}
+        >
           <Typography.Text type="secondary">只读成员：工单处理与审批由项目管理员负责</Typography.Text>
         </Card>
       ) : (
         <Card
           size="small"
-          title={`我的待处理工单与审批（${(pendingTotal ?? 0) + claimTodos.length}）`}
-          extra={<Button size="small" type="link" onClick={() => navigate('/tickets')}>全部处理</Button>}
+          title={(
+            <Space size={6}>
+              <span>{`我的待处理工单与审批（${(pendingTotal ?? 0) + claimTodos.length}）`}</span>
+              {projectRole === 'manager' && <Tag color="blue" bordered={false}>项目管理员</Tag>}
+            </Space>
+          )}
+          extra={<Button size="small" type="link" onClick={() => navigate('/approvals')}>全部处理</Button>}
         >
           <Table<TodoItem>
             rowKey="key"
@@ -350,6 +396,10 @@ export default function ProjectWorkspace() {
           />
         </Card>
       )}
+
+      <div style={{ marginTop: 12, fontSize: 12, color: token.colorTextSecondary }}>
+        角色可见范围：read=查看资源/诊断/报告；operate=可诊断/操作；manager=可管理成员/审批。
+      </div>
     </Spin>
   )
 }

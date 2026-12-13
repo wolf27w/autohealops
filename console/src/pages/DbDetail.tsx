@@ -7,13 +7,14 @@ import { ArrowLeftOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-des
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { getDBConnections, collectSlowSQL, getDbApprovalPolicy, updateDbApprovalPolicy } from '../services/api'
 import type { DbApprovalPolicy } from '../services/api'
-import { isAdmin } from '../utils/auth'
 import type { ConsoleConn } from '../components/DbWorkbench'
 import DbMonitorPanel from '../components/db/DbMonitorPanel'
 import DbSlowSqlPanel from '../components/db/DbSlowSqlPanel'
 import DbAnomalyPanel from '../components/db/DbAnomalyPanel'
 import DbConsolePanel from '../components/db/DbConsolePanel'
 import DbDiagnosisPanel from '../components/db/DbDiagnosisPanel'
+import Can from '../components/Can'
+import { useCapabilities } from '../hooks/useCapabilities'
 
 // 数据库实例（后端 GET /db-connections 返回字段）
 interface DbConn extends ConsoleConn {
@@ -61,7 +62,8 @@ function DbApprovalPolicyPanel({ connId }: { connId: number }) {
   const [policy, setPolicy] = useState<DbApprovalPolicy | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const editable = isAdmin()
+  const { can } = useCapabilities()
+  const editable = can('platform:*')
 
   useEffect(() => {
     let mounted = true
@@ -113,11 +115,12 @@ function DbApprovalPolicyPanel({ connId }: { connId: number }) {
         ))}
       </div>
       <div style={{ marginTop: 24 }}>
-        {editable ? (
+        <Can
+          action="platform:*"
+          fallback={<span style={{ color: '#8c8c8c', fontSize: 12 }}>仅管理员/项目管理员可修改</span>}
+        >
           <Button type="primary" loading={saving} onClick={save}>保存</Button>
-        ) : (
-          <span style={{ color: '#8c8c8c', fontSize: 12 }}>仅管理员/项目管理员可修改</span>
-        )}
+        </Can>
       </div>
     </Card>
   )
@@ -253,8 +256,10 @@ export default function DbDetail() {
         <Tag color={status.color}>{status.label}</Tag>
         <span style={{ color: '#8c8c8c', fontSize: 12 }}>{conn.host}{conn.port ? `:${conn.port}` : ''}</span>
         <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
-        {from !== 'conn' && isAdmin() && conn.source !== 'agent' && (
-          <Button size="small" loading={collecting} onClick={doCollect}>立即采集</Button>
+        {from !== 'conn' && conn.source !== 'agent' && (
+          <Can action="platform:*">
+            <Button size="small" loading={collecting} onClick={doCollect}>立即采集</Button>
+          </Can>
         )}
         {from !== 'conn' && (
           <Button size="small" type="primary" ghost icon={<ThunderboltOutlined />} onClick={() => setTab('diagnosis')}>

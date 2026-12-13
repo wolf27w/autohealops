@@ -1,4 +1,3 @@
-import { isAdmin } from '../utils/auth'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
@@ -28,6 +27,7 @@ import {
 import type { AxiosRequestConfig } from 'axios'
 import api from '../services/api'
 import { useProject } from '../components/ProjectContext'
+import Can from '../components/Can'
 
 const { Title, Text } = Typography
 
@@ -132,8 +132,8 @@ function renderStatusTag(status?: string | null) {
 }
 
 export default function CodeSecurity() {
-  const canManageRepo = isAdmin() && useProject().viewMode !== 'project'
   const { viewMode, activeProjectId, activeProject, projects } = useProject()
+  const canManageRepoInView = viewMode !== 'project'
   const [activeTab, setActiveTab] = useState<'repos' | 'tasks'>('repos')
 
   const [repos, setRepos] = useState<CodeRepository[]>([])
@@ -353,7 +353,7 @@ export default function CodeSecurity() {
           >
             发起任务
           </Button>
-          {canManageRepo && (<Popconfirm
+          {canManageRepoInView && (<Can action="platform:*"><Popconfirm
             title="确认删除该代码仓库？"
             description="删除后无法恢复，请确认。"
             okText="删除"
@@ -364,7 +364,7 @@ export default function CodeSecurity() {
             <Button type="link" size="small" danger icon={<DeleteOutlined />}>
               删除
             </Button>
-          </Popconfirm>)}
+          </Popconfirm></Can>)}
         </Space>
       ),
     },
@@ -474,10 +474,12 @@ export default function CodeSecurity() {
               刷新
             </Button>
             {activeTab === 'repos' ? (
-              canManageRepo ? (
-                <Button type="primary" icon={<PlusOutlined />} onClick={openAddRepoModal}>
-                  添加仓库
-                </Button>
+              canManageRepoInView ? (
+                <Can action="platform:*">
+                  <Button type="primary" icon={<PlusOutlined />} onClick={openAddRepoModal}>
+                    添加仓库
+                  </Button>
+                </Can>
               ) : null
             ) : (
               <Button

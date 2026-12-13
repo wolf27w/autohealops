@@ -11,9 +11,9 @@ import {
   getDBConnections, createDBConnection, updateDBConnection,
   deleteDBConnection, testDBConnection, collectSlowSQL, listDbGroups, getProjectResources,
 } from '../services/api'
-import { isAdmin } from '../utils/auth'
 import { ENV_OPTIONS } from '../utils/env'
 import { useProject } from '../components/ProjectContext'
+import Can from '../components/Can'
 import DbBatchDiagnoseModal, { type BatchDiagTarget } from '../components/db/DbBatchDiagnoseModal'
 
 // 本地行类型：后端返回字段（types.ts 里的 DBConnection 未覆盖这些，这里补全）
@@ -51,7 +51,6 @@ function fmtTime(s?: string): string {
 
 export default function DbResourceList() {
   const navigate = useNavigate()
-  const admin = isAdmin()
   const { viewMode, activeProjectId } = useProject()
   const [conns, setConns] = useState<DbRow[]>([])
   const [groups, setGroups] = useState<{ id: number; name: string }[]>([])
@@ -279,13 +278,13 @@ export default function DbResourceList() {
                 <MenuItem onClick={() => navigate(`/resources/databases/${r.id}?from=list&tab=approval-policy`)}>审核</MenuItem>
                 <div style={{ height: 1, background: '#f0f0f0', margin: '4px 0' }} />
                 <MenuItem onClick={() => testConn(r)}>测试连接</MenuItem>
-                {admin && <MenuItem onClick={() => openModal(r)}>编辑</MenuItem>}
-                {admin && <MenuItem onClick={() => doCollect(r)}>立即采集</MenuItem>}
-                {admin && (
+                <Can action="platform:*"><MenuItem onClick={() => openModal(r)}>编辑</MenuItem></Can>
+                <Can action="platform:*"><MenuItem onClick={() => doCollect(r)}>立即采集</MenuItem></Can>
+                <Can action="platform:*">
                   <Popconfirm title="删除该数据库？" okText="删除" okButtonProps={{ danger: true }} onConfirm={() => del(r)}>
                     <MenuItem danger>删除</MenuItem>
                   </Popconfirm>
-                )}
+                </Can>
               </div>
             )}
           >
@@ -305,7 +304,7 @@ export default function DbResourceList() {
         >
           批量诊断{selectedKeys.length > 0 ? `（${selectedKeys.length}）` : ''}
         </Button>
-        {admin && <Button type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>添加数据库</Button>}
+        <Can action="platform:*"><Button type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>添加数据库</Button></Can>
         <Button icon={<ReloadOutlined />} onClick={() => { load(); loadGroups() }}>刷新</Button>
       </Space>}>
         <>
@@ -334,7 +333,7 @@ export default function DbResourceList() {
                 <div style={{ fontWeight: 600, marginBottom: 8 }}>两种接入方式：</div>
                 <div style={{ marginBottom: 6 }}>① <b>手动纳管</b>：填写连接信息（主机 / 端口 / 账号密码）后，平台定时采集指标与慢 SQL、生成巡检报告。</div>
                 <div style={{ marginBottom: 12 }}>② <b>集群 Agent 自动上报</b>：部署集群 Agent 后，平台自动发现并纳管集群内的数据库实例。</div>
-                {admin && <Button type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>添加数据库</Button>}
+                <Can action="platform:*"><Button type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>添加数据库</Button></Can>
               </div>
             </Empty>
           ) : (

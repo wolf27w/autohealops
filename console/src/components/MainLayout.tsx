@@ -1,7 +1,7 @@
 // 主布局：Sider 菜单 + Header + Content（全屏 + 现代配色）
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Layout, Menu, Dropdown, Avatar, Space, Badge, Popover, Button, List, Empty, Tabs, theme, AutoComplete, Input, Select, Segmented, message } from 'antd'
+import { Layout, Menu, Dropdown, Avatar, Space, Badge, Popover, Button, List, Empty, Tabs, theme, AutoComplete, Input, Select, Segmented, Tag, message } from 'antd'
 import type { MenuProps } from 'antd'
 import {
   DashboardOutlined, ClusterOutlined, AlertOutlined, WarningOutlined,
@@ -310,19 +310,32 @@ export default function MainLayout() {
               />
             )}
             {viewMode === 'project' && (
-              <Select
-                size="small"
-                showSearch
-                optionFilterProp="label"
-                placeholder="选择项目"
-                style={{ width: 180 }}
-                value={activeProjectId ?? undefined}
-                onChange={(pid: number) => {
-                  setActiveProjectId(pid)
-                  navigate('/dashboard')
-                }}
-                options={projects.map((p) => ({ value: p.id, label: p.name }))}
-              />
+              <>
+                <Select
+                  size="small"
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="选择项目"
+                  style={{ width: 180 }}
+                  value={activeProjectId ?? undefined}
+                  onChange={(pid: number) => {
+                    setActiveProjectId(pid)
+                    navigate('/dashboard')
+                  }}
+                  options={projects.map((p) => ({ value: p.id, label: p.name }))}
+                />
+                {activeProject && (
+                  <Tag
+                    color={projectRole === 'manager' ? 'green' : projectRole === 'operate' ? 'blue' : 'default'}
+                    style={{ marginInlineEnd: 0 }}
+                  >
+                    {projectRole === 'manager' ? '项目管理员' : projectRole === 'operate' ? '运维成员' : '只读成员'}
+                  </Tag>
+                )}
+              </>
+            )}
+            {viewMode === 'platform' && isPlatformAdmin && (
+              <Tag color="green" style={{ marginInlineEnd: 0 }}>平台管理员</Tag>
             )}
             <AutoComplete
               value={searchVal}
