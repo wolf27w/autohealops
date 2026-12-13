@@ -1,13 +1,13 @@
 // 统一工单与审批工作台（单表合并）：统计概览 + 审批单 & 系统工单统一列表 + 草稿箱 + 统一发起入口
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Button, Card, Col, Descriptions, Divider, Drawer, Input, List, Modal, Row, Segmented, Select, Space, Statistic, Table, Tag, message,
+  Button, Card, Col, Descriptions, Divider, Drawer, Input, List, Modal, Popconfirm, Row, Segmented, Select, Space, Statistic, Table, Tag, message,
 } from 'antd'
 import type { ApprovalSummary } from '../services/api'
 import type { ColumnsType } from 'antd/es/table'
 import api, {
-  addTicketComment, assignTicket, cancelApproval, decideApproval, executeApproval, getApprovalDetail, getApprovalSummary, getProjectUsers, getTicket, getTickets, getUsers,
-  listApprovalCenter, listApprovalProjects, updateTicket, getRequests,
+  addTicketComment, approveDbApproval, assignTicket, cancelApproval, decideApproval, executeApproval, getApprovalDetail, getApprovalSummary, getProjectUsers, getTicket, getTickets, getUsers,
+  listApprovalCenter, listApprovalProjects, rejectDbApproval, updateTicket, getRequests,
 } from '../services/api'
 import type {
   ApprovalDetailData, ApprovalListItem, ApprovalProjectBrief, Ticket, TicketDetail,
@@ -80,8 +80,12 @@ export default function ApprovalHub() {
   const [year, setYear] = useState<number>(() => new Date().getFullYear())
   const [kindFilter, setKindFilter] = useState<KindFilter>('')
   // 数据库审核单（并入本页，替代原「待办中心」）
-  const [dbRows, setDbRows] = useState<{ id: number; code: string; title: string; status_label: string; actor: string; created_at: string; link: string }[]>([])
+  const [dbRows, setDbRows] = useState<{ id: number; code: string; title: string; status: string; status_label: string; actor: string; created_at: string; link: string }[]>([])
   const [dbLoading, setDbLoading] = useState(false)
+  const [dbActing, setDbActing] = useState<number | null>(null)
+  const [dbRejectModal, setDbRejectModal] = useState<{ id: number; code: string } | null>(null)
+  const [dbRejectReason, setDbRejectReason] = useState('')
+  const [dbRejecting, setDbRejecting] = useState(false)
   const [projectId, setProjectId] = useState<number | undefined>()
 
   const [applyOpen, setApplyOpen] = useState(false)
@@ -233,14 +237,47 @@ export default function ApprovalHub() {
       && (r.rawTicket?.assignee_scope || '') === 'project').length,
   }), [summary, yearRows])
 
-  useEffect(() => {
-    if (kindFilter !== 'db_approval') return
+  const fetchDbRows = useCallback(() => {
     setDbLoading(true)
     getRequests({ kind: 'db_approval', page_size: 100 })
       .then((d) => setDbRows((d?.items ?? []) as never))
       .catch(() => {})
       .finally(() => setDbLoading(false))
-  }, [kindFilter])
+  }, [])
+
+  useEffect(() => {
+    if (kindFilter !== 'db_approval') return
+    fetchDbRows()
+  }, [kindFilter, fetchDbRows])
+
+  const handleDbApprove = async (id: number) => {
+    setDbActing(id)
+    try {
+      await approveDbApproval(id, { execute_mode: 'immediate' })
+      message.success('已通过，变更将立即执行')
+      fetchDbRows()
+    } catch (e: unknown) {
+      message.error(e instanceof Error ? e.message : '操作失败')
+    } finally {
+      setDbActing(null)
+    }
+  }
+
+  const handleDbRejectSubmit = async () => {
+    if (!dbRejectModal) return
+    setDbRejecting(true)
+    try {
+      await rejectDbApproval(dbRejectModal.id, dbRejectReason.trim())
+      message.success('已驳回')
+      setDbRejectModal(null)
+      setDbRejectReason('')
+      fetchDbRows()
+    } catch (e: unknown) {
+      message.error(e instanceof Error ? e.message : '操作失败')
+    } finally {
+      setDbRejecting(false)
+    }
+  }
 
   const visibleRows = useMemo(() => {
     return yearRows.filter((r) => {
@@ -521,8 +558,29 @@ export default function ApprovalHub() {
               { title: '申请人', dataIndex: 'actor', width: 120 },
               { title: '时间', dataIndex: 'created_at', width: 170, render: (v: string) => v ? v.slice(0, 19) : '-' },
               {
-                title: '操作', width: 90,
-                render: (_: unknown, r: { link: string }) => <a href={r.link}>去处理</a>,
+                title: '操作', width: 220,
+                render: (_: unknown, r: { id: number; code: string; status: string; link: string }) => (
+                  <Space size={4} wrap>
+                    {r.status === 'pending' && (
+                      <>
+                        <Popconfirm
+                          title="确认通过该数据库审核单？"
+                          description="通过后将立即执行变更。"
+                          okText="确认通过"
+                          cancelText="取消"
+                          onConfirm={() => handleDbApprove(r.id)}
+                        >
+                          <Button size="small" type="primary" loading={dbActing === r.id}>通过</Button>
+                        </Popconfirm>
+                        <Button
+                          size="small" danger
+                          onClick={() => { setDbRejectReason(''); setDbRejectModal({ id: r.id, code: r.code }) }}
+                        >驳回</Button>
+                      </>
+                    )}
+                    <a href={r.link}>{r.status === 'pending' ? '去处理' : '详情'}</a>
+                  </Space>
+                ),
               },
             ]}
           />
@@ -646,6 +704,24 @@ export default function ApprovalHub() {
           value={decideComment}
           onChange={(e) => setDecideComment(e.target.value)}
           placeholder="填写审批意见（可选）"
+        />
+      </Modal>
+
+      {/* 数据库审核单驳回弹窗 */}
+      <Modal
+        title={`驳回数据库审核单 ${dbRejectModal?.code || ''}`}
+        open={dbRejectModal !== null}
+        onOk={handleDbRejectSubmit}
+        onCancel={() => setDbRejectModal(null)}
+        confirmLoading={dbRejecting}
+        okText="确认驳回"
+        okButtonProps={{ danger: true }}
+      >
+        <Input.TextArea
+          rows={3}
+          value={dbRejectReason}
+          onChange={(e) => setDbRejectReason(e.target.value)}
+          placeholder="填写驳回理由（可选）"
         />
       </Modal>
 
