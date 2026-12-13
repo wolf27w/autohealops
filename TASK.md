@@ -14,7 +14,7 @@
 ### 后续（不在本轮）
 - [x] B1：A1 剩余单维度 `visible_*` 已迁移 12 个模块（alerts/approvals/on_duty/clusters/code_security/db_diagnosis/stats/release/timeline/eval/trace/agent_endpoints）；`runs` 保留独立实现（其可见项目=直接项目 ∪ 直连集群关联项目，与 visible_scope 口径不同）
 - [x] F6：深色模式第一轮（侧栏/菜单/集群侧栏/卡片/文本色 token 化；浅色硬编码 239 处改 CSS 变量；CDP 实测 dashboard 背景 rgb(14,20,18)）
-- [x] F8：移动端基础可用（<768px 侧栏改抽屉、表格横滚、弹窗不超屏、头部精简；CDP 实测 375px 登录/仪表盘 scrollWidth=375，抽屉可打开）
+- [x] F8：移动端基础可用（<768px 侧栏改抽屉、表格横滚、弹窗不超屏、头部精简；CDP 实测 375px 登录/仪表盘 scrollWidth=375，抽屉可打开；告警页仅保留 5 个关键列、审批页保留 3 个关键列，均无横向溢出）
 - [ ] B6：日志轮转已有 `scripts/rotate_logs.sh`，是否接系统 cron 需老板授权
 - [ ] B7：IM 告警群已按项目 `notify_config_id` 路由，审批走项目流程；无新增缺口
 
