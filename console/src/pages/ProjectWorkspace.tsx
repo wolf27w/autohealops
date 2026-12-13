@@ -1,5 +1,6 @@
-// 项目工作台概览：当前项目已授权资源数量 + 实时健康（活跃告警/最近诊断） + 个人待办工单与审批汇总
-import { useEffect, useMemo, useState } from 'react'
+// 项目工作台：同一页面壳 + 按角色（manager / operate / read）装配模块
+// 角色不再拆三个页面，模块顺序与可见性由 ROLE_MODULES 决定
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, Card, Col, Empty, Row, Space, Spin, Statistic, Table, Tag, Typography, theme } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import { useProject } from '../components/ProjectContext'
@@ -13,6 +14,22 @@ import type {
 import { getCurrentUser } from '../utils/auth'
 const PENDING_APPROVAL = new Set(['pending', 'approved', 'executing', 'failed'])
 const PENDING_TICKET = new Set(['open', 'processing', 'pending', 'in_progress', 'pending_approval'])
+
+type WorkspaceRole = 'manager' | 'operate' | 'read'
+type WorkspaceModule = 'coverage' | 'alerts' | 'runs' | 'queues' | 'adminTools' | 'requestHelp'
+
+// 角色 → 模块配置（唯一差异来源）
+const ROLE_MODULES: Record<WorkspaceRole, WorkspaceModule[]> = {
+  manager: ['coverage', 'alerts', 'runs', 'queues', 'adminTools'],
+  operate: ['coverage', 'alerts', 'runs', 'queues'],
+  read: ['coverage', 'alerts', 'runs', 'requestHelp'],
+}
+
+const ROLE_META: Record<WorkspaceRole, { label: string; color: string }> = {
+  manager: { label: '项目管理员', color: 'blue' },
+  operate: { label: '运维成员', color: 'cyan' },
+  read: { label: '只读成员', color: 'default' },
+}
 
 interface TodoItem {
   key: string
@@ -51,6 +68,14 @@ const OUTCOME_LABEL: Record<string, { label: string; color: string }> = {
   in_progress: { label: '诊断中', color: 'processing' },
 }
 
+const SECTION_STYLE = { marginBottom: 12, boxShadow: 'none' } as const
+
+function formatClock(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+}
+
 export default function ProjectWorkspace() {
   const navigate = useNavigate()
   const { token } = theme.useToken()
@@ -58,11 +83,22 @@ export default function ProjectWorkspace() {
   const me = getCurrentUser()
   const username = me?.username || ''
   const isPlatformAdmin = me?.role === 'admin'
-  // 普通用户只读态：平台管理员以外、项目角色为 read 时，仅可读取项目内信息（2026-12-12）
   const projectRole = activeProject?.my_role
-  const readOnly = !isPlatformAdmin && projectRole === 'read'
+
+  // 角色判定：平台管理员按 manager 处理；其余按项目角色，未知一律 read
+  const role: WorkspaceRole = isPlatformAdmin
+    ? 'manager'
+    : projectRole === 'manager'
+      ? 'manager'
+      : projectRole === 'operate'
+        ? 'operate'
+        : 'read'
+  const readOnly = role === 'read'
+  const modules = ROLE_MODULES[role]
+  const roleMeta = ROLE_META[role]
 
   const [loading, setLoading] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState('')
   const [resources, setResources] = useState<ProjectResources | null>(null)
   const [hosts, setHosts] = useState<ProjectHostBinding[]>([])
   const [apps, setApps] = useState<ProjectAppBinding[]>([])
@@ -87,6 +123,7 @@ export default function ProjectWorkspace() {
       setRecentRuns([])
       setPendingTotal(null)
       setClaimable([])
+      setLastUpdated('')
       return
     }
     let alive = true
@@ -117,7 +154,10 @@ export default function ProjectWorkspace() {
       setPendingTotal(sumRes ? sumRes.pending : null)
       setClaimable(claimRes?.items || [])
     }).finally(() => {
-      if (alive) setLoading(false)
+      if (alive) {
+        setLoading(false)
+        setLastUpdated(formatClock())
+      }
     })
     return () => { alive = false }
   }, [activeProjectId, readOnly])
@@ -131,7 +171,6 @@ export default function ProjectWorkspace() {
   const dbCount = (resources?.db || []).length
   const hostCount = hosts.length
   const appCount = apps.length
-  const hasAnyResource = clusterCount > 0 || dbCount > 0 || hostCount > 0 || appCount > 0
 
   // 个人待办汇总（本项目未完成审批 + 与自己相关的未完成工单）
   const myTodos: TodoItem[] = useMemo(() => {
@@ -174,12 +213,207 @@ export default function ProjectWorkspace() {
     createdAt: t.created_at || '',
   })), [claimable])
 
+  // 队列：manager 合并「待我审批 + 待认领 + 我提交/处理中」；operate 仅与自己相关
+  const queueItems = useMemo(() => {
+    const merged = role === 'manager' ? [...claimTodos, ...myTodos] : myTodos
+    const seen = new Set<string>()
+    return merged.filter((item) => {
+      if (seen.has(item.code)) return false
+      seen.add(item.code)
+      return true
+    }).slice(0, 10)
+  }, [role, claimTodos, myTodos])
+
   if (!activeProjectId) {
     return (
       <Card>
         <Empty description="请在顶部选择一个项目查看授权资源与个人待办" />
       </Card>
     )
+  }
+
+  const coverageItems = [
+    { key: 'cluster', title: '授权集群', value: clusterCount, path: '/clusters' },
+    { key: 'db', title: '授权数据库', value: dbCount, path: '/resources/databases' },
+    { key: 'host', title: '授权虚拟机', value: hostCount, path: '/resources/hosts' },
+    { key: 'app', title: '授权应用', value: appCount, path: '/resources/applications' },
+  ]
+
+  const renderModule = (module: WorkspaceModule): ReactNode => {
+    switch (module) {
+      case 'coverage':
+        return (
+          <Row gutter={[12, 12]} style={{ marginBottom: 12 }} key="coverage">
+            {coverageItems.map((item) => (
+              <Col xs={12} sm={6} key={item.key}>
+                <Card
+                  size="small"
+                  onClick={readOnly ? undefined : () => navigate(item.path)}
+                  style={{ height: '100%', boxShadow: 'none', cursor: readOnly ? 'default' : 'pointer' }}
+                >
+                  <Statistic
+                    title={item.title}
+                    value={item.value}
+                    valueStyle={{ fontVariantNumeric: 'tabular-nums' }}
+                  />
+                </Card>
+              </Col>
+            ))}
+          </Row>
+        )
+
+      case 'alerts':
+        return (
+          <Card
+            key="alerts"
+            size="small"
+            style={SECTION_STYLE}
+            title={`本项目活跃告警（${activeAlertTotal}）`}
+            extra={<Button size="small" type="link" onClick={() => navigate('/alerts/handling')}>全部告警</Button>}
+          >
+            <Table<Alert>
+              rowKey="id"
+              size="small"
+              pagination={false}
+              dataSource={activeAlerts}
+              locale={{ emptyText: '当前无活跃告警' }}
+              columns={[
+                {
+                  title: '级别', dataIndex: 'severity', width: 76,
+                  render: (v: string) => <Tag color={SEVERITY_COLOR[v] || 'default'}>{v}</Tag>,
+                },
+                { title: '资源', dataIndex: 'resource_name', ellipsis: true },
+                { title: '故障类型', dataIndex: 'fault_type', width: 140, ellipsis: true },
+                {
+                  title: '操作', key: 'op', width: 68,
+                  render: () => (
+                    <Button size="small" type="link" onClick={() => navigate('/alerts/handling')}>
+                      {readOnly ? '查看' : '处理'}
+                    </Button>
+                  ),
+                },
+              ]}
+            />
+          </Card>
+        )
+
+      case 'runs':
+        return (
+          <Card
+            key="runs"
+            size="small"
+            style={SECTION_STYLE}
+            title="最近诊断记录"
+            extra={<Button size="small" type="link" onClick={() => navigate('/diagnose/insights')}>全部诊断</Button>}
+          >
+            <Table<Run>
+              rowKey="id"
+              size="small"
+              pagination={false}
+              dataSource={recentRuns}
+              locale={{ emptyText: '暂无诊断记录' }}
+              columns={[
+                {
+                  title: '对象', key: 'obj', ellipsis: true,
+                  render: (_: unknown, r: Run) => r.object_name || r.title || `Run #${r.id}`,
+                },
+                {
+                  title: '结论/状态', key: 'outcome', width: 100,
+                  render: (_: unknown, r: Run) => {
+                    const m = OUTCOME_LABEL[r.outcome || ''] || { label: r.status || '-', color: 'default' }
+                    return <Tag color={m.color}>{m.label}</Tag>
+                  },
+                },
+                {
+                  title: '操作', key: 'op', width: 68,
+                  render: (_: unknown, r: Run) => (
+                    <Button size="small" type="link" onClick={() => navigate(`/runs/${r.id}`)}>详情</Button>
+                  ),
+                },
+              ]}
+            />
+          </Card>
+        )
+
+      case 'queues':
+        return (
+          <Card
+            key="queues"
+            size="small"
+            style={SECTION_STYLE}
+            title={role === 'manager'
+              ? `待办队列（待我审批 ${pendingTotal ?? 0} · 待认领 ${claimTodos.length} · 我提交/处理中 ${myTodos.length}）`
+              : `我的待办（${myTodos.length}）`}
+            extra={<Button size="small" type="link" onClick={() => navigate('/approvals')}>全部处理</Button>}
+          >
+            <Table<TodoItem>
+              rowKey="key"
+              size="small"
+              pagination={false}
+              dataSource={queueItems}
+              locale={{ emptyText: '当前没有待处理的工单或审批' }}
+              columns={[
+                { title: '单号', dataIndex: 'code', width: 130 },
+                {
+                  title: '类型', dataIndex: 'kind', width: 95,
+                  render: (v: string) => (
+                    <Tag color={v === 'approval' ? 'blue' : 'purple'}>
+                      {v === 'approval' ? '审批单' : '系统工单'}
+                    </Tag>
+                  ),
+                },
+                { title: '事项', dataIndex: 'title', ellipsis: true },
+                {
+                  title: '状态', dataIndex: 'status', width: 95,
+                  render: (v: string) => {
+                    const m = STATUS_LABEL[v] || { label: v, color: 'default' }
+                    return <Tag color={m.color}>{m.label}</Tag>
+                  },
+                },
+                { title: '时间', dataIndex: 'createdAt', width: 170 },
+                {
+                  title: '操作', key: 'op', width: 80,
+                  render: () => (
+                    <Button size="small" type="link" onClick={() => navigate('/approvals')}>去处理</Button>
+                  ),
+                },
+              ]}
+            />
+          </Card>
+        )
+
+      case 'adminTools':
+        return (
+          <Card key="adminTools" size="small" style={SECTION_STYLE} title="管理员工具">
+            <Space wrap size={8}>
+              <Button size="small" onClick={() => navigate('/projects/members')}>成员管理</Button>
+              <Button size="small" onClick={() => navigate('/approvals')}>工单与审批</Button>
+              <Button size="small" onClick={() => navigate('/resources/db-sync')}>数据库同步</Button>
+              <Button size="small" onClick={() => navigate('/resources/vm-apps')}>虚拟机应用</Button>
+              <Button size="small" onClick={() => navigate('/code-security')}>代码与安全</Button>
+              <Button size="small" onClick={() => navigate('/alerts/on-duty')}>项目排班</Button>
+            </Space>
+          </Card>
+        )
+
+      case 'requestHelp':
+        return (
+          <Card key="requestHelp" size="small" style={SECTION_STYLE} title="需要变更或处理？">
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
+              <Typography.Text type="secondary">
+                只读成员仅可查看。如需变更资源、处理告警或申请权限，请提交工单，由项目管理员跟进。
+              </Typography.Text>
+              <Space wrap size={8}>
+                <Button size="small" type="primary" onClick={() => navigate('/approvals')}>提交工单</Button>
+                <Button size="small" onClick={() => navigate('/approvals')}>查看申请记录</Button>
+              </Space>
+            </Space>
+          </Card>
+        )
+
+      default:
+        return null
+    }
   }
 
   return (
@@ -216,12 +450,14 @@ export default function ProjectWorkspace() {
           </Button>
         </div>
       )}
-      <Card size="small" style={{ marginBottom: 12 }}>
-        <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-          <Space>
+
+      <Card size="small" style={SECTION_STYLE}>
+        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
+          <Space wrap size={8}>
             <Typography.Title level={5} style={{ margin: 0 }}>
               项目：{activeProject?.name || `#${activeProjectId}`}
             </Typography.Title>
+            <Tag color={roleMeta.color} bordered={false}>{roleMeta.label}</Tag>
             {activeAlertTotal > 0 ? (
               <Tag color="red" style={{ cursor: 'pointer' }} onClick={() => navigate('/alerts/handling')}>
                 {activeAlertTotal} 条活跃告警
@@ -229,202 +465,25 @@ export default function ProjectWorkspace() {
             ) : (
               <Tag color="green">运行正常</Tag>
             )}
-            <Tag color={projectRole === 'manager' ? 'blue' : 'default'} bordered={false}>
-              {projectRole === 'manager' ? '项目管理员' : projectRole === 'operate' ? '运维成员' : '只读成员'}
-            </Tag>
+            <Typography.Text
+              type="secondary"
+              style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+            >
+              最后更新 {lastUpdated || '--:--:--'}
+            </Typography.Text>
           </Space>
           <Space>
             <Button size="small" onClick={() => navigate('/diagnose/insights')}>查看诊断</Button>
-            {readOnly ? (
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>只读成员仅可查看</Typography.Text>
-            ) : (
+            {role !== 'read' && (
               <Button type="primary" size="small" onClick={() => navigate('/approvals')}>
-                进入工单与审批
+                工单与审批
               </Button>
             )}
           </Space>
         </Space>
       </Card>
 
-      {hasAnyResource && (
-        <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
-          {clusterCount > 0 && (
-            <Col xs={12} sm={6}>
-              <Card size="small" hoverable onClick={() => navigate('/clusters')}>
-                <Statistic title="授权集群" value={clusterCount} />
-              </Card>
-            </Col>
-          )}
-          {dbCount > 0 && (
-            <Col xs={12} sm={6}>
-              <Card size="small" hoverable onClick={() => navigate('/resources/databases')}>
-                <Statistic title="授权数据库" value={dbCount} />
-              </Card>
-            </Col>
-          )}
-          {hostCount > 0 && (
-            <Col xs={12} sm={6}>
-              <Card size="small" hoverable onClick={() => navigate('/resources/hosts')}>
-                <Statistic title="授权虚拟机" value={hostCount} />
-              </Card>
-            </Col>
-          )}
-          {appCount > 0 && (
-            <Col xs={12} sm={6}>
-              <Card size="small" hoverable onClick={() => navigate('/resources/applications')}>
-                <Statistic title="授权应用" value={appCount} />
-              </Card>
-            </Col>
-          )}
-        </Row>
-      )}
-
-      <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
-        <Col xs={24} lg={12}>
-          <Card
-            size="small"
-            title={`本项目活跃告警（${activeAlertTotal}）`}
-            extra={<Button size="small" type="link" onClick={() => navigate('/alerts/handling')}>全部告警</Button>}
-          >
-            <Table<Alert>
-              rowKey="id"
-              size="small"
-              pagination={false}
-              dataSource={activeAlerts}
-              locale={{ emptyText: '当前无活跃告警' }}
-              columns={[
-                {
-                  title: '级别', dataIndex: 'severity', width: 76,
-                  render: (v: string) => <Tag color={SEVERITY_COLOR[v] || 'default'}>{v}</Tag>,
-                },
-                { title: '资源', dataIndex: 'resource_name', ellipsis: true },
-                { title: '故障类型', dataIndex: 'fault_type', width: 140, ellipsis: true },
-                {
-                  title: '操作', key: 'op', width: 68,
-                  render: () => (
-                    <Button size="small" type="link" onClick={() => navigate('/alerts/handling')}>查看</Button>
-                  ),
-                },
-              ]}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} lg={12}>
-          <Card
-            size="small"
-            title="最近诊断记录"
-            extra={<Button size="small" type="link" onClick={() => navigate('/diagnose/insights')}>全部诊断</Button>}
-          >
-            <Table<Run>
-              rowKey="id"
-              size="small"
-              pagination={false}
-              dataSource={recentRuns}
-              locale={{ emptyText: '暂无诊断记录' }}
-              columns={[
-                {
-                  title: '对象', key: 'obj', ellipsis: true,
-                  render: (_: unknown, r: Run) => r.object_name || r.title || `Run #${r.id}`,
-                },
-                {
-                  title: '结论/状态', key: 'outcome', width: 100,
-                  render: (_: unknown, r: Run) => {
-                    const m = OUTCOME_LABEL[r.outcome || ''] || { label: r.status || '-', color: 'default' }
-                    return <Tag color={m.color}>{m.label}</Tag>
-                  },
-                },
-                {
-                  title: '操作', key: 'op', width: 68,
-                  render: (_: unknown, r: Run) => (
-                    <Button size="small" type="link" onClick={() => navigate(`/runs/${r.id}`)}>详情</Button>
-                  ),
-                },
-              ]}
-            />
-          </Card>
-        </Col>
-      </Row>
-
-      {!readOnly && (
-        <Card
-          size="small"
-          title={(
-            <Space size={6}>
-              <span>项目管理员工作区</span>
-              <Tag color="blue" bordered={false}>manager</Tag>
-            </Space>
-          )}
-          style={{ marginBottom: 12 }}
-        >
-          <Space wrap size={8}>
-            <Button size="small" onClick={() => navigate('/projects/members')}>成员管理</Button>
-            <Button size="small" onClick={() => navigate('/approvals')}>工单与审批</Button>
-            <Button size="small" onClick={() => navigate('/resources/db-sync')}>数据库同步</Button>
-            <Button size="small" onClick={() => navigate('/resources/vm-apps')}>虚拟机应用</Button>
-            <Button size="small" onClick={() => navigate('/code-security')}>代码与安全</Button>
-            <Button size="small" onClick={() => navigate('/alerts/on-duty')}>项目排班</Button>
-          </Space>
-        </Card>
-      )}
-
-      {readOnly ? (
-        <Card
-          size="small"
-          title={(
-            <Space size={6}>
-              <span>工单与审批</span>
-              <Tag color="default" bordered={false}>只读成员</Tag>
-            </Space>
-          )}
-        >
-          <Typography.Text type="secondary">只读成员：工单处理与审批由项目管理员负责</Typography.Text>
-        </Card>
-      ) : (
-        <Card
-          size="small"
-          title={(
-            <Space size={6}>
-              <span>{`我的待处理工单与审批（${(pendingTotal ?? 0) + claimTodos.length}）`}</span>
-              {projectRole === 'manager' && <Tag color="blue" bordered={false}>项目管理员</Tag>}
-            </Space>
-          )}
-          extra={<Button size="small" type="link" onClick={() => navigate('/approvals')}>全部处理</Button>}
-        >
-          <Table<TodoItem>
-            rowKey="key"
-            size="small"
-            pagination={false}
-            dataSource={[...claimTodos, ...myTodos].slice(0, 10)}
-            locale={{ emptyText: '当前没有待处理的工单或审批' }}
-            columns={[
-              { title: '单号', dataIndex: 'code', width: 130 },
-              {
-                title: '类型', dataIndex: 'kind', width: 95,
-                render: (v: string) => (
-                  <Tag color={v === 'approval' ? 'blue' : 'purple'}>
-                    {v === 'approval' ? '审批单' : '系统工单'}
-                  </Tag>
-                ),
-              },
-              { title: '事项', dataIndex: 'title', ellipsis: true },
-              {
-                title: '状态', dataIndex: 'status', width: 95,
-                render: (v: string) => {
-                  const m = STATUS_LABEL[v] || { label: v, color: 'default' }
-                  return <Tag color={m.color}>{m.label}</Tag>
-                },
-              },
-              { title: '时间', dataIndex: 'createdAt', width: 170 },
-              {
-                title: '操作', key: 'op', width: 80,
-                render: () => (
-                  <Button size="small" type="link" onClick={() => navigate('/approvals')}>去处理</Button>
-                ),
-              },
-            ]}
-          />
-        </Card>
-      )}
+      {modules.map((module) => renderModule(module))}
 
       <div style={{ marginTop: 12, fontSize: 12, color: token.colorTextSecondary }}>
         角色可见范围：read=查看资源/诊断/报告；operate=可诊断/操作；manager=可管理成员/审批。
