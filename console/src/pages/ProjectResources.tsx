@@ -78,10 +78,10 @@ export default function ProjectResources() {
 
   const selected = useMemo(() => projects.find((p) => p.id === selectedId) ?? null, [projects, selectedId])
 
-  /** 钻取：进入项目工作台 */
+  /** 钻取：进入项目工作台（URL 带项目 ID，刷新/分享不丢上下文） */
   const enterProject = (id: number) => {
     setActiveProjectId(id)
-    navigate('/dashboard')
+    navigate(`/p/${id}/dashboard`)
   }
 
   const filteredProjects = useMemo(() => {

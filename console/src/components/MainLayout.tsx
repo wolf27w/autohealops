@@ -20,7 +20,8 @@ import { getUnreadCount, getInAppMessages, markInAppRead, markAllInAppRead, getH
 import { getCurrentUser, isAdmin } from '../utils/auth'
 import { useThemeMode } from '../utils/theme'
 import { useGlobalRefresh } from './GlobalRefreshContext'
-import { useProject } from './ProjectContext'
+import { useProject, projectIdFromPath } from './ProjectContext'
+import { scopeNavKey } from './ProjectScope'
 import {
   NAV, OVERVIEW, visibleNav, matchNavKey, navOpenKeys, flattenNav, needsHostGrant,
 } from '../constants/nav'
@@ -70,14 +71,15 @@ const ICONS: Record<string, ReactNode> = {
 const iconOf = (name: string): ReactNode => ICONS[name] ?? <ClusterOutlined />
 
 // 菜单树 → antd Menu items（概览置顶 + 分组两级）
-function toMenuItems(groups: NavGroup[]): MenuProps['items'] {
+// prefix：项目作用域前缀 /p/:id；只给项目内页面（PROJECT_SCOPED_PATHS）加，平台页保持全局地址
+function toMenuItems(groups: NavGroup[], prefix = ''): MenuProps['items'] {
   return [
-    { key: OVERVIEW.key, icon: iconOf(OVERVIEW.icon), label: OVERVIEW.label },
+    { key: scopeNavKey(OVERVIEW.key, prefix), icon: iconOf(OVERVIEW.icon), label: OVERVIEW.label },
     ...groups.map((g) => ({
       key: g.key,
       icon: iconOf(g.icon),
       label: g.label,
-      children: g.children.map((n) => ({ key: n.key, icon: iconOf(n.icon), label: n.label })),
+      children: g.children.map((n) => ({ key: scopeNavKey(n.key, prefix), icon: iconOf(n.icon), label: n.label })),
     })),
   ] as MenuProps['items']
 }
@@ -92,6 +94,12 @@ export default function MainLayout() {
   console.info('[AutoHealOps] frontend build:', __BUILD_TS__)
   const navigate = useNavigate()
   const location = useLocation()
+  // 项目作用域：/p/:id/... 时菜单/搜索/选中态都带前缀，匹配用去掉前缀的平路径
+  const urlProjectId = projectIdFromPath(location.pathname)
+  const pathPrefix = urlProjectId ? `/p/${urlProjectId}` : ''
+  const flatPath = pathPrefix && location.pathname.startsWith(pathPrefix)
+    ? (location.pathname.slice(pathPrefix.length) || '/')
+    : location.pathname
   // 安全读取当前用户（JSON.parse 写坏不崩溃）；按角色过滤菜单
   const user = getCurrentUser()
   const [hostGrant, setHostGrant] = useState<boolean | null>(isAdmin() ? true : null)
@@ -113,16 +121,16 @@ export default function MainLayout() {
   const grantWarnedPath = useRef<string | null>(null)
   useEffect(() => {
     if (hostGrant !== false || effectiveHostGrant) return // 未加载完 / 已授权 / 项目绑有主机 / admin 不拦截
-    const leaf = flattenNav().find((n) => n.key === matchNavKey(location.pathname))
+    const leaf = flattenNav().find((n) => n.key === matchNavKey(flatPath))
     if (leaf && needsHostGrant(leaf)) {
-      if (grantWarnedPath.current !== location.pathname) {
-        grantWarnedPath.current = location.pathname
+      if (grantWarnedPath.current !== flatPath) {
+        grantWarnedPath.current = flatPath
         message.warning('无该主机组权限，请联系管理员授权')
       }
       navigate('/dashboard', { replace: true })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hostGrant, effectiveHostGrant, location.pathname])
+  }, [hostGrant, effectiveHostGrant, flatPath])
 
   // 左侧菜单折叠（默认收起，记忆折叠状态）
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sider_collapsed') === '1')
@@ -144,7 +152,7 @@ export default function MainLayout() {
 
   // 站内消息中心（铃铛 + 未读 + 列表 + 已读）
   const [unread, setUnread] = useState(0)
-  const [openKeys, setOpenKeys] = useState<string[]>(() => openKeysForPath(location.pathname))
+  const [openKeys, setOpenKeys] = useState<string[]>(() => openKeysForPath(flatPath))
   const handleOpenChange = (keys: string[]) => {
     // 手风琴只在「顶级分组」间互斥；二级子菜单自由展开
     const latest = keys.find((k) => !openKeys.includes(k))
@@ -157,10 +165,10 @@ export default function MainLayout() {
   }
   useEffect(() => {
     if (collapsed) return
-    const keys = openKeysForPath(location.pathname)
+    const keys = openKeysForPath(flatPath)
     if (keys.length) setOpenKeys(keys)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname, collapsed])
+  }, [flatPath, collapsed])
   const [messages, setMessages] = useState<InAppMessage[]>([])
   const [msgTab, setMsgTab] = useState<'unread' | 'all'>('unread')
 
@@ -239,8 +247,8 @@ export default function MainLayout() {
   const [fullscreen, setFullscreen] = useState(false)
   // 全局搜索：从「已按角色过滤」的菜单派生，避免搜出越权页面（与侧栏同源）
   const searchOptions = [
-    { value: OVERVIEW.key, label: `概览 / ${OVERVIEW.label}` },
-    ...navItems.flatMap((g) => g.children.map((n) => ({ value: n.key, label: `${g.label} / ${n.label}` }))),
+    { value: scopeNavKey(OVERVIEW.key, pathPrefix), label: `概览 / ${OVERVIEW.label}` },
+    ...navItems.flatMap((g) => g.children.map((n) => ({ value: scopeNavKey(n.key, pathPrefix), label: `${g.label} / ${n.label}` }))),
   ]
   const [searchVal, setSearchVal] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -283,8 +291,8 @@ export default function MainLayout() {
           <Menu
             theme="light"
             mode="inline"
-            selectedKeys={[matchNavKey(location.pathname) ?? location.pathname]}
-            items={toMenuItems(navItems)}
+            selectedKeys={[scopeNavKey(matchNavKey(flatPath) ?? flatPath, pathPrefix)]}
+            items={toMenuItems(navItems, pathPrefix)}
             inlineIndent={18}
             onClick={({ key }) => navigate(key)}
             {...(collapsed ? {} : { openKeys, onOpenChange: handleOpenChange })}
@@ -389,8 +397,8 @@ export default function MainLayout() {
         <Menu
           theme="light"
           mode="inline"
-          selectedKeys={[matchNavKey(location.pathname) ?? location.pathname]}
-          items={toMenuItems(navItems)}
+          selectedKeys={[scopeNavKey(matchNavKey(flatPath) ?? flatPath, pathPrefix)]}
+          items={toMenuItems(navItems, pathPrefix)}
           inlineIndent={18}
           onClick={({ key }) => { setMobileNavOpen(false); navigate(key) }}
           openKeys={openKeys}

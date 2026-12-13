@@ -16,6 +16,14 @@ export type ViewMode = 'platform' | 'project'
 
 const ACTIVE_PROJECT_STORAGE_KEY = 'autohealops_active_project_id'
 
+/** 从 URL 解析项目作用域 ID：/p/12/dashboard → 12；非项目路径 → null */
+export function projectIdFromPath(pathname: string): number | null {
+  const m = /^\/p\/(\d+)(?:\/|$)/.exec(pathname)
+  if (!m) return null
+  const id = Number(m[1])
+  return Number.isFinite(id) && id > 0 ? id : null
+}
+
 function readStoredProjectId(): number | null {
   try {
     const raw = localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY)
@@ -56,9 +64,21 @@ const ProjectContext = createContext<ProjectContextValue | undefined>(undefined)
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const [projects, setProjects] = useState<ApprovalProjectBrief[]>([])
   const [projectsReady, setProjectsReady] = useState(false)
-  const [activeProjectId, setActiveProjectIdState] = useState<number | null>(() =>
+  const [storedProjectId, setActiveProjectIdState] = useState<number | null>(() =>
     readStoredProjectId(),
   )
+
+  const location = useLocation()
+  // 优先级：URL(/p/:id/*) > localStorage 兜底（旧平路径）
+  const urlProjectId = useMemo(() => projectIdFromPath(location.pathname), [location.pathname])
+  const activeProjectId = urlProjectId ?? storedProjectId
+
+  // URL 带项目时把最新项目记到本地，离开 /p 前缀后（旧平路径）仍落到同一个项目
+  useEffect(() => {
+    if (urlProjectId === null || urlProjectId === storedProjectId) return
+    setActiveProjectIdState(urlProjectId)
+    writeStoredProjectId(urlProjectId)
+  }, [urlProjectId, storedProjectId])
 
   // 统一页面：viewMode 不再由用户切换，而是由「是否选中项目」推导
   // admin 不选项目 = 平台总览；选中项目 = 项目视图。普通用户恒为项目视图。
@@ -119,7 +139,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const location = useLocation()
   const currentToken = (() => {
     try { return localStorage.getItem('token') || '' } catch { return '' }
   })()

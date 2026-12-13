@@ -126,6 +126,15 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261213-11 项目 ID 进 URL（架构第 3 步）✅
+- [x] 新增 `/p/:projectId/*` 嵌套路由（dashboard/clusters/resources/alerts/logs/diagnose/ai-usage/approvals/code-security/members/my/runs）
+- [x] `ProjectScope`：URL 项目校验 + Context 同步；非成员回 `/welcome`
+- [x] `ProjectContext`：activeProjectId 优先 URL，localStorage 仅旧平路径兜底
+- [x] `MainLayout`：菜单/搜索/选中态自动带 `/p/:id` 前缀，平台菜单不加前缀
+- [x] 项目管理「进入项目」跳 `/p/{id}/dashboard`；CDP 深链刷新/菜单跳转/返回项目管理均验证通过
+- [x] `tsc -b` 0；`npm run build` 4.17s
+
+
 ### T-20261213-10 页面模板迁移样板（告警/工单/数据库）✅
 - [x] 告警页：PageHeader + FilterBar + DataTable，筛选/列/展开/批量解决/轮询逻辑不变
 - [x] 工单审批页：PageHeader + FilterBar + 三张 DataTable；can_decide 审批逻辑不变

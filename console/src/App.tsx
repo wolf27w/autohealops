@@ -6,6 +6,7 @@ import { Spin, message } from 'antd'
 import { isAdmin, getCurrentUser } from './utils/auth'
 import { getHostGroups } from './services/api'
 import MainLayout from './components/MainLayout'
+import ProjectScope from './components/ProjectScope'
 import { GlobalRefreshProvider } from './components/GlobalRefreshContext'
 import { ProjectProvider, useProject } from './components/ProjectContext'
 import { LEGACY_REDIRECTS, minRoleForPath, minProjectRoleForPath, PROJECT_ROLE_RANK } from './constants/nav'
@@ -261,6 +262,32 @@ export default function App() {
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardEntry />} />
+        {/* ===== 项目作用域 /p/:projectId/*（项目 ID 进 URL，刷新/分享不丢上下文） ===== */}
+        {/* 子路由复用同一批页面组件与守卫；ProjectScope 负责把 URL 里的项目同步进 Context */}
+        <Route path="p/:projectId" element={<ProjectScope />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<DashboardEntry />} />
+          <Route path="clusters" element={<ClusterList />} />
+          <Route path="resources/hosts" element={guard('/resources/hosts', <HostManagement />)} />
+          <Route path="resources/databases" element={<DbResourceList />} />
+          <Route path="resources/applications" element={<ApplicationCenter />} />
+          <Route path="resources/db-sync" element={guardProject('/resources/db-sync', <DbSync />)} />
+          <Route path="resources/vm-apps" element={guardProject('/resources/vm-apps', <VmApps />)} />
+          <Route path="alerts/handling" element={<AlertHandling />} />
+          <Route path="alerts/tickets" element={<Tickets />} />
+          <Route path="alerts/on-duty" element={<OnDuty />} />
+          <Route path="logs/query" element={guardProject('/logs/query', <LogQuery />)} />
+          <Route path="diagnose/insights" element={<DiagnoseInsights />} />
+          <Route path="diagnose/quality" element={<DiagnosisQuality />} />
+          <Route path="diagnose/release" element={<ReleaseHistory />} />
+          <Route path="ai-usage" element={<AIUsage />} />
+          <Route path="approvals" element={<ApprovalHub />} />
+          <Route path="code-security" element={guardProject('/code-security', <CodeSecurity />)} />
+          <Route path="projects/members" element={guardProject('/projects/members', <ProjectMembers />)} />
+          <Route path="my" element={<MyCenter />} />
+          <Route path="runs" element={<Runs />} />
+          <Route path="runs/:id" element={<RunDetail />} />
+        </Route>
         {/* 日志查询（2026-12-12）：平台/项目视图共用 */}
         <Route path="logs/query" element={guardProject('/logs/query', <LogQuery />)} />
         {/* 项目成员管理（项目管理员） */}

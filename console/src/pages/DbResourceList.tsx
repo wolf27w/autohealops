@@ -370,7 +370,6 @@ export default function DbResourceList() {
         })}
       />
 
-
       {/* 添加/编辑表单（字段照搬 DiagnosticCenter.DBConnections） */}
       <Modal title={editing ? '编辑数据库连接' : '添加数据库连接'} open={modalOpen} onOk={handleSave} onCancel={() => setModalOpen(false)} width={560}>
         <Form form={form} layout="vertical">
