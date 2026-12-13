@@ -310,6 +310,27 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/access-matrix": {
+      "get": {
+        "operationId": "get_api_v1_access_matrix",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Access Matrix"
+      }
+    },
     "/api/v1/agent-endpoints": {
       "get": {
         "operationId": "get_api_v1_agent_endpoints",

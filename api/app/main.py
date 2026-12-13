@@ -17,6 +17,7 @@ from app.api import (
     oracle_clients,)
 from app.api import hosts, host_groups, jvm, host_terminal, host_audits, host_sessions, host_credentials, zombie, prompt_health
 from app.api import alert_actions, code_security, web_proxy, meta
+from app.api import access_matrix
 from app.api import requests as requests_api
 from app.api import ai_usage
 from app.api import dashboard_extras
@@ -915,6 +916,7 @@ app.include_router(db_connections.router)
 app.include_router(db_approvals.router)
 app.include_router(db_sync.router)
 app.include_router(vm_apps.router)
+app.include_router(access_matrix.router)
 app.include_router(db_diagnosis.router)
 app.include_router(db_diagnose_batch.router)
 app.include_router(diagnostic.router)

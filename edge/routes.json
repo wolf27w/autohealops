@@ -2,6 +2,12 @@
   "routes": [
     {
       "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/access-matrix"
+    },
+    {
+      "methods": [
         "GET",
         "POST"
       ],
