@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useState, type Key, type ReactNode } f
 import { useNavigate } from 'react-router-dom'
 import type { DBConnection } from '../types'
 import {
-  Card, Button, Table, Modal, Form, Input, Select, AutoComplete, InputNumber,
-  Space, Tag, message, Popconfirm, Dropdown, Empty, Switch, Tooltip, Spin,
+  Button, Modal, Form, Input, Select, AutoComplete, InputNumber,
+  Space, Tag, message, Popconfirm, Dropdown, Switch, Tooltip,
 } from 'antd'
 import { PlusOutlined, ReloadOutlined, SearchOutlined, MoreOutlined, CodeOutlined, ExperimentOutlined } from '@ant-design/icons'
 import {
@@ -14,6 +14,7 @@ import {
 import { ENV_OPTIONS } from '../utils/env'
 import { useProject } from '../components/ProjectContext'
 import Can from '../components/Can'
+import { DataTable, EmptyState, FilterBar, PageHeader, PermissionButton } from '../components/ui'
 import DbBatchDiagnoseModal, { type BatchDiagTarget } from '../components/db/DbBatchDiagnoseModal'
 
 // 本地行类型：后端返回字段（types.ts 里的 DBConnection 未覆盖这些，这里补全）
@@ -295,64 +296,79 @@ export default function DbResourceList() {
     },
   ]
 
-  return (
-    <Card size="small" title="数据库管理"
-      extra={<Space>
-        <Button icon={<CodeOutlined />} onClick={() => window.open('/sql-terminal', '_blank', 'noopener')}>SQL 终端</Button>
-        <Button
-          icon={<ExperimentOutlined />} disabled={selectedKeys.length === 0} onClick={() => setBatchOpen(true)}
-        >
-          批量诊断{selectedKeys.length > 0 ? `（${selectedKeys.length}）` : ''}
-        </Button>
-        <Can action="platform:*"><Button type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>添加数据库</Button></Can>
-        <Button icon={<ReloadOutlined />} onClick={() => { load(); loadGroups() }}>刷新</Button>
-      </Space>}>
-        <>
-          {/* 筛选条 */}
-          <Space wrap style={{ marginBottom: 12 }}>
-            <Input
-              placeholder="搜索名称 / 主机 / 库名" allowClear prefix={<SearchOutlined />}
-              style={{ width: 220 }} value={kwInput} onChange={(e) => setKwInput(e.target.value)}
-            />
-            <Select value={typeFilter} style={{ width: 130 }} onChange={setTypeFilter}
-              options={[{ value: 'all', label: '全部类型' }, { value: 'mysql', label: 'MySQL' }, { value: 'pg', label: 'PostgreSQL' }, { value: 'oracle', label: 'Oracle' }]} />
-            <Select value={groupFilter} style={{ width: 140 }} onChange={setGroupFilter} options={groupOptions} />
-            <Select value={envFilter} style={{ width: 140 }} allowClear placeholder="环境标签"
-              onChange={(v) => setEnvFilter(v || undefined)}
-              options={[{ value: 'ungrouped', label: '未分组' }, ...envOptions]} />
-            <Select value={statusFilter} style={{ width: 120 }} onChange={setStatusFilter}
-              options={[{ value: 'all', label: '全部状态' }, { value: 'connected', label: '已连接' }, { value: 'failed', label: '采集失败' }, { value: 'unknown', label: '未知' }, { value: 'removed', label: '已下线' }]} />
-            <Select value={collectFilter} style={{ width: 130 }} onChange={setCollectFilter}
-              options={[{ value: 'all', label: '采集：全部' }, { value: 'on', label: '采集：已开启' }, { value: 'off', label: '采集：已关闭' }]} />
-          </Space>
+  // 页面级空态：全量无数据时引导接入（筛选无结果时交给 DataTable 默认空态）
+  const emptyContent = conns.length === 0 ? (
+    <EmptyState
+      title="暂无数据库资源"
+      description={(
+        <div style={{ maxWidth: 520, margin: '0 auto', textAlign: 'left' }}>
+          <div style={{ fontWeight: 600, marginBottom: 8 }}>两种接入方式：</div>
+          <div style={{ marginBottom: 6 }}>① <b>手动纳管</b>：填写连接信息（主机 / 端口 / 账号密码）后，平台定时采集指标与慢 SQL、生成巡检报告。</div>
+          <div>② <b>集群 Agent 自动上报</b>：部署集群 Agent 后，平台自动发现并纳管集群内的数据库实例。</div>
+        </div>
+      )}
+      action={(
+        <PermissionButton action="platform:*" type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>
+          添加数据库
+        </PermissionButton>
+      )}
+    />
+  ) : undefined
 
-          {loading ? <Spin /> : conns.length === 0 ? (
-            // 空态：无数据时引导接入
-            <Empty style={{ padding: '40px 0' }} image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据库资源">
-              <div style={{ maxWidth: 520, margin: '0 auto', textAlign: 'left' }}>
-                <div style={{ fontWeight: 600, marginBottom: 8 }}>两种接入方式：</div>
-                <div style={{ marginBottom: 6 }}>① <b>手动纳管</b>：填写连接信息（主机 / 端口 / 账号密码）后，平台定时采集指标与慢 SQL、生成巡检报告。</div>
-                <div style={{ marginBottom: 12 }}>② <b>集群 Agent 自动上报</b>：部署集群 Agent 后，平台自动发现并纳管集群内的数据库实例。</div>
-                <Can action="platform:*"><Button type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>添加数据库</Button></Can>
-              </div>
-            </Empty>
-          ) : (
-            <Table
-              rowKey="id" size="small" loading={loading} dataSource={filtered}
-              pagination={{ pageSize: 20, showSizeChanger: false, showTotal: (t) => `共 ${t} 条` }}
-              columns={columns}
-              rowSelection={{ selectedRowKeys: selectedKeys, onChange: setSelectedKeys, preserveSelectedRowKeys: true }}
-              onRow={(r) => ({
-                onClick: (e) => {
-                  const t = e.target as HTMLElement
-                  if (t.closest('.ant-table-selection-column')) return
-                  navigate(`/resources/databases/${r.id}?from=list`)
-                },
-                style: { cursor: 'pointer' },
-              })}
-            />
-          )}
-        </>
+  return (
+    <>
+      <PageHeader
+        title="数据库管理"
+        subtitle="纳管 MySQL / PostgreSQL / Oracle 实例，定时采集指标与慢 SQL、生成巡检报告"
+        extra={(
+          <>
+            <Button icon={<CodeOutlined />} onClick={() => window.open('/sql-terminal', '_blank', 'noopener')}>SQL 终端</Button>
+            <Button
+              icon={<ExperimentOutlined />} disabled={selectedKeys.length === 0} onClick={() => setBatchOpen(true)}
+            >
+              批量诊断{selectedKeys.length > 0 ? `（${selectedKeys.length}）` : ''}
+            </Button>
+            <PermissionButton action="platform:*" type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>
+              添加数据库
+            </PermissionButton>
+            <Button icon={<ReloadOutlined />} onClick={() => { load(); loadGroups() }}>刷新</Button>
+          </>
+        )}
+      />
+
+      {/* 筛选条 */}
+      <FilterBar>
+        <Input
+          placeholder="搜索名称 / 主机 / 库名" allowClear prefix={<SearchOutlined />}
+          style={{ width: 220 }} value={kwInput} onChange={(e) => setKwInput(e.target.value)}
+        />
+        <Select value={typeFilter} style={{ width: 130 }} onChange={setTypeFilter}
+          options={[{ value: 'all', label: '全部类型' }, { value: 'mysql', label: 'MySQL' }, { value: 'pg', label: 'PostgreSQL' }, { value: 'oracle', label: 'Oracle' }]} />
+        <Select value={groupFilter} style={{ width: 140 }} onChange={setGroupFilter} options={groupOptions} />
+        <Select value={envFilter} style={{ width: 140 }} allowClear placeholder="环境标签"
+          onChange={(v) => setEnvFilter(v || undefined)}
+          options={[{ value: 'ungrouped', label: '未分组' }, ...envOptions]} />
+        <Select value={statusFilter} style={{ width: 120 }} onChange={setStatusFilter}
+          options={[{ value: 'all', label: '全部状态' }, { value: 'connected', label: '已连接' }, { value: 'failed', label: '采集失败' }, { value: 'unknown', label: '未知' }, { value: 'removed', label: '已下线' }]} />
+        <Select value={collectFilter} style={{ width: 130 }} onChange={setCollectFilter}
+          options={[{ value: 'all', label: '采集：全部' }, { value: 'on', label: '采集：已开启' }, { value: 'off', label: '采集：已关闭' }]} />
+      </FilterBar>
+
+      <DataTable
+        rowKey="id" loading={loading} dataSource={filtered}
+        pagination={{ pageSize: 20, showSizeChanger: false, showTotal: (t) => `共 ${t} 条` }}
+        columns={columns}
+        rowSelection={{ selectedRowKeys: selectedKeys, onChange: setSelectedKeys, preserveSelectedRowKeys: true }}
+        emptyContent={emptyContent}
+        onRow={(r) => ({
+          onClick: (e) => {
+            const t = e.target as HTMLElement
+            if (t.closest('.ant-table-selection-column')) return
+            navigate(`/resources/databases/${r.id}?from=list`)
+          },
+          style: { cursor: 'pointer' },
+        })}
+      />
 
 
       {/* 添加/编辑表单（字段照搬 DiagnosticCenter.DBConnections） */}
@@ -466,7 +482,7 @@ export default function DbResourceList() {
         onClose={() => { setBatchOpen(false); setSelectedKeys([]) }}
         onDone={() => load()}
       />
-    </Card>
+    </>
   )
 }
 

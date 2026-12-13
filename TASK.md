@@ -126,6 +126,14 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261213-10 页面模板迁移样板（告警/工单/数据库）✅
+- [x] 告警页：PageHeader + FilterBar + DataTable，筛选/列/展开/批量解决/轮询逻辑不变
+- [x] 工单审批页：PageHeader + FilterBar + 三张 DataTable；can_decide 审批逻辑不变
+- [x] 数据库列表：PageHeader + FilterBar + DataTable + PermissionButton；增删改/批量诊断/行点击不变
+- [x] 新增 `docs/FRONTEND-PAGE-ARCHITECTURE.md`：加页面流程、三种模板、权限规则、迁移顺序
+- [x] 验证：`tsc -b` 0；`npm run build` 4.34s
+
+
 ### T-20261213-09 页面/架构地基：路由单一事实源 + UI 组件层 ✅
 - [x] 新增 `console/src/constants/routeMeta.ts`：5 个导航分组 + 30 个叶子 + 概览，作为菜单/门槛/搜索的唯一数据源
 - [x] `nav.ts` 改为从 routeMeta 构建，保留原导出签名；结构深比较与旧 NAV/PROJECT_NAV 完全一致

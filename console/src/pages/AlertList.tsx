@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Table, Select, Button, Space, Drawer, message, Modal, Form, Input, Tag, Tooltip, Badge, Collapse, Alert as AntAlert } from 'antd'
+import { Select, Button, Space, Drawer, message, Modal, Form, Input, Tag, Tooltip, Badge, Collapse, Alert as AntAlert } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import { getAlertsPaged, getDiagnosis, getAlertDescribe, batchResolveAlerts, manualResolveAlert, searchLogs, assignAlert, ackAlert, getAlertComments, addAlertComment, getProjectResources, diagnoseAlert } from '../services/api'
 import { useProject } from '../components/ProjectContext'
 import { canWrite } from '../utils/auth'
+import { DataTable, FilterBar, PageHeader } from '../components/ui'
 import StatusTag from '../components/StatusTag'
 import SeverityTag from '../components/SeverityTag'
 import CodeBlock from '../components/CodeBlock'
@@ -196,7 +197,16 @@ export default function AlertList() {
 
   return (
     <div>
-      <Space style={{ marginBottom: 16 }} wrap>
+      <PageHeader
+        title="告警列表"
+        subtitle={`共 ${alertTotal} 条（同故障已合并）`}
+        extra={writable ? (
+          <Button type="primary" danger onClick={handleBatchResolve} disabled={selectedRowKeys.length === 0}>
+            批量解决 ({selectedRowKeys.length})
+          </Button>
+        ) : undefined}
+      />
+      <FilterBar>
         <Select placeholder="环境" allowClear style={{ width: 120 }} onChange={(v) => { setEnv(v); setPage(1) }}
           options={ENV_OPTIONS.map((e) => ({ value: e.value, label: e.label }))} />
         <Select placeholder="严重级别" allowClear style={{ width: 140 }} onChange={(v) => { setSeverity(v); setPage(1) }}
@@ -232,13 +242,8 @@ export default function AlertList() {
             { value: 'manual', label: '需人工协助' },
             { value: 'auto', label: '平台自动处理' },
           ]} />
-        {writable && (
-          <Button type="primary" danger onClick={handleBatchResolve} disabled={selectedRowKeys.length === 0}>
-            批量解决 ({selectedRowKeys.length})
-          </Button>
-        )}
-      </Space>
-      <Table
+      </FilterBar>
+      <DataTable
         rowKey="id"
         loading={loading}
         dataSource={alerts}

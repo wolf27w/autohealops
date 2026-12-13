@@ -1,8 +1,9 @@
 // 统一工单与审批工作台（单表合并）：统计概览 + 审批单 & 系统工单统一列表 + 草稿箱 + 统一发起入口
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Button, Card, Col, Descriptions, Divider, Drawer, Input, List, Modal, Popconfirm, Row, Segmented, Select, Space, Statistic, Table, Tag, message,
+  Button, Card, Col, Descriptions, Divider, Drawer, Input, List, Modal, Popconfirm, Row, Segmented, Select, Space, Statistic, Tag, message,
 } from 'antd'
+import { DataTable, FilterBar, PageHeader } from '../components/ui'
 import type { ApprovalSummary } from '../services/api'
 import type { ColumnsType } from 'antd/es/table'
 import api, {
@@ -431,6 +432,20 @@ export default function ApprovalHub() {
 
   return (
     <div>
+      <PageHeader
+        title="工单与审批"
+        subtitle={`本年度共 ${stats.total} 条单据 · 待处理 ${stats.pending} · 已完成 ${stats.done} · 已拒绝 ${stats.rejected} · 草稿 ${drafts.length}`}
+        roleTag={{ label: admin ? '管理员视图' : '成员视图', color: admin ? 'gold' : 'blue' }}
+        extra={(
+          <>
+            <Button onClick={() => fetchAll()}>刷新</Button>
+            <Button type="primary" onClick={() => { setEditingDraft(null); setApplyOpen(true) }}>
+              {admin ? '新建工单' : '发起申请'}
+            </Button>
+          </>
+        )}
+      />
+
       {/* 统计概览卡片 */}
       <Row gutter={12} style={{ marginBottom: 12 }}>
         <Col xs={12} sm={8} md={4}>
@@ -465,22 +480,10 @@ export default function ApprovalHub() {
         </Col>
       </Row>
 
-      {/* 统一筛选与操作栏 */}
-      <Card size="small" style={{ marginBottom: 12 }}>
-        <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
-          <Segmented
-            value={viewMode}
-            onChange={(v) => setViewMode(v as ViewMode)}
-            options={[
-              { label: '全部', value: 'all' },
-              { label: `未完成 (${stats.pending})`, value: 'pending' },
-              { label: `待认领 (${stats.claimCount})`, value: 'claim' },
-              { label: `已完成 (${stats.done})`, value: 'done' },
-              { label: `已拒绝 (${stats.rejected})`, value: 'rejected' },
-              { label: `未提交 (${drafts.length})`, value: 'draft' },
-            ]}
-          />
-          <Space wrap>
+      {/* 视图切换与筛选栏 */}
+      <FilterBar
+        extra={(
+          <>
             <Select
               style={{ width: 100 }}
               value={year}
@@ -505,23 +508,32 @@ export default function ApprovalHub() {
                 options={projects.map((p) => ({ value: p.id, label: p.name }))}
               />
             )}
-            <Button onClick={() => fetchAll()}>刷新</Button>
-            <Button type="primary" onClick={() => { setEditingDraft(null); setApplyOpen(true) }}>
-              {admin ? '新建工单' : '发起申请'}
-            </Button>
-          </Space>
-        </Space>
-      </Card>
+          </>
+        )}
+      >
+        <Segmented
+          value={viewMode}
+          onChange={(v) => setViewMode(v as ViewMode)}
+          options={[
+            { label: '全部', value: 'all' },
+            { label: `未完成 (${stats.pending})`, value: 'pending' },
+            { label: `待认领 (${stats.claimCount})`, value: 'claim' },
+            { label: `已完成 (${stats.done})`, value: 'done' },
+            { label: `已拒绝 (${stats.rejected})`, value: 'rejected' },
+            { label: `未提交 (${drafts.length})`, value: 'draft' },
+          ]}
+        />
+      </FilterBar>
 
       {/* 单表列表 / 草稿箱 */}
       <Card size="small">
         {viewMode === 'draft' ? (
-          <Table<ApprovalDraft>
+          <DataTable<ApprovalDraft>
             rowKey="id"
-            size="small"
             dataSource={drafts}
             pagination={false}
-            locale={{ emptyText: '暂无未提交草稿' }}
+            emptyTitle="暂无未提交草稿"
+            emptyDescription="在发起申请时选择「暂存草稿」即可回到这里继续编辑"
             columns={[
               { title: '所属项目', dataIndex: 'project_name', width: 160, render: (v) => v || '-' },
               {
@@ -553,12 +565,12 @@ export default function ApprovalHub() {
             ]}
           />
         ) : kindFilter === 'db_approval' ? (
-          <Table
+          <DataTable
             rowKey="id"
-            size="small"
             loading={dbLoading}
             dataSource={dbRows}
-            locale={{ emptyText: '没有数据库审核单' }}
+            emptyTitle="没有数据库审核单"
+            emptyDescription="当前筛选下暂无待处理的数据库变更审核"
             columns={[
               { title: '单号', dataIndex: 'code', width: 110, responsive: ['md'] },
               { title: '内容', dataIndex: 'title', ellipsis: true },
@@ -593,13 +605,14 @@ export default function ApprovalHub() {
             ]}
           />
         ) : (
-          <Table<UnifiedRow>
+          <DataTable<UnifiedRow>
             rowKey="rowKey"
-            size="small"
             loading={loading}
             columns={columns}
             dataSource={visibleRows}
             scroll={{ x: 1100 }}
+            emptyTitle="当前筛选下暂无单据"
+            emptyDescription="试试切换视图、年份或来源筛选"
             pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (t) => `共 ${t} 条` }}
           />
         )}
