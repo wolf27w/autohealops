@@ -7,10 +7,26 @@ from fastapi import APIRouter, Depends, Header
 from app.core.config import settings
 from app.core.database import async_session
 from app.middleware.permission import require_admin, require_any_user, require_operator
-from app.models import Approval, Ticket
+from app.models import Alert, Approval, Ticket
 from app.services import approval_engine_service, ticket_service
 
 router = APIRouter(prefix="/api/v1/tickets")
+
+
+async def _can_read_approval(user, approval: Approval) -> bool:
+    """审批单可见性（转单场景，口径与审批列表一致）：
+
+    - admin 全放行；
+    - 有 project_id：须在该项目内有 read 及以上角色（非成员即无权）；
+    - 无 project_id：仅申请人本人或 admin（否则无法判断归属，fail-closed）。
+    """
+    if getattr(user, "role", None) == "admin":
+        return True
+    username = getattr(user, "username", "") or ""
+    if approval.project_id is not None:
+        from app.services.user_permission_service import get_project_role
+        return (await get_project_role(user, int(approval.project_id))) is not None
+    return bool(username) and approval.requested_by == username
 
 
 @router.get("")
@@ -76,6 +92,13 @@ async def create_ticket(payload: dict, idempotency_key: str = Header("", alias="
 @router.post("/from-alert/{alert_id}")
 async def create_from_alert(alert_id: int, user=Depends(require_any_user)):
     """告警转工单（不改动告警状态）"""
+    from app.services.user_permission_service import can_access_alert
+    async with async_session() as session:
+        alert = await session.get(Alert, alert_id)
+    if not alert:
+        return {"code": 404, "message": "告警不存在", "data": None}
+    if not await can_access_alert(user, alert, required="read"):
+        return {"code": 403, "message": "无权访问该告警，不能转单", "data": None}
     r = await ticket_service.create_from_alert(alert_id, user)
     if not r.get("ok"):
         return {"code": 400, "message": r.get("reason", "转单失败"), "data": None}
@@ -87,6 +110,12 @@ async def create_from_alert(alert_id: int, user=Depends(require_any_user)):
 @router.post("/from-approval/{approval_id}")
 async def create_from_approval(approval_id: int, user=Depends(require_any_user)):
     """审批转工单（不改动审批状态）"""
+    async with async_session() as session:
+        approval = await session.get(Approval, approval_id)
+    if not approval:
+        return {"code": 404, "message": "审批单不存在", "data": None}
+    if not await _can_read_approval(user, approval):
+        return {"code": 403, "message": "无权访问该审批单，不能转单", "data": None}
     r = await ticket_service.create_from_approval(approval_id, user)
     if not r.get("ok"):
         return {"code": 400, "message": r.get("reason", "转单失败"), "data": None}

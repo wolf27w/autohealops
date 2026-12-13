@@ -32,6 +32,8 @@ interface UnifiedRow {
   actor: string
   status: string
   createdAt: string
+  /** 后端提示：当前用户是否可审批（缺省时前端回退旧逻辑） */
+  canDecide?: boolean
   rawApproval?: ApprovalListItem
   rawTicket?: Ticket
 }
@@ -191,6 +193,7 @@ export default function ApprovalHub() {
       actor: a.requested_by || '-',
       status: a.status,
       createdAt: a.created_at || '',
+      canDecide: (a as ApprovalListItem & { can_decide?: boolean }).can_decide,
       rawApproval: a,
     }))
     const tktRows: UnifiedRow[] = tickets.map((t) => ({
@@ -343,6 +346,9 @@ export default function ApprovalHub() {
     }
   }
 
+  // 审批按钮显隐：优先用后端 can_decide；字段缺失（旧接口/缓存）时回退旧逻辑（非本人申请）
+  const canDecideRow = (r: UnifiedRow) => (r.canDecide ?? (r.actor !== username))
+
   const columns: ColumnsType<UnifiedRow> = [
     { title: '单号', dataIndex: 'code', width: 130, responsive: ['md'] },
     {
@@ -377,12 +383,14 @@ export default function ApprovalHub() {
       render: (_: unknown, r: UnifiedRow) => (
         <Space size={4} wrap>
           <Button size="small" type="link" onClick={() => openDetail(r)}>详情</Button>
+          {r.kind === 'approval' && r.status === 'pending' && canDecideRow(r) && (
+            <Button size="small" type="primary" onClick={() => { setDecideComment(''); setDecideModal({ id: r.id, action: 'approve' }) }}>批准</Button>
+          )}
           {r.kind === 'approval' && r.status === 'pending' && r.actor !== username && (
-            <>
-              <Button size="small" type="primary" onClick={() => { setDecideComment(''); setDecideModal({ id: r.id, action: 'approve' }) }}>批准</Button>
-              <Button size="small" onClick={() => openAssign('approval', r.id, r.code, r.projectId)}>指派</Button>
-              <Button size="small" danger onClick={() => { setDecideComment(''); setDecideModal({ id: r.id, action: 'reject' }) }}>拒绝</Button>
-            </>
+            <Button size="small" onClick={() => openAssign('approval', r.id, r.code, r.projectId)}>指派</Button>
+          )}
+          {r.kind === 'approval' && r.status === 'pending' && canDecideRow(r) && (
+            <Button size="small" danger onClick={() => { setDecideComment(''); setDecideModal({ id: r.id, action: 'reject' }) }}>拒绝</Button>
           )}
           {r.kind === 'approval' && (r.status === 'approved' || r.status === 'failed') && (
             <Button size="small" type="primary" onClick={async () => { await executeApproval(r.id); message.success(r.status === 'failed' ? '已重新触发执行' : '已触发执行'); fetchAll() }}>

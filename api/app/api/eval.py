@@ -36,7 +36,7 @@ class RunIn(BaseModel):
 
 
 @router.post("/annotations")
-async def upsert_annotation(body: AnnotationIn, user=Depends(require_any_user)):
+async def upsert_annotation(body: AnnotationIn, user=Depends(require_operator)):
     try:
         data = await eval_service.upsert_annotation(
             body.trace_id, body.judgment, body.correct_root_cause,
@@ -66,7 +66,7 @@ async def list_sets(
 
 
 @router.post("/sets")
-async def create_eval_set(body: EvalSetIn, user=Depends(require_any_user)):
+async def create_eval_set(body: EvalSetIn, user=Depends(require_operator)):
     try:
         data = await eval_service.create_eval_set(
             body.name, body.trace_ids, body.filters, body.description, user=user,
@@ -77,7 +77,7 @@ async def create_eval_set(body: EvalSetIn, user=Depends(require_any_user)):
 
 
 @router.post("/run")
-async def run_eval(body: RunIn, user=Depends(require_any_user)):
+async def run_eval(body: RunIn, user=Depends(require_operator)):
     try:
         data = await eval_service.run_eval(
             set_id=body.set_id, trace_ids=body.trace_ids, filters=body.filters,

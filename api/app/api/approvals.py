@@ -35,6 +35,33 @@ async def _can_view_approval(user, a: Approval, vis_pids: list[int] | None, aler
     return False
 
 
+async def _can_decide_approval(user, a: Approval) -> bool:
+    """当前用户是否可审批该单（仅作前端按钮显隐提示，最终以 /decide 为准）。
+
+    复用审批引擎的判定：admin 全放行；其余须「未处理 + 非本人申请 +
+    approvers 包含该用户 + 当前节点 receiver 命中」，直接调用
+    approval_service._check_approver_permission，不另写规则。
+    """
+    if getattr(user, "role", None) == "admin":
+        return True
+    username = getattr(user, "username", "") or ""
+    if not username or a.status != "pending":
+        return False
+    if a.requested_by and a.requested_by == username:
+        return False
+    try:
+        approvers = json.loads(a.approvers or "[]")
+    except (TypeError, ValueError):
+        approvers = []
+    if not isinstance(approvers, list) or username not in approvers:
+        return False  # 与 _check_approver_permission 同口径，先挡掉避免无谓日志
+    try:
+        is_mgr = await approval_service._is_admin_or_project_manager(user, a.project_id)
+        return approval_service._check_approver_permission(a, username, is_admin=is_mgr) is None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _approval_target(a: Approval):
     """读取 target_json：兼容 {target,params} 包装与裸 target。"""
     try:
@@ -163,6 +190,7 @@ async def list_approvals(status: str | None = None, biz_type: str | None = None,
     total = len(deduped)
     start = (page - 1) * page_size
     page_items = deduped[start:start + page_size]
+    decide_flags = {a.id: await _can_decide_approval(user, a) for a in page_items}
     items = [
         {"id": a.id, "plan_id": a.plan_id, "alert_id": a.alert_id, "kind": a.kind,
          "biz_type": a.biz_type, "biz_id": a.biz_id, "project_id": a.project_id,
@@ -174,7 +202,8 @@ async def list_approvals(status: str | None = None, biz_type: str | None = None,
          "alert_fault_type": alert_map[a.alert_id].fault_type if a.alert_id in alert_map else "",
          "alert_resource": alert_map[a.alert_id].resource_name if a.alert_id in alert_map else "",
          "alert_namespace": alert_map[a.alert_id].namespace if a.alert_id in alert_map else "",
-         "alert_severity": alert_map[a.alert_id].severity if a.alert_id in alert_map else ""}
+         "alert_severity": alert_map[a.alert_id].severity if a.alert_id in alert_map else "",
+         "can_decide": decide_flags.get(a.id, False)}
         for a in page_items
     ]
     return {"code": 200, "message": "success", "data": {"items": items, "total": total, "page": page, "page_size": page_size}}
@@ -365,7 +394,8 @@ async def get_approval(approval_id: int, user=Depends(require_any_user)):
                      "target": _approval_target(a), "result": a.result,
                      "executed_at": str(a.executed_at) if a.executed_at else "",
                      "required_level": a.required_level, "status": a.status,
-                     "approved_by": a.approved_by, "comments": a.comments},
+                     "approved_by": a.approved_by, "comments": a.comments,
+                     "can_decide": await _can_decide_approval(user, a)},
         "plan_summary": plan.plan_json[:200] if plan else "",
         "risk_level": plan.risk_level if plan else "",
         "alert": {"fault_type": alert.fault_type, "resource_name": alert.resource_name,

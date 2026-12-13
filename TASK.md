@@ -126,6 +126,18 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261213-08 RBAC 审计与权限收口（第二批 P1）✅
+- [x] 工单转单：from-alert 校验告警读权限，from-approval 校验项目/申请人权限
+- [x] 审批：列表/详情返回 `can_decide`，前端审批按钮按它显隐
+- [x] 评测写接口（annotations/sets/run）收紧为 operator；GET 保持登录可见
+- [x] Run 全部子资源加读/写权限校验；Execution 详情/回滚按告警集群权限校验
+- [x] VM 应用：列表按可见主机过滤，建/改/删/探测校验 host operate
+- [x] 告警屏蔽：列表/预览/增删改统一 operator，viewer 不可见
+- [x] 日志查询：cluster_id + log_source_id 必须同集群；全局源仅 admin
+- [x] AI 用量：非 admin 传 project_id 必须属于该项目
+- [x] 验证：`make ci` ✅（1455 + 109）；`tsc -b`/`npm run build` ✅；viewer 实测 alert-silences/eval-annotations/vm-apps 403，approvals can_decide=false
+
+
 ### T-20261213-07 RBAC 审计与权限收口（第一批）✅
 - [x] 后端 P0：db-sync 按库授权校验/列表过滤；custom-tasks toggle/run-now 补任务权限；alert-actions 补告警访问权限；资源治理批量扩缩/重启逐集群 operate 校验（force 仅 admin）
 - [x] 前端：补齐 `/resources/agents`、`/platform/audit`、`/code-security`、`/resources/db-sync`、`/resources/vm-apps` 路由守卫；全局搜索只搜当前角色可见菜单

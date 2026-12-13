@@ -36,8 +36,11 @@ def _err(code: int, message: str):
     return {"code": code, "message": message, "data": None}
 
 
-async def _deny_run_access(user, run: dict):
+async def _deny_run_access(user, run: dict, write: bool = False):
     """Run 级鉴权（C-1 越权修复）：admin 全量；创建人本人放行；其余按目标集群/项目校验。
+
+    write=True 时要求 operate 级别（集群 operate / 项目 operate|manager）；
+    读只需 read（集群 read / 项目任意角色）。
 
     为什么需要：`/runs/{id}/session` 会把 Run 的 cluster_id/namespace/pod 带进诊断会话，
     而会话侧 exec_in_pod 只校验会话归属。若不在这里拦住，任何登录用户都能对
@@ -47,6 +50,7 @@ async def _deny_run_access(user, run: dict):
         return None
     if run.get("created_by") and run["created_by"] == user.id:
         return None
+    required = "operate" if write else "read"
     target = run.get("target") or {}
     if not isinstance(target, dict):
         target = {}
@@ -57,17 +61,32 @@ async def _deny_run_access(user, run: dict):
     if cluster_id:
         ns = str(target.get("namespace") or "")
         # 只读 + 未指定 namespace 时，有该集群任意 ns 授权即可（与 resources._deny_cluster 一致）
-        if await check_cluster_permission(user, cluster_id, ns, "read", allow_any_namespace=not ns):
+        if await check_cluster_permission(user, cluster_id, ns, required, allow_any_namespace=not ns):
             return None
         return _err(403, "无权访问该 Run：缺少目标集群权限")
     pid = run.get("project_id")
     if pid:
         try:
-            if await get_project_role(user, int(pid)):
-                return None
+            role = await get_project_role(user, int(pid))
         except (TypeError, ValueError):
-            pass
+            role = None
+        if role and (not write or role in ("operate", "manager")):
+            return None
     return _err(403, "无权访问该 Run")
+
+
+async def _check_run_access(run_id: int, user, write: bool = False):
+    """统一 Run 可见性校验：返回 (run, err)。
+
+    err 非空时调用方直接 `return err`（404 不存在 / 403 无权），不会抛 500。
+    口径与 list_runs 一致：项目授权 ∪ 自己创建；admin 全量。
+    """
+    run = await svc.get_run(run_id, include_steps=False)
+    if run is None:
+        return None, _err(404, "Run 不存在")
+    if denied := await _deny_run_access(user, run, write=write):
+        return None, denied
+    return run, None
 
 
 async def _visible_project_ids(user) -> list[int]:
@@ -153,6 +172,9 @@ async def migrate_sessions(payload: dict | None = None, user=Depends(require_any
 @router.get("/{run_id}/capabilities")
 async def get_capabilities(run_id: int, user=Depends(require_any_user)):
     """P6：当前 Run 资源类型允许的能力清单。"""
+    run, err = await _check_run_access(run_id, user)
+    if err:
+        return err
     from app.services import capability_router_service as router
     data = await router.for_run(run_id)
     if data is None:
@@ -163,6 +185,9 @@ async def get_capabilities(run_id: int, user=Depends(require_any_user)):
 @router.post("/{run_id}/capabilities/check")
 async def check_capability(run_id: int, payload: dict, user=Depends(require_operator)):
     """P6：校验某能力是否允许（不允许返回 403）。"""
+    run, err = await _check_run_access(run_id, user)
+    if err:
+        return err
     from app.services import capability_router_service as router
     data = await router.for_run(run_id)
     if data is None:
@@ -178,6 +203,9 @@ async def check_capability(run_id: int, payload: dict, user=Depends(require_oper
 async def agent_collect(run_id: int, agent: str, payload: dict | None = None,
                         user=Depends(require_operator)):
     """D3：执行一次 App/DB Agent 取证（只读工具），结果写 trace + findings。"""
+    run, err = await _check_run_access(run_id, user, write=True)
+    if err:
+        return err
     if agent not in ("app", "db"):
         return _err(400, "agent 仅支持 app / db")
     from app.services import agent_runner_service
@@ -201,6 +229,9 @@ async def agent_collect(run_id: int, agent: str, payload: dict | None = None,
 @router.get("/{run_id}/report")
 async def get_report(run_id: int, user=Depends(require_any_user)):
     """D4：深度诊断报告（根因/证据/时间线/缺口/回滚建议）。"""
+    run, err = await _check_run_access(run_id, user)
+    if err:
+        return err
     from app.services.diagnosis_report_service import build_report
     data = await build_report(run_id)
     if data is None:
@@ -211,6 +242,9 @@ async def get_report(run_id: int, user=Depends(require_any_user)):
 @router.get("/{run_id}/trace")
 async def get_trace(run_id: int, user=Depends(require_any_user)):
     """P5：全链路调用树（parent_step_id）+ 参数/返回/耗时/Token 汇总。"""
+    run, err = await _check_run_access(run_id, user)
+    if err:
+        return err
     data = await svc.get_trace(run_id)
     if data is None:
         return _err(404, "Run 不存在")
@@ -220,6 +254,9 @@ async def get_trace(run_id: int, user=Depends(require_any_user)):
 @router.get("/{run_id}/context")
 async def get_context(run_id: int, user=Depends(require_any_user)):
     """P3：Agent 共享 IncidentContext（只读）。"""
+    run, err = await _check_run_access(run_id, user)
+    if err:
+        return err
     from app.services.incident_context_service import get_context as _ctx
 
     data = await _ctx(run_id)
@@ -232,6 +269,10 @@ async def get_context(run_id: int, user=Depends(require_any_user)):
 async def converge(run_id: int, payload: dict | None = None, user=Depends(require_operator)):
     """P4：Lead 收敛判定（默认只评估；apply=true 时充分则写结论、不足则记录缺口）。"""
     from app.services.convergence_service import converge as _converge
+
+    run, err = await _check_run_access(run_id, user, write=True)
+    if err:
+        return err
 
     body = payload or {}
     try:
@@ -315,6 +356,9 @@ async def open_run_session(run_id: int, user=Depends(require_any_user)):
 
 @router.post("/{run_id}/steps")
 async def append_step(run_id: int, payload: dict, user=Depends(require_operator)):
+    run, err = await _check_run_access(run_id, user, write=True)
+    if err:
+        return err
     agent = (payload.get("agent") or "").strip()
     action = (payload.get("action") or "").strip()
     if not agent or not action:
@@ -344,6 +388,9 @@ async def agent_call(run_id: int, payload: dict, user=Depends(require_operator))
 
     body: {from_agent, to_agent, intent, payload?, depth?, call_no?, timeout_s?, retries?}
     """
+    run, err = await _check_run_access(run_id, user, write=True)
+    if err:
+        return err
     call = AgentCall(
         run_id=run_id,
         from_agent=str(payload.get("from_agent") or ""),
@@ -379,6 +426,9 @@ async def agent_call(run_id: int, payload: dict, user=Depends(require_operator))
 
 @router.patch("/{run_id}/steps/{step_id}")
 async def finish_step(run_id: int, step_id: int, payload: dict, user=Depends(require_operator)):
+    run, err = await _check_run_access(run_id, user, write=True)
+    if err:
+        return err
     try:
         step = await svc.finish_step(
             step_id, run_id=run_id, status=payload.get("status", "done"),
@@ -397,6 +447,9 @@ async def finish_step(run_id: int, step_id: int, payload: dict, user=Depends(req
 
 @router.post("/{run_id}/resolve")
 async def resolve_run(run_id: int, payload: dict, user=Depends(require_operator)):
+    run, err = await _check_run_access(run_id, user, write=True)
+    if err:
+        return err
     if not payload.get("conclusion"):
         return _err(400, "conclusion 不能为空")
     try:
@@ -414,6 +467,9 @@ async def resolve_run(run_id: int, payload: dict, user=Depends(require_operator)
 
 @router.post("/{run_id}/fail")
 async def fail_run(run_id: int, payload: dict, user=Depends(require_operator)):
+    run, err = await _check_run_access(run_id, user, write=True)
+    if err:
+        return err
     run = await svc.fail_run(run_id, reason=(payload.get("reason") or "处理失败").strip())
     if run is None:
         return _err(404, "Run 不存在")
@@ -423,9 +479,9 @@ async def fail_run(run_id: int, payload: dict, user=Depends(require_operator)):
 @router.post("/{run_id}/rerun")
 async def rerun(run_id: int, user=Depends(require_operator)):
     """R6：重跑取证 —— 以原 Run 的目标/上下文克隆一条新的待处理 Run。"""
-    origin = await svc.get_run(run_id, include_steps=False)
-    if origin is None:
-        return _err(404, "Run 不存在")
+    origin, err = await _check_run_access(run_id, user, write=True)
+    if err:
+        return err
     payload = {
         "title": (origin.get("title") or "")[:110] + "（重跑）",
         "source": "manual",
@@ -447,9 +503,9 @@ async def rebuild(run_id: int, payload: dict, user=Depends(require_operator)):
     """R6：发起重建 —— 生成 k8s_change 审批单（写操作必须走审批）。"""
     from app.services import approval_engine_service as engine
 
-    run = await svc.get_run(run_id, include_steps=False)
-    if run is None:
-        return _err(404, "Run 不存在")
+    run, err = await _check_run_access(run_id, user, write=True)
+    if err:
+        return err
     if run.get("resource_type") != "k8s":
         return _err(400, "仅 K8s 类型 Run 支持发起重建")
 

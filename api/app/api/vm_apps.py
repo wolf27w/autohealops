@@ -5,19 +5,24 @@
 - 资产两级：Host（已纳管主机/VM）→ VmApp（VM 上的应用/服务）；
 - 只读探测四件套：进程 TOP / systemd 状态 / 日志尾部 / 磁盘占用，
   命令构造与执行全部在 ``app.services.vm_app_service``，本文件只管 CRUD + 参数校验；
+- 权限（RBAC 第二批）：列表按主机可见范围（项目绑定 ∪ 分组可见）过滤；
+  创建/编辑/删除/探测校验主机 operate 权限，统一复用
+  ``host_group_service.host_access``，无权一律 403；
 - ``log_paths`` / ``ports`` 落库为 JSON 字符串，出参统一解析成数组；
 - 错误一律走 ``{"code": 400/404, ...}`` 业务码，不让校验失败冒成 500。
 """
 import json
 import re
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 
 from app.core.database import async_session
 from app.middleware.permission import require_operator
 from app.models import Host, VmApp
+from app.services import host_group_service as hgs
 from app.services import vm_app_service
+from app.services.user_permission_service import visible_host_ids
 
 router = APIRouter(prefix="/api/v1/vm-apps")
 
@@ -60,13 +65,39 @@ def _row(app: VmApp) -> dict:
     }
 
 
-async def _host_exists(host_id) -> bool:
+async def _require_host(user, host_id, action: str = "操作") -> Host:
+    """按 host_id 取主机并校验 operate 权限：不存在 404，无权限 403。
+
+    判定统一复用 ``host_group_service.host_access``（平台 admin / 分组角色 /
+    项目主机绑定三者任一命中），不在本文件自建 ACL。
+    """
     try:
         pk = int(host_id)
     except (TypeError, ValueError):
-        return False
+        raise HTTPException(status_code=400, detail="主机 id 非法") from None
     async with async_session() as s:
-        return await s.get(Host, pk) is not None
+        host = await s.get(Host, pk)
+    if host is None:
+        raise HTTPException(status_code=404, detail=f"主机 {pk} 不存在")
+    if not await hgs.host_access(user, host, "operate"):
+        raise HTTPException(status_code=403, detail=f"无该主机{action}权限")
+    return host
+
+
+async def _host_scope_ids(user, session) -> set[int] | None:
+    """可见主机 id 集合；None = 全量（平台 admin）。
+
+    口径与 ``hosts.py`` 列表一致：项目主机绑定 ∪ 分组可见主机，
+    避免「列表可见但写操作被拒」这类不一致。
+    """
+    if hgs.is_platform_admin(user):
+        return None
+    ids: set[int] = set(await visible_host_ids(user) or [])
+    gids = await hgs.visible_group_ids(user) or set()
+    if gids:
+        rows = (await session.execute(select(Host.id).where(Host.group_id.in_(gids)))).scalars()
+        ids.update(rows)
+    return ids
 
 
 def _normalize_log_paths(raw) -> list[str]:
@@ -163,9 +194,14 @@ def _validate_payload(payload: dict, partial: bool = False) -> str | None:
 @router.get("")
 async def list_vm_apps(host_id: int | None = None, user=Depends(require_operator)):
     async with async_session() as s:
+        scope = await _host_scope_ids(user, s)
+        if scope is not None and not scope:
+            return _ok([])
         stmt = select(VmApp).order_by(VmApp.id.desc())
         if host_id is not None:
             stmt = stmt.where(VmApp.host_id == host_id)
+        if scope is not None:
+            stmt = stmt.where(VmApp.host_id.in_(scope))
         rows = (await s.execute(stmt)).scalars().all()
     return _ok([_row(r) for r in rows])
 
@@ -175,9 +211,8 @@ async def create_vm_app(payload: dict, user=Depends(require_operator)):
     err = _validate_payload(payload)
     if err:
         return _err(err)
-    host_id = int(payload["host_id"])
-    if not await _host_exists(host_id):
-        return _err(f"主机 {host_id} 不存在", 404)
+    host = await _require_host(user, payload["host_id"], "操作")
+    host_id = host.id
     async with async_session() as s:
         app = VmApp(
             name=str(payload["name"]).strip(),
@@ -203,13 +238,19 @@ async def update_vm_app(app_id: int, payload: dict, user=Depends(require_operato
         return _err(err)
     async with async_session() as s:
         app = await s.get(VmApp, app_id)
+    if app is None:
+        return _err(f"虚拟机应用 {app_id} 不存在", 404)
+    # 现挂主机与目标主机都必须有 operate 权限，防止越权编辑 / 越权改挂
+    await _require_host(user, app.host_id, "操作（编辑）")
+    new_host_id = None
+    if "host_id" in payload:
+        new_host_id = (await _require_host(user, payload["host_id"], "操作（改挂）")).id
+    async with async_session() as s:
+        app = await s.get(VmApp, app_id)
         if app is None:
             return _err(f"虚拟机应用 {app_id} 不存在", 404)
-        if "host_id" in payload:
-            host_id = int(payload["host_id"])
-            if not await _host_exists(host_id):
-                return _err(f"主机 {host_id} 不存在", 404)
-            app.host_id = host_id
+        if new_host_id is not None:
+            app.host_id = new_host_id
         if "name" in payload:
             app.name = str(payload["name"]).strip()
         if "service_unit" in payload:
@@ -233,6 +274,11 @@ async def update_vm_app(app_id: int, payload: dict, user=Depends(require_operato
 async def delete_vm_app(app_id: int, user=Depends(require_operator)):
     async with async_session() as s:
         app = await s.get(VmApp, app_id)
+    if app is None:
+        return _err(f"虚拟机应用 {app_id} 不存在", 404)
+    await _require_host(user, app.host_id, "操作（删除）")
+    async with async_session() as s:
+        app = await s.get(VmApp, app_id)
         if app is None:
             return _err(f"虚拟机应用 {app_id} 不存在", 404)
         await s.delete(app)
@@ -249,6 +295,11 @@ async def probe_vm_app(app_id: int, payload: dict, user=Depends(require_operator
     params = payload.get("params") or {}
     if not isinstance(params, dict):
         return _err("params 必须是对象")
+    async with async_session() as s:
+        app = await s.get(VmApp, app_id)
+    if app is None:
+        return _err(f"虚拟机应用 {app_id} 不存在", 404)
+    await _require_host(user, app.host_id, "操作（探测）")
     result = await vm_app_service.probe(app_id, tool, params)
     if isinstance(result, dict) and result.get("error"):
         return _err(str(result["error"]))

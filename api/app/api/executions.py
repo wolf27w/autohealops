@@ -12,6 +12,7 @@ from app.core.logging import get_logger
 from app.middleware.permission import require_any_user, require_operator
 from app.models import Alert, ExecutionLog, RepairPlan
 from app.services import audit_service
+from app.services.user_permission_service import can_access_alert
 
 router = APIRouter(prefix="/api/v1/executions")
 
@@ -41,6 +42,11 @@ async def get_execution(plan_id: int, since_step: int = 0, user=Depends(require_
         )
         logs = list(result.scalars())
         plan = await session.get(RepairPlan, plan_id)
+        alert = await session.get(Alert, plan.alert_id) if plan else None
+
+    # 越权防护：非 admin 需对该计划关联告警所在的集群/ns（或 DB）有读权限
+    if plan is not None and not await can_access_alert(user, alert, required="read"):
+        return {"code": 403, "message": "无权访问该修复计划", "data": None}
 
     steps = [
         {"step_index": l.step_index, "command": l.command, "status": l.status, "output": l.output}
@@ -75,6 +81,9 @@ async def rollback_execution(plan_id: int, user=Depends(require_operator)):
         alert = await session.get(Alert, plan.alert_id)
         if not alert:
             return {"code": 404, "message": "关联告警不存在", "data": None}
+        # 回滚属变更操作：需对告警所在集群/ns（或 DB）有 operate 权限
+        if not await can_access_alert(user, alert, required="operate"):
+            return {"code": 403, "message": "无权操作该修复计划", "data": None}
         cluster_id = alert.cluster_id
         plan_json = plan.plan_json
 

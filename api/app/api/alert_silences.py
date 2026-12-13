@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """告警屏蔽 API（R11，Alertmanager 风格）：CRUD + 重复时间窗 + 生效状态 + 命中预览 + 抑制规则"""
 import json
-from datetime import datetime, timedelta, timedelta
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 
 from app.core.database import async_session
-from app.middleware.permission import require_any_user, require_operator
+from app.middleware.permission import require_operator
 from app.models import Alert, AlertInhibition, AlertSilence
 from app.services.alert_silence_service import (
     matcher_filters,
@@ -55,7 +55,7 @@ def _row(r: AlertSilence, now: datetime | None = None) -> dict:
 
 
 @router.get("")
-async def list_silences(user=Depends(require_any_user)):
+async def list_silences(user=Depends(require_operator)):
     now = datetime.now()
     async with async_session() as s:
         rows = (await s.execute(select(AlertSilence).order_by(AlertSilence.id.desc()))).scalars().all()
@@ -103,7 +103,7 @@ async def create_silence(payload: dict, user=Depends(require_operator)):
 
 
 @router.get("/{sid}/status")
-async def get_silence_status(sid: int, user=Depends(require_any_user)):
+async def get_silence_status(sid: int, user=Depends(require_operator)):
     async with async_session() as s:
         row = await s.get(AlertSilence, sid)
     if not row:
@@ -123,7 +123,7 @@ async def delete_silence(sid: int, user=Depends(require_operator)):
 
 
 @router.post("/preview")
-async def preview_silence(payload: dict, user=Depends(require_any_user)):
+async def preview_silence(payload: dict, user=Depends(require_operator)):
     """命中预览：近 7 天 alerts 按 matcher 过滤做只读聚合（不把行拉到 Python）。"""
     matchers = payload.get("matchers") or []
     errors = validate_matchers(matchers)
@@ -232,7 +232,7 @@ def _validate_inhibition(payload: dict) -> str | None:
 
 
 @router.get("/inhibitions")
-async def list_inhibitions(user=Depends(require_any_user)):
+async def list_inhibitions(user=Depends(require_operator)):
     async with async_session() as s:
         rows = (await s.execute(select(AlertInhibition).order_by(AlertInhibition.id.desc()))).scalars().all()
     return {"code": 200, "message": "success", "data": [_inhibition_row(r) for r in rows]}
