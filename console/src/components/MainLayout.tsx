@@ -1,7 +1,7 @@
 // 主布局：Sider 菜单 + Header + Content（全屏 + 现代配色）
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Layout, Menu, Dropdown, Avatar, Space, Badge, Popover, Button, List, Empty, Tabs, theme, AutoComplete, Input, Select, Segmented, Tag, Drawer, Grid, message } from 'antd'
+import { Layout, Menu, Dropdown, Avatar, Space, Badge, Popover, Button, List, Empty, Tabs, theme, AutoComplete, Input, Select, Tag, Drawer, Grid, message } from 'antd'
 import type { MenuProps } from 'antd'
 import {
   DashboardOutlined, ClusterOutlined, AlertOutlined, WarningOutlined,
@@ -22,7 +22,7 @@ import { useThemeMode } from '../utils/theme'
 import { useGlobalRefresh } from './GlobalRefreshContext'
 import { useProject } from './ProjectContext'
 import {
-  NAV, OVERVIEW, visibleNav, visibleProjectNav, matchNavKey, navOpenKeys, searchItems, flattenNav, needsHostGrant,
+  NAV, OVERVIEW, visibleNav, matchNavKey, navOpenKeys, searchItems, flattenNav, needsHostGrant,
 } from '../constants/nav'
 import type { NavGroup } from '../constants/nav'
 
@@ -102,12 +102,11 @@ export default function MainLayout() {
       .then((d) => setHostGrant(!!(d?.groups ?? []).some((g) => g.my_role)))
       .catch(() => setHostGrant(false)) // 请求失败按「无授权」处理，不阻塞渲染
   }, [])
-  const { viewMode, setViewMode, projects, activeProjectId, activeProject, setActiveProjectId } = useProject()
+  const { viewMode, projects, activeProjectId, activeProject, setActiveProjectId } = useProject()
   const isPlatformAdmin = user.role === 'admin'
-  const effectiveHostGrant = !!hostGrant || (viewMode === 'project' && (activeProject?.host_count ?? 0) > 0)
+  const effectiveHostGrant = !!hostGrant || ((activeProject?.host_count ?? 0) > 0)
   const projectRole = activeProject?.my_role ?? null
   const navItems = visibleNav(user.role || 'viewer', { hostGrant: effectiveHostGrant, projectRole })
-  const projectNavItems = visibleProjectNav(user.role || 'viewer', { hostGrant: effectiveHostGrant, projectRole })
 
   // 直链拦截：命中「需要主机授权」页面且无授权 → 弹回首页（只提示一次，避免循环）
   const grantWarnedPath = useRef<string | null>(null)
@@ -281,11 +280,7 @@ export default function MainLayout() {
             theme="light"
             mode="inline"
             selectedKeys={[matchNavKey(location.pathname) ?? location.pathname]}
-            items={
-              viewMode === 'project'
-                ? projectNavItems.map((n) => ({ key: n.key, icon: iconOf(n.icon), label: n.label }))
-                : toMenuItems(navItems)
-            }
+            items={toMenuItems(navItems)}
             inlineIndent={18}
             onClick={({ key }) => navigate(key)}
             {...(collapsed ? {} : { openKeys, onOpenChange: handleOpenChange })}
@@ -299,47 +294,31 @@ export default function MainLayout() {
             <Button type="text" onClick={() => (isMobile ? setMobileNavOpen(true) : handleCollapse(!collapsed))}
               icon={collapsed || isMobile ? <MenuUnfoldOutlined style={{ color: token.colorText, fontSize: 16 }} /> : <MenuFoldOutlined style={{ color: token.colorText, fontSize: 16 }} />} />
             <div style={{ fontSize: isMobile ? 14 : 16, fontWeight: 700, color: token.colorText, whiteSpace: 'nowrap' }}>AutoHealOps 自愈平台</div>
-            {isPlatformAdmin && !isMobile && (
-              <Segmented
-                size="small"
-                value={viewMode}
-                onChange={(v) => {
-                  const next = v as 'platform' | 'project'
-                  setViewMode(next)
-                  navigate('/dashboard')
-                }}
-                options={[
-                  { label: '平台管理', value: 'platform' },
-                  { label: '项目工作台', value: 'project' },
-                ]}
-              />
+            <Select
+              size="small"
+              showSearch
+              optionFilterProp="label"
+              placeholder="选择项目"
+              style={{ width: isMobile ? 120 : 200 }}
+              value={isPlatformAdmin ? (activeProjectId ?? 0) : (activeProjectId ?? undefined)}
+              onChange={(pid: number) => {
+                setActiveProjectId(pid === 0 ? null : pid)
+                navigate('/dashboard')
+              }}
+              options={[
+                ...(isPlatformAdmin ? [{ value: 0, label: '全部项目（平台总览）' }] : []),
+                ...projects.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+            />
+            {activeProject && !isMobile && (
+              <Tag
+                color={projectRole === 'manager' ? 'green' : projectRole === 'operate' ? 'blue' : 'default'}
+                style={{ marginInlineEnd: 0 }}
+              >
+                {projectRole === 'manager' ? '项目管理员' : projectRole === 'operate' ? '运维成员' : '只读成员'}
+              </Tag>
             )}
-            {viewMode === 'project' && (
-              <>
-                <Select
-                  size="small"
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder="选择项目"
-                  style={{ width: isMobile ? 110 : 180 }}
-                  value={activeProjectId ?? undefined}
-                  onChange={(pid: number) => {
-                    setActiveProjectId(pid)
-                    navigate('/dashboard')
-                  }}
-                  options={projects.map((p) => ({ value: p.id, label: p.name }))}
-                />
-                {activeProject && !isMobile && (
-                  <Tag
-                    color={projectRole === 'manager' ? 'green' : projectRole === 'operate' ? 'blue' : 'default'}
-                    style={{ marginInlineEnd: 0 }}
-                  >
-                    {projectRole === 'manager' ? '项目管理员' : projectRole === 'operate' ? '运维成员' : '只读成员'}
-                  </Tag>
-                )}
-              </>
-            )}
-            {viewMode === 'platform' && isPlatformAdmin && !isMobile && (
+            {!activeProject && isPlatformAdmin && !isMobile && (
               <Tag color="green" style={{ marginInlineEnd: 0 }}>平台管理员</Tag>
             )}
             {!isMobile && <AutoComplete
@@ -398,11 +377,7 @@ export default function MainLayout() {
           theme="light"
           mode="inline"
           selectedKeys={[matchNavKey(location.pathname) ?? location.pathname]}
-          items={
-            viewMode === 'project'
-              ? projectNavItems.map((n) => ({ key: n.key, icon: iconOf(n.icon), label: n.label }))
-              : toMenuItems(navItems)
-          }
+          items={toMenuItems(navItems)}
           inlineIndent={18}
           onClick={({ key }) => { setMobileNavOpen(false); navigate(key) }}
           openKeys={openKeys}

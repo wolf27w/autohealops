@@ -26,7 +26,7 @@ export const ROLE_RANK: Record<Role, number> = { viewer: 1, operator: 2, admin: 
 export const PROJECT_ROLE_RANK: Record<ProjectRole, number> = { read: 1, operate: 2, manager: 3 }
 
 // 概览单独置顶，不占模块名额
-export const OVERVIEW: NavLeaf = { key: '/dashboard', label: '运行态势', icon: 'DashboardOutlined' }
+export const OVERVIEW: NavLeaf = { key: '/dashboard', label: '概览', icon: 'DashboardOutlined' }
 
 // 超管平台管理视图（≤ 2 级分组）
 export const PLATFORM_NAV: NavGroup[] = [
@@ -54,6 +54,8 @@ export const PLATFORM_NAV: NavGroup[] = [
       { key: '/approvals', label: '工单与审批', icon: 'AuditOutlined' },
       { key: '/alerts/on-duty', label: '排班管理', icon: 'CalendarOutlined' },
       { key: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined' },
+      { key: '/platform/reports', label: '报表', icon: 'BarChartOutlined' },
+      { key: '/projects/members', label: '成员管理', icon: 'TeamOutlined', minProjectRole: 'manager' },
       { key: '/code-security', label: '代码与安全', icon: 'CodeOutlined', minProjectRole: 'manager' },
       { key: '/diagnose/tasks', label: '定时与批量任务', icon: 'ClockCircleOutlined', minRole: 'admin' },
     ],
@@ -65,8 +67,8 @@ export const PLATFORM_NAV: NavGroup[] = [
       { key: '/resources/hosts', label: '主机与虚拟机', icon: 'DesktopOutlined', requiresGrant: 'host' },
       { key: '/resources/databases', label: '数据库管理', icon: 'DatabaseOutlined' },
       { key: '/resources/applications', label: '应用中心', icon: 'AppstoreOutlined' },
-      { key: '/resources/db-sync', label: '数据库同步', icon: 'DatabaseOutlined' },
-      { key: '/resources/vm-apps', label: '虚拟机应用', icon: 'DesktopOutlined' },
+      { key: '/resources/db-sync', label: '数据库同步', icon: 'DatabaseOutlined', minProjectRole: 'operate' },
+      { key: '/resources/vm-apps', label: '虚拟机应用', icon: 'DesktopOutlined', minProjectRole: 'operate' },
       { key: '/resources/agents', label: 'Agent 接入', icon: 'ApiOutlined', minRole: 'admin' },
     ],
   },
@@ -77,14 +79,13 @@ export const PLATFORM_NAV: NavGroup[] = [
       { key: '/platform/users', label: '用户与权限', icon: 'UserOutlined', minRole: 'admin' },
       { key: '/platform/ai', label: 'AI 配置与知识库', icon: 'RobotOutlined', minRole: 'admin' },
       { key: '/platform/notifications', label: '通知配置', icon: 'NotificationOutlined', minRole: 'admin' },
-          { key: '/platform/reports', label: '报表', icon: 'BarChartOutlined' },
       { key: '/platform/audit', label: '审计日志', icon: 'AuditOutlined', minRole: 'admin' },
       { key: '/platform/settings', label: '系统设置', icon: 'SettingOutlined', minRole: 'admin' },
     ],
   },
 ]
 
-// 项目工作台视图（全一级直达，普通用户与项目管理员一致）
+// 旧的项目导航保留作兼容导出；新代码统一使用 NAV（同一套菜单，权限过滤）
 export const PROJECT_NAV: NavLeaf[] = [
   { key: '/dashboard', label: '项目概览', icon: 'DashboardOutlined' },
   { key: '/clusters', label: '集群', icon: 'ClusterOutlined' },

@@ -122,6 +122,9 @@ function ProjectGate({ children }: { children: JSX.Element }) {
 // 项目内角色守卫：路由与菜单同源（minProjectRoleForPath）
 function RequireProjectRole({ need, children }: { need: ProjectRole; children: JSX.Element }) {
   const { activeProject } = useProject()
+  const user = getCurrentUser()
+  // 平台管理员不受项目角色门槛限制（同一页面，权限更高）
+  if (user.role === 'admin') return children
   const rank = PROJECT_ROLE_RANK[(activeProject?.my_role || '') as ProjectRole] ?? 0
   if (rank < PROJECT_ROLE_RANK[need]) return <Navigate to="/dashboard" replace />
   return children

@@ -14,21 +14,7 @@ import { isAdmin } from '../utils/auth'
 
 export type ViewMode = 'platform' | 'project'
 
-const VIEW_MODE_STORAGE_KEY = 'autohealops_view_mode'
 const ACTIVE_PROJECT_STORAGE_KEY = 'autohealops_active_project_id'
-
-function readStoredViewMode(): ViewMode {
-  if (!isAdmin()) return 'project'
-  try {
-    const raw = localStorage.getItem(VIEW_MODE_STORAGE_KEY)
-    if (raw === 'platform' || raw === 'project') {
-      return raw
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return 'platform'
-}
 
 function readStoredProjectId(): number | null {
   try {
@@ -68,24 +54,28 @@ export interface ProjectContextValue {
 const ProjectContext = createContext<ProjectContextValue | undefined>(undefined)
 
 export function ProjectProvider({ children }: { children: ReactNode }) {
-  const [viewMode, setViewModeState] = useState<ViewMode>(() => readStoredViewMode())
   const [projects, setProjects] = useState<ApprovalProjectBrief[]>([])
   const [projectsReady, setProjectsReady] = useState(false)
   const [activeProjectId, setActiveProjectIdState] = useState<number | null>(() =>
     readStoredProjectId(),
   )
 
+  // 统一页面：viewMode 不再由用户切换，而是由「是否选中项目」推导
+  // admin 不选项目 = 平台总览；选中项目 = 项目视图。普通用户恒为项目视图。
+  const viewMode: ViewMode = isAdmin() ? (activeProjectId ? 'project' : 'platform') : 'project'
   const setViewMode = useCallback((mode: ViewMode) => {
-    const nextMode: ViewMode = isAdmin() ? mode : 'project'
-    setViewModeState(nextMode)
-    if (isAdmin()) {
-      try {
-        localStorage.setItem(VIEW_MODE_STORAGE_KEY, nextMode)
-      } catch {
-        // ignore storage errors
-      }
+    if (!isAdmin()) return
+    if (mode === 'platform') {
+      setActiveProjectIdState(null)
+      writeStoredProjectId(null)
+      return
     }
-  }, [])
+    setActiveProjectIdState((prev) => {
+      const next = prev ?? projects[0]?.id ?? null
+      writeStoredProjectId(next)
+      return next
+    })
+  }, [projects])
 
   const setActiveProjectId = useCallback((id: number | null) => {
     setActiveProjectIdState(id)
@@ -107,9 +97,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       return
     }
 
-    // 同步当前用户的 viewMode（登录切换角色后确保非 admin 固定为 project）
-    setViewModeState(readStoredViewMode())
-
     try {
       const data = await listApprovalProjects()
       const list = Array.isArray(data) ? data : []
@@ -120,7 +107,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         if (stored !== null && list.some((p) => p.id === stored)) {
           return stored
         }
-        const fallback = list.length > 0 ? list[0].id : null
+        // admin 默认「全部项目」（null = 平台总览）；普通用户默认第一个项目
+        const fallback = isAdmin() ? null : (list.length > 0 ? list[0].id : null)
         writeStoredProjectId(fallback)
         return fallback
       })
@@ -148,7 +136,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ProjectContextValue>(
     () => ({
-      viewMode: isAdmin() ? viewMode : 'project',
+      viewMode,
       projects,
       projectsReady,
       activeProjectId,
