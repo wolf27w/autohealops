@@ -344,9 +344,9 @@ export default function ApprovalHub() {
   }
 
   const columns: ColumnsType<UnifiedRow> = [
-    { title: '单号', dataIndex: 'code', width: 130 },
+    { title: '单号', dataIndex: 'code', width: 130, responsive: ['md'] },
     {
-      title: '来源', key: 'kind', width: 110,
+      title: '来源', key: 'kind', width: 110, responsive: ['md'],
       render: (_: unknown, r: UnifiedRow) => (
         <Tag color={r.kind === 'approval' ? 'blue' : 'purple'}>
           {r.kind === 'approval' ? '审批单' : '系统工单'}
@@ -354,7 +354,7 @@ export default function ApprovalHub() {
       ),
     },
     {
-      title: '分类 / 项目', key: 'sub', width: 170,
+      title: '分类 / 项目', key: 'sub', width: 170, responsive: ['lg'],
       render: (_: unknown, r: UnifiedRow) => (
         <Space size={4} wrap>
           <Tag>{r.subType}</Tag>
@@ -363,7 +363,7 @@ export default function ApprovalHub() {
       ),
     },
     { title: '标题 / 申请说明', dataIndex: 'title', ellipsis: true },
-    { title: '申请人 / 处理人', dataIndex: 'actor', width: 120 },
+    { title: '申请人 / 处理人', dataIndex: 'actor', width: 120, responsive: ['lg'] },
     {
       title: '状态', dataIndex: 'status', width: 100,
       render: (v: string) => {
@@ -371,7 +371,7 @@ export default function ApprovalHub() {
         return <Tag color={m.color}>{m.label}</Tag>
       },
     },
-    { title: '创建时间', dataIndex: 'createdAt', width: 170 },
+    { title: '创建时间', dataIndex: 'createdAt', width: 170, responsive: ['lg'] },
     {
       title: '操作', key: 'op', width: 220, fixed: 'right',
       render: (_: unknown, r: UnifiedRow) => (
@@ -552,11 +552,11 @@ export default function ApprovalHub() {
             dataSource={dbRows}
             locale={{ emptyText: '没有数据库审核单' }}
             columns={[
-              { title: '单号', dataIndex: 'code', width: 110 },
+              { title: '单号', dataIndex: 'code', width: 110, responsive: ['md'] },
               { title: '内容', dataIndex: 'title', ellipsis: true },
               { title: '状态', dataIndex: 'status_label', width: 100 },
-              { title: '申请人', dataIndex: 'actor', width: 120 },
-              { title: '时间', dataIndex: 'created_at', width: 170, render: (v: string) => v ? v.slice(0, 19) : '-' },
+              { title: '申请人', dataIndex: 'actor', width: 120, responsive: ['lg'] },
+              { title: '时间', dataIndex: 'created_at', width: 170, responsive: ['lg'], render: (v: string) => v ? v.slice(0, 19) : '-' },
               {
                 title: '操作', width: 220,
                 render: (_: unknown, r: { id: number; code: string; status: string; link: string }) => (

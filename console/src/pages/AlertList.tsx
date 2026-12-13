@@ -258,13 +258,13 @@ export default function AlertList() {
           ),
         }}
         columns={[
-          { title: '来源', dataIndex: 'source', render: (v, r: Alert) => v || r.cluster_name || '-' },
-          { title: '环境', dataIndex: 'env_tag', width: 90, render: (v) => v ? <Tag color={envColor(v)}>{envLabel(v)}</Tag> : '-' },
-          { title: '资源', dataIndex: 'resource_name' },
-          { title: '类型', dataIndex: 'resource_type' },
-          { title: '命名空间', dataIndex: 'namespace' },
-          { title: '故障类型', dataIndex: 'fault_type' },
-          { title: '故障族', dataIndex: 'fault_family', width: 110,
+          { title: '来源', dataIndex: 'source', responsive: ['md'], render: (v, r: Alert) => v || r.cluster_name || '-' },
+          { title: '环境', dataIndex: 'env_tag', width: 90, responsive: ['md'], render: (v) => v ? <Tag color={envColor(v)}>{envLabel(v)}</Tag> : '-' },
+          { title: '资源', dataIndex: 'resource_name', ellipsis: true },
+          { title: '类型', dataIndex: 'resource_type', responsive: ['xl'] },
+          { title: '命名空间', dataIndex: 'namespace', responsive: ['md'] },
+          { title: '故障类型', dataIndex: 'fault_type', ellipsis: true },
+          { title: '故障族', dataIndex: 'fault_family', width: 110, responsive: ['xl'],
             render: (v: string | undefined) => v ? <Tag color={v === 'unknown' ? 'default' : 'blue'}>{FAMILY_LABEL[v] || v}</Tag> : '-' },
           { title: '级别', dataIndex: 'severity', render: (s) => <SeverityTag severity={s} /> },
           { title: '状态', dataIndex: 'status', render: (s, r: Alert) => (
@@ -285,13 +285,13 @@ export default function AlertList() {
               )}
             </Space>
           ) },
-          { title: '协作', dataIndex: 'assigned_to', render: (v, r: Alert) => (
+          { title: '协作', dataIndex: 'assigned_to', responsive: ['lg'], render: (v, r: Alert) => (
             <Space size={4}>
               {r.acknowledged && <Tooltip title={`${r.acknowledged_by || ''} 已确认`}><Tag color="green">已确认</Tag></Tooltip>}
               {v ? <Tag color="blue">认领：{v}</Tag> : <span style={{ color: '#bbb' }}>未认领</span>}
             </Space>
           ) },
-          { title: '事件数', dataIndex: 'event_count', render: (v, r: Alert) => (
+          { title: '事件数', dataIndex: 'event_count', responsive: ['lg'], render: (v, r: Alert) => (
             <Space size={4}>
               <span>{v}</span>
               {(r.group_count ?? 1) > 1 && (
@@ -301,8 +301,8 @@ export default function AlertList() {
               )}
             </Space>
           ) },
-          { title: '报错时间', dataIndex: 'occurred_at', render: (t) => t || '-' },
-          { title: '检测时间', dataIndex: 'detected_at' },
+          { title: '报错时间', dataIndex: 'occurred_at', responsive: ['lg'], render: (t) => t || '-' },
+          { title: '检测时间', dataIndex: 'detected_at', responsive: ['xl'] },
           {
             title: '操作', render: (_, record) => (
               <Space>
