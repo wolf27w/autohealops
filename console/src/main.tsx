@@ -5,6 +5,7 @@ import { ConfigProvider } from 'antd'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import zhCN from 'antd/locale/zh_CN'
 import App from './App'
+import ErrorBoundary from './components/ErrorBoundary'
 import { ThemeProvider, useThemeMode, buildTheme } from './utils/theme'
 import './index.css'
 
@@ -25,7 +26,9 @@ function ThemedApp() {
   return (
     <ConfigProvider locale={zhCN} theme={buildTheme(mode)}>
       <BrowserRouter>
-        <App />
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
       </BrowserRouter>
     </ConfigProvider>
   )

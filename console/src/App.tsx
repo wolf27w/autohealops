@@ -73,6 +73,7 @@ const Reports = lazy(() => import('./pages/Reports'))
 const PlatformSettings = lazy(() => import('./pages/PlatformSettings'))
 const CodeSecurity = lazy(() => import('./pages/CodeSecurity'))
 const ProjectMembers = lazy(() => import('./pages/ProjectMembers'))
+const NotFound = lazy(() => import('./pages/NotFound'))
 
 
 function DashboardEntry() {
@@ -265,6 +266,9 @@ export default function App() {
             </Fragment>
           )
         })}
+
+        {/* 未知路由兜底（审计缺口）：不再白屏，统一 404 页 */}
+        <Route path="*" element={<NotFound />} />
       </Route>
 
       {/* R32-P1：点进集群 = 独立整页（不套平台 MainLayout），自带顶部返回条 + 集群左导航 */}
