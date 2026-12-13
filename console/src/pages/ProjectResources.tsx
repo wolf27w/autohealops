@@ -6,7 +6,9 @@ import {
   Button, Card, Empty, Form, Input, List, Modal, Popconfirm, Select, Space, Spin, Statistic,
   Table, Tabs, Tag, Typography, message,
 } from 'antd'
-import { LinkOutlined, ReloadOutlined } from '@ant-design/icons'
+import { LinkOutlined, ReloadOutlined, ArrowRightOutlined } from '@ant-design/icons'
+import { useNavigate } from 'react-router-dom'
+import { useProject } from '../components/ProjectContext'
 import type {
   Application, ProjectAppBinding, ProjectBindPermission, ProjectBrief, ProjectHostBinding,
   ProjectResources,
@@ -47,6 +49,8 @@ interface AppBindForm {
 }
 
 export default function ProjectResources() {
+  const navigate = useNavigate()
+  const { setActiveProjectId } = useProject()
   const [projects, setProjects] = useState<ProjectBrief[]>([])
   const [projectsLoading, setProjectsLoading] = useState(false)
   const [keyword, setKeyword] = useState('')
@@ -73,6 +77,13 @@ export default function ProjectResources() {
   const [appForm] = Form.useForm<AppBindForm>()
 
   const selected = useMemo(() => projects.find((p) => p.id === selectedId) ?? null, [projects, selectedId])
+
+  /** 钻取：进入项目工作台 */
+  const enterProject = (id: number) => {
+    setActiveProjectId(id)
+    navigate('/dashboard')
+  }
+
   const filteredProjects = useMemo(() => {
     const kw = keyword.trim().toLowerCase()
     if (!kw) return projects
@@ -355,7 +366,7 @@ export default function ProjectResources() {
   return (
     <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
       <Card
-        title="项目"
+        title="项目列表"
         style={{ width: 280, flex: '0 0 280px' }}
         extra={<Button size="small" icon={<ReloadOutlined />} onClick={loadProjects}>刷新</Button>}
         styles={{ body: { padding: 8 } }}
@@ -387,7 +398,17 @@ export default function ProjectResources() {
                     }}
                   >
                     <div style={{ width: '100%' }}>
-                      <div style={{ fontWeight: active ? 600 : 400 }}>{p.name}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <div style={{ fontWeight: active ? 600 : 400 }}>{p.name}</div>
+                        <Button
+                          type="link"
+                          size="small"
+                          icon={<ArrowRightOutlined />}
+                          onClick={(e) => { e.stopPropagation(); enterProject(p.id) }}
+                        >
+                          进入项目
+                        </Button>
+                      </div>
                       {p.description ? (
                         <Typography.Text type="secondary" ellipsis style={{ fontSize: 12 }}>
                           {p.description}
@@ -411,9 +432,14 @@ export default function ProjectResources() {
 
       <Card
         style={{ flex: 1, minWidth: 0 }}
-        title={selected ? `项目资源 · ${selected.name}` : '项目资源'}
+        title={selected ? `项目管理 · ${selected.name}` : '项目管理'}
         extra={
-          selected ? <Button icon={<ReloadOutlined />} onClick={refreshCurrent}>刷新</Button> : null
+          selected ? (
+            <Space>
+              <Button type="primary" icon={<ArrowRightOutlined />} onClick={() => enterProject(selected.id)}>进入项目</Button>
+              <Button icon={<ReloadOutlined />} onClick={refreshCurrent}>刷新</Button>
+            </Space>
+          ) : null
         }
       >
         {selectedId == null ? (

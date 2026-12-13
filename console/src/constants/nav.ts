@@ -51,6 +51,7 @@ export const PLATFORM_NAV: NavGroup[] = [
   {
     key: 'g-ops', label: '运维协同', icon: 'ThunderboltOutlined',
     children: [
+      { key: '/my', label: '我的工作台', icon: 'UserOutlined' },
       { key: '/approvals', label: '工单与审批', icon: 'AuditOutlined' },
       { key: '/alerts/on-duty', label: '排班管理', icon: 'CalendarOutlined' },
       { key: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined' },
@@ -75,8 +76,9 @@ export const PLATFORM_NAV: NavGroup[] = [
   {
     key: 'g-platform', label: '平台设置', icon: 'SettingOutlined',
     children: [
-      { key: '/platform/projects', label: '项目资源', icon: 'ApartmentOutlined', minRole: 'admin' },
+      { key: '/platform/projects', label: '项目管理', icon: 'ApartmentOutlined', minRole: 'admin' },
       { key: '/platform/users', label: '用户与权限', icon: 'UserOutlined', minRole: 'admin' },
+      { key: '/platform/access-matrix', label: '权限矩阵', icon: 'TeamOutlined', minRole: 'admin' },
       { key: '/platform/ai', label: 'AI 配置与知识库', icon: 'RobotOutlined', minRole: 'admin' },
       { key: '/platform/notifications', label: '通知配置', icon: 'NotificationOutlined', minRole: 'admin' },
       { key: '/platform/audit', label: '审计日志', icon: 'AuditOutlined', minRole: 'admin' },

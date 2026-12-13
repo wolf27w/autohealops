@@ -1,7 +1,7 @@
 // 主布局：Sider 菜单 + Header + Content（全屏 + 现代配色）
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Layout, Menu, Dropdown, Avatar, Space, Badge, Popover, Button, List, Empty, Tabs, theme, AutoComplete, Input, Select, Tag, Drawer, Grid, message } from 'antd'
+import { Layout, Menu, Dropdown, Avatar, Space, Badge, Popover, Button, List, Empty, Tabs, theme, AutoComplete, Input, Breadcrumb, Tag, Drawer, Grid, message } from 'antd'
 import type { MenuProps } from 'antd'
 import {
   DashboardOutlined, ClusterOutlined, AlertOutlined, WarningOutlined,
@@ -13,7 +13,7 @@ import {
   ControlOutlined, SunOutlined, MoonOutlined, StopOutlined, DesktopOutlined, CalendarOutlined,
   CodeOutlined, RocketOutlined, AuditOutlined, NodeIndexOutlined,
   ApiOutlined, AppstoreOutlined, ThunderboltOutlined,
-  SearchOutlined, ReloadOutlined,
+  SearchOutlined, ReloadOutlined, ArrowLeftOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { getUnreadCount, getInAppMessages, markInAppRead, markAllInAppRead, getHostGroups } from '../services/api'
@@ -102,7 +102,8 @@ export default function MainLayout() {
       .then((d) => setHostGrant(!!(d?.groups ?? []).some((g) => g.my_role)))
       .catch(() => setHostGrant(false)) // 请求失败按「无授权」处理，不阻塞渲染
   }, [])
-  const { viewMode, projects, activeProjectId, activeProject, setActiveProjectId } = useProject()
+  // 钻取模式：管理员不选项目 = 平台总览；进入项目后由 activeProject 决定页头
+  const { activeProject, setActiveProjectId } = useProject()
   const isPlatformAdmin = user.role === 'admin'
   const effectiveHostGrant = !!hostGrant || ((activeProject?.host_count ?? 0) > 0)
   const projectRole = activeProject?.my_role ?? null
@@ -293,23 +294,32 @@ export default function MainLayout() {
           <Space size={12}>
             <Button type="text" onClick={() => (isMobile ? setMobileNavOpen(true) : handleCollapse(!collapsed))}
               icon={collapsed || isMobile ? <MenuUnfoldOutlined style={{ color: token.colorText, fontSize: 16 }} /> : <MenuFoldOutlined style={{ color: token.colorText, fontSize: 16 }} />} />
-            <div style={{ fontSize: isMobile ? 14 : 16, fontWeight: 700, color: token.colorText, whiteSpace: 'nowrap' }}>AutoHealOps 自愈平台</div>
-            <Select
-              size="small"
-              showSearch
-              optionFilterProp="label"
-              placeholder="选择项目"
-              style={{ width: isMobile ? 120 : 200 }}
-              value={isPlatformAdmin ? (activeProjectId ?? 0) : (activeProjectId ?? undefined)}
-              onChange={(pid: number) => {
-                setActiveProjectId(pid === 0 ? null : pid)
-                navigate('/dashboard')
-              }}
-              options={[
-                ...(isPlatformAdmin ? [{ value: 0, label: '全部项目（平台总览）' }] : []),
-                ...projects.map((p) => ({ value: p.id, label: p.name })),
-              ]}
-            />
+            {activeProject ? (
+              <Breadcrumb
+                style={{ whiteSpace: 'nowrap' }}
+                items={[
+                  {
+                    title: isPlatformAdmin ? (
+                      <a onClick={() => navigate('/platform/projects')}>
+                        {isMobile ? '项目' : '项目管理'}
+                      </a>
+                    ) : '我的项目',
+                  },
+                  { title: <span style={{ fontWeight: 600 }}>{activeProject.name}</span> },
+                ]}
+              />
+            ) : (
+              <div style={{ fontSize: isMobile ? 14 : 16, fontWeight: 700, color: token.colorText, whiteSpace: 'nowrap' }}>AutoHealOps 自愈平台</div>
+            )}
+            {activeProject && isPlatformAdmin && (
+              <Button
+                size="small"
+                icon={<ArrowLeftOutlined />}
+                onClick={() => { setActiveProjectId(null); navigate('/platform/projects') }}
+              >
+                {isMobile ? '返回' : '返回项目管理'}
+              </Button>
+            )}
             {activeProject && !isMobile && (
               <Tag
                 color={projectRole === 'manager' ? 'green' : projectRole === 'operate' ? 'blue' : 'default'}

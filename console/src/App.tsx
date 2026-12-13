@@ -17,6 +17,7 @@ const Welcome = lazy(() => import('./pages/Welcome'))
 const LogQuery = lazy(() => import('./pages/LogQuery'))
 const DiagnosisQuality = lazy(() => import('./pages/DiagnosisQuality'))
 const AIUsage = lazy(() => import('./pages/AIUsage'))
+const MyCenter = lazy(() => import('./pages/MyCenter'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const ProjectWorkspace = lazy(() => import('./pages/ProjectWorkspace'))
 const ClusterList = lazy(() => import('./pages/ClusterList'))
@@ -75,6 +76,7 @@ const Reports = lazy(() => import('./pages/Reports'))
 const PlatformSettings = lazy(() => import('./pages/PlatformSettings'))
 const CodeSecurity = lazy(() => import('./pages/CodeSecurity'))
 const ProjectMembers = lazy(() => import('./pages/ProjectMembers'))
+const UserAccessMatrix = lazy(() => import('./pages/UserAccessMatrix'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 
@@ -213,6 +215,7 @@ export default function App() {
         <Route path="workbench" element={<Navigate to="/approvals" replace />} />
         <Route path="diagnose/quality" element={<DiagnosisQuality />} />
         <Route path="ai-usage" element={<AIUsage />} />
+        <Route path="my" element={<MyCenter />} />
 
         {/* ===== 资源中心 ===== */}
         <Route path="clusters" element={<ClusterList />} />
@@ -255,6 +258,7 @@ export default function App() {
         {/* ===== 平台 ===== */}
         <Route path="platform/projects" element={guard('/platform/projects', <ProjectResources />)} />
         <Route path="platform/users" element={guard('/platform/users', <UserPermission />)} />
+        <Route path="platform/access-matrix" element={guard('/platform/access-matrix', <UserAccessMatrix />)} />
         <Route path="platform/ai" element={guard('/platform/ai', <PlatformAI />)} />
         <Route path="platform/notifications" element={guard('/platform/notifications', <NotificationCenter />)} />
         <Route path="platform/audit" element={<AuditTrace />} />

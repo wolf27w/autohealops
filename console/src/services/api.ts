@@ -1177,6 +1177,19 @@ export const getUserDBPerms = (userId: number) => http.get(`/permissions/${userI
 export const addUserDBPerm = (userId: number, data: Payload) => http.post(`/permissions/${userId}/db`, data)
 export const deleteUserDBPerm = (permId: number) => http.delete(`/permissions/db/${permId}`)
 export const getUserProjects = (userId: number) => http.get(`/permissions/${userId}/projects`)
+// 用户与权限矩阵（admin）：用户 + 平台角色 + 项目角色 + 直接授权数
+export interface AccessMatrixUser {
+  id: number
+  username: string
+  role: string
+  email: string
+  is_active: boolean
+  projects: Array<{ id: number; name: string; role: string }>
+  direct_cluster_count: number
+  direct_db_count: number
+}
+export const getAccessMatrix = () => http.get<{ users: AccessMatrixUser[] }>('/access-matrix')
+
 
 // ============ 项目（应用）管理 ============
 export const getProjects = () => http.get('/projects')
