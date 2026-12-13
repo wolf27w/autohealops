@@ -82,7 +82,7 @@
 - 提交：`8cbd0ee5` `9aab728f` `c9d6bb53`
 
 ### T-20261212-14 角色页面细化（第 2 波余下）
-- [x] 三张首页差异化：平台总览（admin）/ 项目概览（manager）/ 项目概览（只读）
+- [x] 三张首页差异化：平台总览（admin 快捷入口条）/ 项目概览（manager 工作区 + 待办）/ 只读概览（隐藏操作、仅查看）
 - [x] 项目管理员「成员管理」页（增删本项目成员，只能授 read/operate）
 - [x] `Can` 组件 + `useCapabilities`（动作级权限）
 - [x] 死页面清理（ApprovalCenter / DiagnosticCenter / FaultDiagnosis 已删）
