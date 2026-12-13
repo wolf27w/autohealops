@@ -9,6 +9,7 @@ import MainLayout from './components/MainLayout'
 import { GlobalRefreshProvider } from './components/GlobalRefreshContext'
 import { ProjectProvider, useProject } from './components/ProjectContext'
 import { LEGACY_REDIRECTS, minRoleForPath, minProjectRoleForPath, PROJECT_ROLE_RANK } from './constants/nav'
+import { OVERVIEW as OVERVIEW_META, ROUTES } from './constants/routeMeta'
 import type { ProjectRole } from './constants/nav'
 
 // 页面按路由懒加载（M5 打包优化）：首屏只加载壳 + 当前页，其余按需加载
@@ -181,6 +182,47 @@ function LegacyRedirect({ from, to }: { from: string; to: string }) {
 
 // 需要保留尾部路径（带参数）的旧前缀；其余旧地址只做精确匹配，避免吞掉未知路径
 const LEGACY_PARAM_PREFIXES = new Set(['/web-terminal', '/executions'])
+
+// 本文件已注册的菜单页路径（供开发期校验用，新增页面时两边同步）
+const REGISTERED_NAV_PATHS = new Set([
+  '/dashboard',
+  '/logs/query',
+  '/projects/members',
+  '/diagnose/quality',
+  '/ai-usage',
+  '/my',
+  '/clusters',
+  '/resources/hosts',
+  '/resources/agents',
+  '/resources/databases',
+  '/resources/applications',
+  '/resources/db-sync',
+  '/resources/vm-apps',
+  '/alerts/handling',
+  '/alerts/policies',
+  '/alerts/on-duty',
+  '/alerts/sources',
+  '/approvals',
+  '/diagnose/automation',
+  '/diagnose/tasks',
+  '/diagnose/release',
+  '/code-security',
+  '/diagnose/insights',
+  '/platform/projects',
+  '/platform/users',
+  '/platform/access-matrix',
+  '/platform/ai',
+  '/platform/notifications',
+  '/platform/audit',
+  '/platform/reports',
+  '/platform/settings',
+])
+
+// 开发期自检（生产构建不执行）：菜单事实源里的每个叶子都必须在这里注册路由，否则菜单会指向 404
+if (import.meta.env.DEV) {
+  const missing = [OVERVIEW_META.path, ...ROUTES.map((r) => r.path)].filter((p) => !REGISTERED_NAV_PATHS.has(p))
+  if (missing.length) console.error('[nav] 下列菜单路径没有注册路由:', missing)
+}
 
 export default function App() {
   return (

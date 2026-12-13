@@ -126,6 +126,15 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261213-09 页面/架构地基：路由单一事实源 + UI 组件层 ✅
+- [x] 新增 `console/src/constants/routeMeta.ts`：5 个导航分组 + 30 个叶子 + 概览，作为菜单/门槛/搜索的唯一数据源
+- [x] `nav.ts` 改为从 routeMeta 构建，保留原导出签名；结构深比较与旧 NAV/PROJECT_NAV 完全一致
+- [x] `App.tsx` 增加 DEV-only 路由覆盖断言：nav 中每个 path 必须在 App 注册
+- [x] 新增 UI 组件层：`PageHeader / DataTable / FilterBar / PermissionButton / EmptyState`
+- [x] ProjectWorkspace 样板迁移：页头改 PageHeader、无项目空态改 EmptyState
+- [x] 验证：`tsc -b` 0；`npm run build` 4.04s；路由/菜单行为无变化
+
+
 ### T-20261213-08 RBAC 审计与权限收口（第二批 P1）✅
 - [x] 工单转单：from-alert 校验告警读权限，from-approval 校验项目/申请人权限
 - [x] 审批：列表/详情返回 `can_decide`，前端审批按钮按它显隐

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, Card, Col, Empty, Row, Space, Spin, Statistic, Table, Tag, Typography, theme } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import { useProject } from '../components/ProjectContext'
+import { EmptyState, PageHeader } from '../components/ui'
 import {
   getAlertsPaged, getApprovalSummary, getProjectApps, getProjectHosts, getProjectResources, getTickets, listApprovalCenter,
 } from '../services/api'
@@ -226,9 +227,10 @@ export default function ProjectWorkspace() {
 
   if (!activeProjectId) {
     return (
-      <Card>
-        <Empty description="请在顶部选择一个项目查看授权资源与个人待办" />
-      </Card>
+      <EmptyState
+        title="请选择一个项目"
+        description="从「项目管理」进入项目后，这里会显示项目资源、告警、诊断与待办。"
+      />
     )
   }
 
@@ -451,13 +453,11 @@ export default function ProjectWorkspace() {
         </div>
       )}
 
-      <Card size="small" style={SECTION_STYLE}>
-        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
+      <PageHeader
+        title={`项目：${activeProject?.name || `#${activeProjectId}`}`}
+        roleTag={{ label: roleMeta.label, color: roleMeta.color }}
+        subtitle={(
           <Space wrap size={8}>
-            <Typography.Title level={5} style={{ margin: 0 }}>
-              项目：{activeProject?.name || `#${activeProjectId}`}
-            </Typography.Title>
-            <Tag color={roleMeta.color} bordered={false}>{roleMeta.label}</Tag>
             {activeAlertTotal > 0 ? (
               <Tag color="red" style={{ cursor: 'pointer' }} onClick={() => navigate('/alerts/handling')}>
                 {activeAlertTotal} 条活跃告警
@@ -472,6 +472,8 @@ export default function ProjectWorkspace() {
               最后更新 {lastUpdated || '--:--:--'}
             </Typography.Text>
           </Space>
+        )}
+        extra={(
           <Space>
             <Button size="small" onClick={() => navigate('/diagnose/insights')}>查看诊断</Button>
             {role !== 'read' && (
@@ -480,8 +482,8 @@ export default function ProjectWorkspace() {
               </Button>
             )}
           </Space>
-        </Space>
-      </Card>
+        )}
+      />
 
       {(modules.includes('alerts') || modules.includes('runs')) && (
         <Row gutter={[12, 12]} style={{ marginBottom: 0 }}>

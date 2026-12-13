@@ -1,9 +1,11 @@
-// 导航唯一事实源：菜单树 / 角色门槛 / 路径匹配 / 旧地址重定向
+// 导航行为层：菜单树 / 角色门槛 / 路径匹配 / 旧地址重定向
+// 数据（分组、路由、概览、旧项目菜单）唯一事实源在 src/constants/routeMeta.ts
 // 约束：菜单最多两级（NavGroup → NavLeaf）；叶子 key 必须是真实路由路径
 // 详见 docs/P0-NAV-EXECUTION-PLAN-2026-11-13.md
+import { NAV_GROUPS, ROUTES, OVERVIEW as OVERVIEW_META, LEGACY_PROJECT_NAV } from './routeMeta'
+import type { Role, ProjectRole, RouteLeaf } from './routeMeta'
 
-export type Role = 'admin' | 'operator' | 'viewer'
-export type ProjectRole = 'read' | 'operate' | 'manager'
+export type { Role, ProjectRole } from './routeMeta'
 export type ViewMode = 'platform' | 'project'
 
 export interface NavLeaf {
@@ -25,88 +27,43 @@ export interface NavGroup {
 export const ROLE_RANK: Record<Role, number> = { viewer: 1, operator: 2, admin: 3 }
 export const PROJECT_ROLE_RANK: Record<ProjectRole, number> = { read: 1, operate: 2, manager: 3 }
 
+/** routeMeta 的 path → NavLeaf.key；未设置的门槛不落键，保持对象形状与旧数据一致 */
+function toLeaf(r: RouteLeaf): NavLeaf {
+  const leaf: NavLeaf = { key: r.path, label: r.label, icon: r.icon }
+  if (r.minRole) leaf.minRole = r.minRole
+  if (r.minProjectRole) leaf.minProjectRole = r.minProjectRole
+  if (r.requiresGrant) leaf.requiresGrant = r.requiresGrant
+  return leaf
+}
+
 // 概览单独置顶，不占模块名额
-export const OVERVIEW: NavLeaf = { key: '/dashboard', label: '概览', icon: 'DashboardOutlined' }
+export const OVERVIEW: NavLeaf = toLeaf(OVERVIEW_META)
 
-// 超管平台管理视图（≤ 2 级分组）
-export const PLATFORM_NAV: NavGroup[] = [
-  {
-    key: 'g-alert', label: '告警监控', icon: 'WarningOutlined',
-    children: [
-      { key: '/alerts/handling', label: '实时告警', icon: 'AlertOutlined' },
-      { key: '/logs/query', label: '日志查询', icon: 'FileSearchOutlined' },
-      { key: '/alerts/policies', label: '告警策略与屏蔽', icon: 'SafetyOutlined', minRole: 'admin' },
-      { key: '/alerts/sources', label: '采集与监控源', icon: 'DatabaseOutlined', minRole: 'admin' },
-    ],
-  },
-  {
-    key: 'g-diagnose', label: '诊断与自愈', icon: 'MedicineBoxOutlined',
-    children: [
-      { key: '/diagnose/insights', label: '诊断中心', icon: 'NodeIndexOutlined' },
-      { key: '/diagnose/quality', label: '诊断质量', icon: 'LineChartOutlined' },
-      { key: '/ai-usage', label: 'AI 用量', icon: 'BarChartOutlined' },
-      { key: '/diagnose/automation', label: '自愈策略', icon: 'ControlOutlined', minRole: 'admin' },
-    ],
-  },
-  {
-    key: 'g-ops', label: '运维协同', icon: 'ThunderboltOutlined',
-    children: [
-      { key: '/my', label: '我的工作台', icon: 'UserOutlined' },
-      { key: '/approvals', label: '工单与审批', icon: 'AuditOutlined' },
-      { key: '/alerts/on-duty', label: '排班管理', icon: 'CalendarOutlined' },
-      { key: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined' },
-      { key: '/platform/reports', label: '报表', icon: 'BarChartOutlined' },
-      { key: '/projects/members', label: '成员管理', icon: 'TeamOutlined', minProjectRole: 'manager' },
-      { key: '/code-security', label: '代码与安全', icon: 'CodeOutlined', minProjectRole: 'manager' },
-      { key: '/diagnose/tasks', label: '定时与批量任务', icon: 'ClockCircleOutlined', minRole: 'admin' },
-    ],
-  },
-  {
-    key: 'g-resource', label: '资源池', icon: 'ClusterOutlined',
-    children: [
-      { key: '/clusters', label: '容器集群', icon: 'ClusterOutlined' },
-      { key: '/resources/hosts', label: '主机与虚拟机', icon: 'DesktopOutlined', requiresGrant: 'host' },
-      { key: '/resources/databases', label: '数据库管理', icon: 'DatabaseOutlined' },
-      { key: '/resources/applications', label: '应用中心', icon: 'AppstoreOutlined' },
-      { key: '/resources/db-sync', label: '数据库同步', icon: 'DatabaseOutlined', minProjectRole: 'operate' },
-      { key: '/resources/vm-apps', label: '虚拟机应用', icon: 'DesktopOutlined', minProjectRole: 'operate' },
-      { key: '/resources/agents', label: 'Agent 接入', icon: 'ApiOutlined', minRole: 'admin' },
-    ],
-  },
-  {
-    key: 'g-platform', label: '平台设置', icon: 'SettingOutlined',
-    children: [
-      { key: '/platform/projects', label: '项目管理', icon: 'ApartmentOutlined', minRole: 'admin' },
-      { key: '/platform/users', label: '用户与权限', icon: 'UserOutlined', minRole: 'admin' },
-      { key: '/platform/access-matrix', label: '权限矩阵', icon: 'TeamOutlined', minRole: 'admin' },
-      { key: '/platform/ai', label: 'AI 配置与知识库', icon: 'RobotOutlined', minRole: 'admin' },
-      { key: '/platform/notifications', label: '通知配置', icon: 'NotificationOutlined', minRole: 'admin' },
-      { key: '/platform/audit', label: '审计日志', icon: 'AuditOutlined', minRole: 'admin' },
-      { key: '/platform/settings', label: '系统设置', icon: 'SettingOutlined', minRole: 'admin' },
-    ],
-  },
-]
+// 超管平台管理视图（≤ 2 级分组）：分组顺序 = NAV_GROUPS，叶子顺序 = ROUTES
+export const PLATFORM_NAV: NavGroup[] = NAV_GROUPS.map((g) => ({
+  key: g.key,
+  label: g.label,
+  icon: g.icon,
+  children: ROUTES.filter((r) => r.group === g.key).map(toLeaf),
+}))
 
-// 旧的项目导航保留作兼容导出；新代码统一使用 NAV（同一套菜单，权限过滤）
-export const PROJECT_NAV: NavLeaf[] = [
-  { key: '/dashboard', label: '项目概览', icon: 'DashboardOutlined' },
-  { key: '/clusters', label: '集群', icon: 'ClusterOutlined' },
-  { key: '/resources/databases', label: '数据库', icon: 'DatabaseOutlined' },
-  { key: '/resources/hosts', label: '主机跳板机', icon: 'DesktopOutlined', requiresGrant: 'host' },
-  { key: '/alerts/handling', label: '告警监控', icon: 'AlertOutlined' },
-  { key: '/logs/query', label: '日志查询', icon: 'FileSearchOutlined' },
-  { key: '/diagnose/insights', label: '诊断中心', icon: 'MedicineBoxOutlined' },
-  { key: '/diagnose/quality', label: '诊断质量', icon: 'LineChartOutlined' },
-  { key: '/ai-usage', label: 'AI 用量', icon: 'BarChartOutlined' },
-  { key: '/approvals', label: '工单与审批', icon: 'AuditOutlined' },
-  { key: '/alerts/on-duty', label: '排班管理', icon: 'CalendarOutlined' },
-  { key: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined' },
-  { key: '/code-security', label: '代码与安全', icon: 'CodeOutlined' },
-  { key: '/projects/members', label: '成员管理', icon: 'TeamOutlined', minProjectRole: 'manager' },
-]
+// 旧的项目导航保留作兼容导出（数据见 routeMeta.LEGACY_PROJECT_NAV）；新代码统一使用 NAV
+export const PROJECT_NAV: NavLeaf[] = LEGACY_PROJECT_NAV.map(toLeaf)
 
 // 向后兼容：默认 NAV 指向平台管理视图
 export const NAV: NavGroup[] = PLATFORM_NAV
+
+// 开发期自检：路由元数据不能有重复 path / 空分组（不影响生产运行）
+if (import.meta.env.DEV) {
+  const seen = new Set<string>()
+  for (const r of [OVERVIEW_META, ...ROUTES]) {
+    if (seen.has(r.path)) console.error(`[nav] routeMeta 存在重复 path: ${r.path}`)
+    seen.add(r.path)
+  }
+  for (const g of NAV_GROUPS) {
+    if (!ROUTES.some((r) => r.group === g.key)) console.error(`[nav] routeMeta 分组为空: ${g.key}`)
+  }
+}
 
 /** 拍平所有叶子（全局搜索、最长前缀匹配都用它） */
 export function flattenNav(): NavLeaf[] {
