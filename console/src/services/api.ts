@@ -786,6 +786,48 @@ export const getDBSchema = (id: number) =>
 // 查询结果导出 CSV（≤5000 行）
 export const downloadDBQuery = (id: number, sql: string) =>
   http.post<Blob>(`/db-connections/${id}/query/download`, { sql }, { responseType: 'blob' })
+
+// ============ R17 数据库同步（MySQL → MySQL 单向） ============
+export interface DBSyncTaskItem {
+  id: number
+  name: string
+  source_conn_id: number
+  target_conn_id: number
+  tables: string[]
+  status: string
+  last_run_at?: string | null
+  last_result?: string
+  created_at?: string
+}
+export const listDBSyncTasks = () => http.get<DBSyncTaskItem[]>('/db-sync/tasks')
+export const createDBSyncTask = (data: { name: string; source_conn_id: number; target_conn_id: number; tables: string[] }) =>
+  http.post<DBSyncTaskItem>('/db-sync/tasks', data)
+export const updateDBSyncTask = (id: number, data: { name?: string; source_conn_id?: number; target_conn_id?: number; tables?: string[] }) =>
+  http.put<DBSyncTaskItem>(`/db-sync/tasks/${id}`, data)
+export const deleteDBSyncTask = (id: number) => http.delete(`/db-sync/tasks/${id}`)
+export const runDBSyncTask = (id: number) => http.post(`/db-sync/tasks/${id}/run`)
+
+// ============ R41 虚拟机应用（vm-app） ============
+export interface VmAppItem {
+  id: number
+  name: string
+  host_id: number
+  service_unit: string
+  deploy_dir: string
+  log_paths: string[]
+  ports: number[]
+  description: string
+  enabled: boolean
+  created_at?: string
+}
+export interface VmAppProbeResult { tool: string; exit_code: number; stdout: string; stderr: string }
+export const listVmApps = (hostId?: number) => http.get<VmAppItem[]>('/vm-apps', { params: { host_id: hostId } })
+export const createVmApp = (data: Partial<VmAppItem> & { name: string; host_id: number }) => http.post<VmAppItem>('/vm-apps', data)
+export const updateVmApp = (id: number, data: Partial<VmAppItem>) => http.put<VmAppItem>(`/vm-apps/${id}`, data)
+export const deleteVmApp = (id: number) => http.delete(`/vm-apps/${id}`)
+export const probeVmApp = (id: number, tool: 'proc_top' | 'service_status' | 'read_log' | 'disk_usage', params?: Record<string, unknown>) =>
+  http.post<VmAppProbeResult>(`/vm-apps/${id}/probe`, { tool, params })
+
 export const getDBConnections = () => http.get('/db-connections')
 export const createDBConnection = (data: Payload) => http.post('/db-connections', data)
 export const updateDBConnection = (id: number, data: Payload) => http.put(`/db-connections/${id}`, data)

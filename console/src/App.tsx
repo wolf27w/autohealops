@@ -45,6 +45,8 @@ const WebTerminal = lazy(() => import('./pages/WebTerminal'))
 const HostSessionReplay = lazy(() => import('./pages/HostSessionReplay'))
 const DbResourceList = lazy(() => import('./pages/DbResourceList'))
 const ApplicationCenter = lazy(() => import('./pages/ApplicationCenter'))
+const DbSync = lazy(() => import('./pages/DbSync'))
+const VmApps = lazy(() => import('./pages/VmApps'))
 const DbDetail = lazy(() => import('./pages/DbDetail'))
 const SqlTerminal = lazy(() => import('./pages/SqlTerminal'))
 // 告警监控
@@ -215,6 +217,8 @@ export default function App() {
         <Route path="resources/agents" element={<AgentEndpoints />} />
         <Route path="resources/databases" element={<DbResourceList />} />
         <Route path="resources/applications" element={<ApplicationCenter />} />
+        <Route path="resources/db-sync" element={<DbSync />} />
+        <Route path="resources/vm-apps" element={<VmApps />} />
         <Route path="resources/databases/:id" element={<DbDetail />} />
         <Route path="host-sessions/:id/replay" element={<HostSessionReplay />} />
 

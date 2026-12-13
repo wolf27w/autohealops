@@ -65,6 +65,8 @@ export const PLATFORM_NAV: NavGroup[] = [
       { key: '/resources/hosts', label: '主机与虚拟机', icon: 'DesktopOutlined', requiresGrant: 'host' },
       { key: '/resources/databases', label: '数据库管理', icon: 'DatabaseOutlined' },
       { key: '/resources/applications', label: '应用中心', icon: 'AppstoreOutlined' },
+      { key: '/resources/db-sync', label: '数据库同步', icon: 'DatabaseOutlined' },
+      { key: '/resources/vm-apps', label: '虚拟机应用', icon: 'DesktopOutlined' },
       { key: '/resources/agents', label: 'Agent 接入', icon: 'ApiOutlined', minRole: 'admin' },
     ],
   },

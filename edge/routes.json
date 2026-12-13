@@ -957,6 +957,26 @@
     },
     {
       "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/v1/db-sync/tasks"
+    },
+    {
+      "methods": [
+        "DELETE",
+        "PUT"
+      ],
+      "path": "/api/v1/db-sync/tasks/{task_id}"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/db-sync/tasks/{task_id}/run"
+    },
+    {
+      "methods": [
         "POST"
       ],
       "path": "/api/v1/decisions/evaluate"
@@ -2836,6 +2856,26 @@
         "POST"
       ],
       "path": "/api/v1/users/{user_id}/api-key"
+    },
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/v1/vm-apps"
+    },
+    {
+      "methods": [
+        "DELETE",
+        "PUT"
+      ],
+      "path": "/api/v1/vm-apps/{app_id}"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/vm-apps/{app_id}/probe"
     },
     {
       "methods": [

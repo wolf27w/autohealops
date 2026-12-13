@@ -126,6 +126,15 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261213-04 R17 数据库同步 + R41 虚拟机应用（MVP）✅
+- [x] R17：新增 `db_sync_tasks` 表/迁移 `p16dbsync001`；MySQL 系 → MySQL 系单向同步，同名主键源库覆盖；显式表清单、无主键表跳过、分批 upsert、状态/结果落库
+- [x] R17 API：`GET/POST/PUT/DELETE /db-sync/tasks` + `POST /{id}/run`；前端 `/resources/db-sync`
+- [x] R41：新增 `vm_apps` 表/迁移 `p17vmapp001`；VM 应用纳管（host_id / systemd unit / 部署目录 / 日志白名单 / 端口）
+- [x] R41 探测：进程 TOP / systemd 状态 / 日志尾部 / 磁盘占用，固定只读角色；前端 `/resources/vm-apps`
+- [x] 验证：42 个新单测通过；迁移 p15→p17 已执行；`make ci` ✅（1413+109）；`tsc -b`/`npm run build` ✅；接口 `/db-sync/tasks`、`/vm-apps` 200
+- 说明：R41 本轮只做「资产 + 只读探测」；接入诊断 Agent 的 vm-app 域（工具路由/提示词/风险矩阵）未做，需下一轮
+
+
 ### T-20261213-03 A6 部署前置包 + 前端错误边界 + Jenkins 代理集成测试 ✅
 - [x] A6：新增 `scripts/preflight_prod.sh`（9 组只读检查、强制显式 context、生产 context 默认拒绝、dry-run）与 `docs/RUNBOOK-A6-PRODUCTION-DEPLOY.md`
 - [x] 前端：新增全局 `ErrorBoundary` + `NotFound` 404 页；未知路由不再白屏
