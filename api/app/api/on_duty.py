@@ -8,7 +8,8 @@ from sqlalchemy import select
 from app.core.database import async_session
 from app.middleware.permission import require_admin, require_any_user
 from app.models import DutyOverride, Holiday, OnDutySchedule, User
-from app.services.user_permission_service import get_project_role, visible_project_ids
+from app.services.scope_service import project_ids_of, visible_scope
+from app.services.user_permission_service import get_project_role
 
 router = APIRouter(prefix="/api/v1")
 
@@ -59,7 +60,7 @@ async def _can_manage_any_project(user, project_id: int | None = None) -> bool:
 async def list_duty(project_id: int | None = None, user=Depends(require_any_user)):
     vis_pids = None
     if getattr(user, "role", None) != "admin":
-        vis_pids = await visible_project_ids(user)
+        vis_pids = project_ids_of(await visible_scope(user))
         if not vis_pids:
             return {"code": 200, "message": "success", "data": []}
         if project_id is not None and project_id not in vis_pids:
@@ -199,7 +200,7 @@ async def duty_calendar(start: str = "", end: str = "", project_id: int | None =
     async with async_session() as session:
         vis_pids = None
         if getattr(user, "role", None) != "admin":
-            vis_pids = await visible_project_ids(user)
+            vis_pids = project_ids_of(await visible_scope(user))
         sq = select(OnDutySchedule).where(OnDutySchedule.enabled.is_(True))
         if vis_pids is not None:
             sq = sq.where(OnDutySchedule.project_id.in_(vis_pids)) if vis_pids else sq.where(OnDutySchedule.id == -1)

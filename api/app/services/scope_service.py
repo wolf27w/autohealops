@@ -97,6 +97,26 @@ async def visible_scope(user) -> Scope:
     )
 
 
+def cluster_ids_of(scope: Scope) -> list[int] | None:
+    """集群 id 列表（None = 不限制，仅 admin）。"""
+    return None if scope.cluster_ids is None else sorted(scope.cluster_ids)
+
+
+def project_ids_of(scope: Scope) -> list[int] | None:
+    """项目 id 列表（None = 不限制，仅 admin）。"""
+    return None if scope.project_ids is None else sorted(scope.project_ids)
+
+
+def db_ids_of(scope: Scope) -> list[int] | None:
+    """数据库连接 id 列表（None = 不限制，仅 admin）。"""
+    return None if scope.db_ids is None else sorted(scope.db_ids)
+
+
+def ns_map_of(scope: Scope) -> dict[int, set[str] | None] | None:
+    """集群 → 可见 namespace 映射（None = 不限制，仅 admin）。"""
+    return scope.ns_by_cluster
+
+
 def scope_cluster_conds(scope: Scope, column) -> list:
     """集群列过滤条件（空列表 = 不限制）。"""
     if scope.cluster_ids is None:

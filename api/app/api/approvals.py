@@ -140,8 +140,8 @@ async def list_approvals(status: str | None = None, biz_type: str | None = None,
     # 非 admin 按项目/本人/可见告警收敛可见范围，防横向越权
     vis_pids = None
     if getattr(user, "role", None) != "admin":
-        from app.services.user_permission_service import visible_project_ids
-        vis_pids = await visible_project_ids(user)
+        from app.services.scope_service import project_ids_of, visible_scope
+        vis_pids = project_ids_of(await visible_scope(user))
         if project_id is not None and (vis_pids is not None and int(project_id) not in vis_pids):
             return {"code": 200, "message": "success", "data": {"items": [], "total": 0, "page": page, "page_size": page_size}}
 
@@ -263,8 +263,8 @@ async def approval_summary(
     username = getattr(user, "username", "") or ""
     vis_pids = None
     if not is_admin:
-        from app.services.user_permission_service import visible_project_ids
-        vis_pids = await visible_project_ids(user)
+        from app.services.scope_service import project_ids_of, visible_scope
+        vis_pids = project_ids_of(await visible_scope(user))
         if project_id is not None and vis_pids is not None and int(project_id) not in vis_pids:
             return {
                 "code": 200,
@@ -354,8 +354,8 @@ async def get_approval(approval_id: int, user=Depends(require_any_user)):
     if not a:
         return {"code": 404, "message": "审批不存在", "data": None}
     if getattr(user, "role", None) != "admin":
-        from app.services.user_permission_service import visible_project_ids
-        vis_pids = await visible_project_ids(user)
+        from app.services.scope_service import project_ids_of, visible_scope
+        vis_pids = project_ids_of(await visible_scope(user))
         if not await _can_view_approval(user, a, vis_pids, alert):
             return {"code": 403, "message": "无权查看该审批单", "data": None}
     return {"code": 200, "message": "success", "data": {

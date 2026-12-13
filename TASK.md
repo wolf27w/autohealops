@@ -12,7 +12,7 @@
 ## 待办
 
 ### 后续（不在本轮）
-- [ ] B1：A1 剩余 46 处单维度 `visible_*` 迁移（地基重构，不影响当前功能）
+- [x] B1：A1 剩余单维度 `visible_*` 已迁移 12 个模块（alerts/approvals/on_duty/clusters/code_security/db_diagnosis/stats/release/timeline/eval/trace/agent_endpoints）；`runs` 保留独立实现（其可见项目=直接项目 ∪ 直连集群关联项目，与 visible_scope 口径不同）
 - [ ] F6：深色模式全站巡检（需浏览器逐页看，当前仅代码层审计）
 - [ ] F8：移动端适配（老板未确认是否需要在手机上用）
 - [ ] B6：日志轮转已有 `scripts/rotate_logs.sh`，是否接系统 cron 需老板授权

@@ -791,8 +791,8 @@ async def list_traces(page: int = 1, page_size: int = 20, domain: str = "",
         # 权限收敛：非 admin 只看可见集群（db 告警 cluster_id 为空，仅 admin 可见）
         visible_cluster_ids = None
         if user is not None and user.role != "admin":
-            from app.services.user_permission_service import get_visible_cluster_ids
-            visible_cluster_ids = await get_visible_cluster_ids(user)
+            from app.services.scope_service import cluster_ids_of, visible_scope
+            visible_cluster_ids = cluster_ids_of(await visible_scope(user))
 
         # 集群名映射
         cluster_names: dict[int, str] = {}
@@ -903,14 +903,14 @@ async def _load_evidence(session, alert_id: int, r: dict) -> list[dict]:
 async def trace_stats(user=None) -> dict:
     """顶部统计：今日诊断/自动闭环/走审批/转工单 + 平均轮数与耗时（仅统计可见集群）"""
     from datetime import datetime as _dt
-    from app.services.user_permission_service import get_visible_cluster_ids
+    from app.services.scope_service import cluster_ids_of, visible_scope
 
     today_start = _dt.now().replace(hour=0, minute=0, second=0, microsecond=0)
     async with async_session() as session:
         conds = [Alert.detected_at >= today_start]
         visible = None
         if user is not None and user.role != "admin":
-            visible = await get_visible_cluster_ids(user)
+            visible = cluster_ids_of(await visible_scope(user))
             conds.append(Alert.cluster_id.in_(visible) if visible else Alert.cluster_id == -1)
         alerts = list((await session.execute(
             select(Alert).where(*conds).order_by(Alert.detected_at.asc()))).scalars())

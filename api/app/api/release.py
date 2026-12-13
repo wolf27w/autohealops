@@ -762,7 +762,8 @@ async def list_builds(cluster_id: int | None = None, namespace: str = "", servic
     if service_name:
         stmt = stmt.where(ReleaseBuild.service_name == service_name)
     if getattr(user, "role", None) != "admin":
-        scope = await user_permission_service.visible_cluster_namespaces(user)
+        from app.services.scope_service import ns_map_of, visible_scope
+        scope = ns_map_of(await visible_scope(user))
         vis_conds = []
         for cid, ns_set in (scope or {}).items():
             if ns_set is None:

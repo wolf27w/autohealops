@@ -13,7 +13,7 @@ from app.middleware.permission import require_any_user
 from app.models import AgentEndpoint, Project, UserProjectPermission
 from app.services import agent_endpoint_service as svc
 from app.services import agent_onboard_service
-from app.services.user_permission_service import visible_project_ids
+from app.services.scope_service import project_ids_of, visible_scope
 
 router = APIRouter(prefix="/api/v1/agent-endpoints")
 
@@ -67,7 +67,7 @@ async def list_endpoints(runtime_type: str = "", status: str = "", project_id: i
     if project_id:
         filters.append(AgentEndpoint.project_id == project_id)
 
-    allowed = await visible_project_ids(user)
+    allowed = project_ids_of(await visible_scope(user))
     if allowed is not None:
         if not allowed:
             return _ok({"items": [], "total": 0, "page": page, "page_size": page_size})

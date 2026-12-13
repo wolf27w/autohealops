@@ -358,8 +358,8 @@ async def list_sets_and_candidates(page: int = 1, page_size: int = 20, domain: s
         # 候选 = 已标注 trace 全集（精确、轻量：直接按标注集合加载；非 admin 按可见集群收敛）
         visible_cids = None
         if user is not None and getattr(user, "role", None) != "admin":
-            from app.services.user_permission_service import get_visible_cluster_ids
-            visible_cids = set(await get_visible_cluster_ids(user) or [])
+            from app.services.scope_service import cluster_ids_of, visible_scope
+            visible_cids = set(cluster_ids_of(await visible_scope(user)) or [])
         anns = store.get("annotations", {})
         items: list[dict] = []
         for tid, ann in anns.items():

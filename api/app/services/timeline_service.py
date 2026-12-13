@@ -14,7 +14,7 @@ from app.models import (
 from app.services import trace_service
 from app.services.application_service import parse_target
 from app.services.user_permission_service import (
-    check_cluster_permission, check_db_permission, check_permission, visible_project_ids,
+    check_cluster_permission, check_db_permission, check_permission,
 )
 
 OBJECT_TYPES = ("alert", "ticket", "approval", "application", "host", "db", "cluster")
@@ -197,7 +197,8 @@ async def _can_view_approval(approval: Approval, user) -> bool:
     if user.username in approvers:
         return True
     if approval.project_id:
-        projects = await visible_project_ids(user)
+        from app.services.scope_service import project_ids_of, visible_scope
+        projects = project_ids_of(await visible_scope(user))
         if projects is None or approval.project_id in projects:
             return True
     return False

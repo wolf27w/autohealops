@@ -11,9 +11,6 @@ from app.middleware.permission import require_any_user
 from app.models import (
     DBMetricSnapshot,
     DiagnosticReport,
-    ProjectDBConnection,
-    UserDBConnection,
-    UserProjectPermission,
 )
 from app.services.scope_service import can as scope_can
 from app.services.user_permission_service import check_db_permission
@@ -25,24 +22,14 @@ def _deny():
     return {"code": 403, "message": "无权限访问该数据库连接", "data": None}
 
 
-async def _visible_db_ids(user) -> set[int] | None:
+async def _scoped_db_ids(user) -> set[int] | None:
     """用户可见的数据库连接 id 集合；admin 返回 None（表示全部）。
 
-    可见连接 = 直接授权 ∪ 项目授权关联的连接（与 user_permission_service.check_db_permission 口径一致）。
+    统一走 scope_service.visible_scope（直接授权 ∪ 项目授权，与 check_db_permission 同源）。
     """
-    if user.role == "admin":
-        return None
-    async with async_session() as session:
-        direct = (await session.execute(
-            select(UserDBConnection.db_connection_id)
-            .where(UserDBConnection.user_id == user.id).distinct()
-        )).scalars().all()
-        project = (await session.execute(
-            select(ProjectDBConnection.db_connection_id)
-            .join(UserProjectPermission, UserProjectPermission.project_id == ProjectDBConnection.project_id)
-            .where(UserProjectPermission.user_id == user.id).distinct()
-        )).scalars().all()
-    return set(direct) | set(project)
+    from app.services.scope_service import visible_scope
+    scope = await visible_scope(user)
+    return None if scope.db_ids is None else set(scope.db_ids)
 
 
 @router.post("/{conn_id}/run")
@@ -73,7 +60,7 @@ async def list_reports(conn_id: int | None = None, page: int = 1, page_size: int
     if conn_id is not None:
         cond += f" AND conn_id = {int(conn_id)}"
     else:
-        visible = await _visible_db_ids(user)
+        visible = await _scoped_db_ids(user)
         if visible is not None:
             if not visible:
                 return {"code": 200, "message": "success", "data": {

@@ -9,7 +9,7 @@ from app.core.security import encrypt_aes256_gcm
 from app.middleware.permission import require_any_user
 from app.models.code_repo import CodeRepository, SecurityScanTask
 from app.services import security_agent_service
-from app.services.user_permission_service import visible_project_ids
+from app.services.scope_service import project_ids_of, visible_scope
 
 router = APIRouter(prefix="/api/v1/code-security", tags=["代码与安全"])
 
@@ -87,7 +87,7 @@ async def list_repos(
     """按可选 project_id 列出代码仓库（绝不返回凭证）"""
     vis_ids = None
     if getattr(user, "role", None) != "admin":
-        vis_ids = await visible_project_ids(user)
+        vis_ids = project_ids_of(await visible_scope(user))
         if not vis_ids:
             return {"code": 200, "message": "success", "data": []}
     async with async_session() as session:
@@ -179,7 +179,7 @@ async def list_tasks(
     """按可选 project_id / repo_id 列出安全扫描与插件升级任务"""
     vis_ids = None
     if getattr(user, "role", None) != "admin":
-        vis_ids = await visible_project_ids(user)
+        vis_ids = project_ids_of(await visible_scope(user))
         if not vis_ids:
             return {"code": 200, "message": "success", "data": []}
     async with async_session() as session:
@@ -233,7 +233,7 @@ async def create_task(
         if repo is None:
             raise HTTPException(status_code=404, detail="代码仓库不存在")
         if getattr(user, "role", None) != "admin":
-            vis_ids = await visible_project_ids(user)
+            vis_ids = project_ids_of(await visible_scope(user)) or []
             if repo.project_id not in vis_ids:
                 raise HTTPException(status_code=403, detail="无权对该项目仓库发起任务")
 

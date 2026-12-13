@@ -123,8 +123,8 @@ async def list_alerts(cluster_id: int | None = None, severity: str | None = None
         if project_id is not None:
             from app.models import DBConnection, ProjectClusterNS, ProjectDBConnection
             if getattr(user, "role", None) != "admin":
-                from app.services.user_permission_service import visible_project_ids
-                vis_pids = await visible_project_ids(user)
+                from app.services.scope_service import project_ids_of, visible_scope
+                vis_pids = project_ids_of(await visible_scope(user))
                 if vis_pids is not None and int(project_id) not in vis_pids:
                     conditions.append(Alert.id == -1)
             proj_conds = []

@@ -1480,13 +1480,14 @@ async def dashboard(
 ):
     """仪表盘 / 大屏聚合数据（fresh 缓存 45s + 单飞锁 + last-good 兜底 + 后台 10s 预热）"""
     if getattr(user, "role", None) != "admin":
-        from app.services.user_permission_service import visible_cluster_ids, visible_project_ids
+        from app.services.scope_service import cluster_ids_of, project_ids_of, visible_scope
+        scope = await visible_scope(user)
         if project_id is not None:
-            vis_pids = await visible_project_ids(user)
+            vis_pids = project_ids_of(scope)
             if vis_pids is not None and int(project_id) not in vis_pids:
                 return {"code": 403, "message": "无该项目权限", "data": None}
         if cluster_id is not None:
-            vis_cids = await visible_cluster_ids(user)
+            vis_cids = cluster_ids_of(scope)
             if vis_cids is not None and int(cluster_id) not in vis_cids:
                 return {"code": 403, "message": "无该集群权限", "data": None}
     payload = await dashboard_cached(range_, start, end, cluster_id, project_id, ai_range, env_tag, user=user)

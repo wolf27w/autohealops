@@ -852,7 +852,8 @@ async def replace_kubeconfig(cluster_id: int, payload: dict, user=Depends(requir
 @router.get("")
 async def list_clusters(user=Depends(require_any_user)):
     """集群列表（admin 全量，其他按授权过滤）"""
-    visible_ids = await user_permission_service.get_visible_cluster_ids(user)
+    from app.services.scope_service import cluster_ids_of, visible_scope
+    visible_ids = cluster_ids_of(await visible_scope(user))
     async with async_session() as session:
         stmt = select(Cluster).order_by(Cluster.id.desc())
         if visible_ids is not None:
