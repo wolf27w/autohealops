@@ -6,6 +6,7 @@ import { MoreOutlined } from '@ant-design/icons'
 import { getMiscResources, deleteObject, batchDeleteObjects } from '../../services/api'
 import { useClusterNamespace, NS_ALL, nsParam } from './NamespaceContext'
 import { useProject } from '../../components/ProjectContext'
+import { isAdmin } from '../../utils/auth'
 import ConfigObjectYamlModal, { type ConfigObjectTarget } from '../../components/ConfigObjectYamlModal'
 import ServiceSettingsModal from '../../components/ServiceSettingsModal'
 import ObjectMetaModal from '../../components/ObjectMetaModal'
@@ -31,8 +32,11 @@ const portForInternal = (ports?: unknown): string =>
 
 export default function ServicesList({ clusterId }: { clusterId: number }) {
   const { ns, setNs, namespaces, loading: nsLoading } = useClusterNamespace()
-  const { viewMode } = useProject()
-  const isProjectView = viewMode === 'project'
+  const { activeProject } = useProject()
+  // 写权限口径：operate=编辑服务/外部访问，manager/admin=创建、删除；项目 read 只读
+  const projectRole = activeProject?.my_role
+  const canOperate = isAdmin() || projectRole === 'manager' || projectRole === 'operate'
+  const canManage = isAdmin() || projectRole === 'manager'
   const [misc, setMisc] = useState<MiscData>({ services: [], ingresses: [], configmaps: [], secrets: [], pvcs: [] })
   const [loading, setLoading] = useState(false)
   const [yamlObj, setYamlObj] = useState<ConfigObjectTarget | null>(null)
@@ -49,7 +53,7 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
       .finally(() => setLoading(false))
   }
   useEffect(() => { load() }, [clusterId, ns]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setSel([]) }, [clusterId, ns, isProjectView])
+  useEffect(() => { setSel([]) }, [clusterId, ns, canManage])
 
   const selItems = useMemo(() => {
     const picked = new Set(sel.map(String))
@@ -104,11 +108,13 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
   const dropdown = (r: MiscRow) => (
     <Dropdown trigger={['click']} menu={{
       items: [
-        { key: 'info', label: '编辑信息' },
-        { key: 'yaml', label: '编辑 YAML' },
-        { key: 'service', label: '编辑服务' },
-        { key: 'external', label: '编辑外部访问' },
-        ...(!isProjectView ? [
+        ...(canOperate ? [
+          { key: 'info', label: '编辑信息' },
+          { key: 'yaml', label: '编辑 YAML' },
+          { key: 'service', label: '编辑服务' },
+          { key: 'external', label: '编辑外部访问' },
+        ] : []),
+        ...(canManage ? [
           { type: 'divider' as const },
           { key: 'delete', label: '删除', danger: true },
         ] : []),
@@ -137,7 +143,7 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
       } },
     { title: '外部访问', dataIndex: 'external_ip', render: (v: string) => v || '-' },
     { title: '创建时间', key: 'created_at', dataIndex: 'created_at', width: 170, render: fmt },
-    { title: '操作', width: 70, render: (_: unknown, r: MiscRow) => dropdown(r) },
+    { title: '操作', width: 70, render: (_: unknown, r: MiscRow) => (canOperate ? dropdown(r) : '-') },
   ]
 
   return (
@@ -160,14 +166,14 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
               ]}
             />
           </Space>
-          {!isProjectView && (
+          {canManage && (
             <Button type="primary" size="small"
               onClick={() => { setSvcMode('service'); setSvcObj({ clusterId, kind: 'service', namespace: ns === NS_ALL ? 'default' : ns, name: '', create: true }) }}>
               创建服务
             </Button>
           )}
         </div>
-        {!isProjectView && sel.length > 0 && (
+        {canManage && sel.length > 0 && (
           <Space size={8} wrap style={{ marginBottom: 12 }}>
             <span>已选 <b>{sel.length}</b> 个服务</span>
             <Button size="small" danger onClick={confirmBatchDelete}>批量删除</Button>
@@ -180,7 +186,7 @@ export default function ServicesList({ clusterId }: { clusterId: number }) {
           loading={loading}
           dataSource={misc.services}
           columns={columns}
-          rowSelection={isProjectView ? undefined : { selectedRowKeys: sel, onChange: (keys: Key[]) => setSel(keys) }}
+          rowSelection={canManage ? { selectedRowKeys: sel, onChange: (keys: Key[]) => setSel(keys) } : undefined}
           pagination={{ pageSize: 20, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'], showTotal: (t: number) => `共 ${t} 条`, size: 'small' }}
           locale={{ emptyText: '无 Service' }}
         />

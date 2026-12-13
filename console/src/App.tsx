@@ -1,6 +1,6 @@
 // 路由配置（R34-P0：URL 前缀归位 · 资源/告警/诊断/平台）
 // 菜单树、角色门槛、旧地址重定向统一在 src/constants/nav.ts
-import { Fragment, lazy, Suspense, useEffect, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Spin, message } from 'antd'
 import { isAdmin, getCurrentUser } from './utils/auth'
@@ -125,10 +125,21 @@ function ProjectGate({ children }: { children: JSX.Element }) {
 function RequireProjectRole({ need, children }: { need: ProjectRole; children: JSX.Element }) {
   const { activeProject } = useProject()
   const user = getCurrentUser()
+  const navigate = useNavigate()
   // 平台管理员不受项目角色门槛限制（同一页面，权限更高）
-  if (user.role === 'admin') return children
+  const isPlatformAdmin = user.role === 'admin'
   const rank = PROJECT_ROLE_RANK[(activeProject?.my_role || '') as ProjectRole] ?? 0
-  if (rank < PROJECT_ROLE_RANK[need]) return <Navigate to="/dashboard" replace />
+  const denied = !isPlatformAdmin && rank < PROJECT_ROLE_RANK[need]
+  // 越权：只提示一次再回首页（dashboard 无项目角色门槛，不会循环跳转）
+  const warned = useRef(false)
+  useEffect(() => {
+    if (denied && !warned.current) {
+      warned.current = true
+      message.warning('无该项目权限')
+      navigate('/dashboard', { replace: true })
+    }
+  }, [denied, navigate])
+  if (denied) return null
   return children
 }
 
@@ -220,11 +231,11 @@ export default function App() {
         {/* ===== 资源中心 ===== */}
         <Route path="clusters" element={<ClusterList />} />
         <Route path="resources/hosts" element={guard('/resources/hosts', <HostManagement />)} />
-        <Route path="resources/agents" element={<AgentEndpoints />} />
+        <Route path="resources/agents" element={guard('/resources/agents', <AgentEndpoints />)} />
         <Route path="resources/databases" element={<DbResourceList />} />
         <Route path="resources/applications" element={<ApplicationCenter />} />
-        <Route path="resources/db-sync" element={<DbSync />} />
-        <Route path="resources/vm-apps" element={<VmApps />} />
+        <Route path="resources/db-sync" element={guardProject('/resources/db-sync', <DbSync />)} />
+        <Route path="resources/vm-apps" element={guardProject('/resources/vm-apps', <VmApps />)} />
         <Route path="resources/databases/:id" element={<DbDetail />} />
         <Route path="host-sessions/:id/replay" element={<HostSessionReplay />} />
 
@@ -247,7 +258,7 @@ export default function App() {
         <Route path="diagnose/automation" element={guard('/diagnose/automation', <AutomationPolicy />)} />
         <Route path="diagnose/tasks" element={guard('/diagnose/tasks', <CustomTasks />)} />
         <Route path="diagnose/release" element={<ReleaseHistory />} />
-        <Route path="code-security" element={<CodeSecurity />} />
+        <Route path="code-security" element={guardProject('/code-security', <CodeSecurity />)} />
         <Route path="diagnose/insights" element={<DiagnoseInsights />} />
         <Route path="diagnose/traces" element={<Navigate to="/diagnose/insights?tab=traces" replace />} />
         <Route path="diagnose/timeline" element={<Navigate to="/diagnose/insights?tab=timeline" replace />} />
@@ -261,7 +272,7 @@ export default function App() {
         <Route path="platform/access-matrix" element={guard('/platform/access-matrix', <UserAccessMatrix />)} />
         <Route path="platform/ai" element={guard('/platform/ai', <PlatformAI />)} />
         <Route path="platform/notifications" element={guard('/platform/notifications', <NotificationCenter />)} />
-        <Route path="platform/audit" element={<AuditTrace />} />
+        <Route path="platform/audit" element={guard('/platform/audit', <AuditTrace />)} />
         <Route path="platform/reports" element={<Reports />} />
         <Route path="platform/settings" element={guard('/platform/settings', <PlatformSettings />)} />
 

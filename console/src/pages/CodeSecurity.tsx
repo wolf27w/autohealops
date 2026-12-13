@@ -27,7 +27,7 @@ import {
 import type { AxiosRequestConfig } from 'axios'
 import api from '../services/api'
 import { useProject } from '../components/ProjectContext'
-import Can from '../components/Can'
+import { isAdmin } from '../utils/auth'
 
 const { Title, Text } = Typography
 
@@ -133,7 +133,8 @@ function renderStatusTag(status?: string | null) {
 
 export default function CodeSecurity() {
   const { viewMode, activeProjectId, activeProject, projects } = useProject()
-  const canManageRepoInView = viewMode !== 'project'
+  // 仓库增删（只写）：平台管理员，或当前项目的项目管理员（manager）；其余只读
+  const canManageRepo = isAdmin() || activeProject?.my_role === 'manager'
   const [activeTab, setActiveTab] = useState<'repos' | 'tasks'>('repos')
 
   const [repos, setRepos] = useState<CodeRepository[]>([])
@@ -353,7 +354,7 @@ export default function CodeSecurity() {
           >
             发起任务
           </Button>
-          {canManageRepoInView && (<Can action="platform:*"><Popconfirm
+          {canManageRepo && (<Popconfirm
             title="确认删除该代码仓库？"
             description="删除后无法恢复，请确认。"
             okText="删除"
@@ -364,7 +365,7 @@ export default function CodeSecurity() {
             <Button type="link" size="small" danger icon={<DeleteOutlined />}>
               删除
             </Button>
-          </Popconfirm></Can>)}
+          </Popconfirm>)}
         </Space>
       ),
     },
@@ -474,12 +475,10 @@ export default function CodeSecurity() {
               刷新
             </Button>
             {activeTab === 'repos' ? (
-              canManageRepoInView ? (
-                <Can action="platform:*">
-                  <Button type="primary" icon={<PlusOutlined />} onClick={openAddRepoModal}>
-                    添加仓库
-                  </Button>
-                </Can>
+              canManageRepo ? (
+                <Button type="primary" icon={<PlusOutlined />} onClick={openAddRepoModal}>
+                  添加仓库
+                </Button>
               ) : null
             ) : (
               <Button

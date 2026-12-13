@@ -22,7 +22,7 @@ import { useThemeMode } from '../utils/theme'
 import { useGlobalRefresh } from './GlobalRefreshContext'
 import { useProject } from './ProjectContext'
 import {
-  NAV, OVERVIEW, visibleNav, matchNavKey, navOpenKeys, searchItems, flattenNav, needsHostGrant,
+  NAV, OVERVIEW, visibleNav, matchNavKey, navOpenKeys, flattenNav, needsHostGrant,
 } from '../constants/nav'
 import type { NavGroup } from '../constants/nav'
 
@@ -237,8 +237,11 @@ export default function MainLayout() {
   }
 
   const [fullscreen, setFullscreen] = useState(false)
-  // 全局搜索（拍平菜单叶子项，label 带分组名）
-  const searchOptions = searchItems()
+  // 全局搜索：从「已按角色过滤」的菜单派生，避免搜出越权页面（与侧栏同源）
+  const searchOptions = [
+    { value: OVERVIEW.key, label: `概览 / ${OVERVIEW.label}` },
+    ...navItems.flatMap((g) => g.children.map((n) => ({ value: n.key, label: `${g.label} / ${n.label}` }))),
+  ]
   const [searchVal, setSearchVal] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   useEffect(() => {

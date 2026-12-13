@@ -126,6 +126,13 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261213-07 RBAC 审计与权限收口（第一批）✅
+- [x] 后端 P0：db-sync 按库授权校验/列表过滤；custom-tasks toggle/run-now 补任务权限；alert-actions 补告警访问权限；资源治理批量扩缩/重启逐集群 operate 校验（force 仅 admin）
+- [x] 前端：补齐 `/resources/agents`、`/platform/audit`、`/code-security`、`/resources/db-sync`、`/resources/vm-apps` 路由守卫；全局搜索只搜当前角色可见菜单
+- [x] 集群页写权限：项目 read 隐藏编辑/删除/改副本/重启/发布/exec/隔离；operate 可日常操作；manager/admin 可删除/创建
+- [x] 验证：`tsc -b` 0；`npm run build` 4.51s；`make ci` ✅（1455 + 109 用例）
+
+
 ### T-20261213-06 项目钻取 + 用户权限矩阵 + 我的工作台 ✅
 - [x] 移除管理员顶栏项目下拉，改为「项目管理 → 进入项目」钻取；项目内页头面包屑 +「返回项目管理」
 - [x] 管理员默认不选项目（平台总览）；普通用户默认第一个项目

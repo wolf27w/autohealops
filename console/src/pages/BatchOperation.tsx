@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react'
 import { Table, Button, Modal, Form, Input, Select, InputNumber, Space, Drawer, message } from 'antd'
 import { getBatchList, createBatch, executeBatch, getBatchDetail, getClusters } from '../services/api'
+import { useProject } from '../components/ProjectContext'
+import { isAdmin } from '../utils/auth'
 import StatusTag from '../components/StatusTag'
 import type { Cluster } from '../types'
 
@@ -21,6 +23,10 @@ interface BatchDetail {
 }
 
 export default function BatchOperation() {
+  const { activeProject } = useProject()
+  // 写权限口径：operate 及以上可创建/执行批量操作；项目 read 只能看列表/详情
+  const projectRole = activeProject?.my_role
+  const canOperate = isAdmin() || projectRole === 'manager' || projectRole === 'operate'
   const [batches, setBatches] = useState<BatchItem[]>([])
   const [clusters, setClusters] = useState<Cluster[]>([])
   const [modalOpen, setModalOpen] = useState(false)
@@ -51,7 +57,7 @@ export default function BatchOperation() {
 
   return (
     <div>
-      <Button type="primary" style={{ marginBottom: 16 }} onClick={() => setModalOpen(true)}>创建批量操作</Button>
+      <Button type="primary" style={{ marginBottom: 16 }} disabled={!canOperate} onClick={() => setModalOpen(true)}>创建批量操作</Button>
       <Table rowKey="id" dataSource={batches}
         columns={[
           { title: '名称', dataIndex: 'name' },
@@ -61,7 +67,7 @@ export default function BatchOperation() {
           { title: '成功/失败', render: (_, r) => `${r.success_count}/${r.failed_count}` },
           { title: '操作', render: (_, r) => (
             <Space>
-              <Button size="small" onClick={() => executeBatch(r.id).then(() => { message.success('已触发'); load() })}>执行</Button>
+              <Button size="small" disabled={!canOperate} onClick={() => executeBatch(r.id).then(() => { message.success('已触发'); load() })}>执行</Button>
               <Button size="small" onClick={() => handleDetail(r.id)}>详情</Button>
             </Space>
           )},

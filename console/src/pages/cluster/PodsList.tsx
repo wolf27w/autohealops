@@ -12,6 +12,7 @@ import type { ClusterPod } from '../../services/api'
 import type { PodTarget, MetricPoint } from '../../types'
 import { useClusterNamespace, NS_ALL, nsParam } from './NamespaceContext'
 import { useProject } from '../../components/ProjectContext'
+import { isAdmin } from '../../utils/auth'
 import PodDetailDrawer from '../../components/PodDetailDrawer'
 import PodLogStreamModal from '../../components/PodLogStreamModal'
 import TerminalModal from '../../components/TerminalModal'
@@ -23,7 +24,11 @@ const podStatus = (p: ClusterPod) => p.status || p.phase || (p.ready ? 'Running'
 
 export default function PodsList({ clusterId }: { clusterId: number }) {
   const { ns, setNs, namespaces, loading: nsLoading } = useClusterNamespace()
-  const { viewMode } = useProject()
+  const { activeProject } = useProject()
+  // 写权限口径：operate=进容器/隔离/改 YAML，manager/admin=删除；项目 read 只读
+  const projectRole = activeProject?.my_role
+  const canOperate = isAdmin() || projectRole === 'manager' || projectRole === 'operate'
+  const canManage = isAdmin() || projectRole === 'manager'
   const [pods, setPods] = useState<ClusterPod[]>([])
   const [searchText, setSearchText] = useState('')
   const [selected, setSelected] = useState<Key[]>([])
@@ -178,13 +183,15 @@ export default function PodsList({ clusterId }: { clusterId: number }) {
         <Dropdown trigger={['click']} menu={{
           items: [
             // 2026-11-23 R64：统一顺序（与 WorkloadDetail 一致）——进容器→日志→监控→JVM→隔离→YAML→删除
-            { key: 'exec', label: '进容器' },
+            ...(canOperate ? [{ key: 'exec', label: '进容器' }] : []),
             { key: 'logs', label: '日志' },
             { key: 'metrics', label: '监控' },
             { key: 'jvm', label: 'JVM 诊断' },
-            isolated.has(key) ? { key: 'unisolate', label: '取消隔离' } : { key: 'isolate', label: '隔离' },
-            { key: 'yaml', label: '查看 YAML' },
-            ...(viewMode !== 'project' ? [
+            ...(canOperate ? [
+              isolated.has(key) ? { key: 'unisolate', label: '取消隔离' } : { key: 'isolate', label: '隔离' },
+            ] : []),
+            ...(canOperate ? [{ key: 'yaml', label: '编辑 YAML' }] : []),
+            ...(canManage ? [
               { type: 'divider' as const },
               { key: 'delete', label: '删除', danger: true },
             ] : []),
@@ -226,7 +233,7 @@ export default function PodsList({ clusterId }: { clusterId: number }) {
           />
         </Space>
 
-        {viewMode !== 'project' && selectedItems.length > 0 && (
+        {canManage && selectedItems.length > 0 && (
           <Space size={8} wrap style={{ marginBottom: 12 }}>
             <span>已选 <b>{selectedItems.length}</b> 个容器组</span>
             <Button size="small" danger onClick={confirmBatchDelete}>批量删除</Button>
@@ -239,7 +246,7 @@ export default function PodsList({ clusterId }: { clusterId: number }) {
           size="small"
           dataSource={rows}
           columns={columns}
-          rowSelection={viewMode !== 'project' ? { selectedRowKeys: selected, onChange: (keys: Key[]) => setSelected(keys) } : undefined}
+          rowSelection={canManage ? { selectedRowKeys: selected, onChange: (keys: Key[]) => setSelected(keys) } : undefined}
           pagination={{
             pageSize: 20,
             showSizeChanger: true,

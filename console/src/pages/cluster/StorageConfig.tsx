@@ -9,6 +9,7 @@ import { MoreOutlined, ReloadOutlined, PlusOutlined } from '@ant-design/icons'
 import { getMiscResources, deleteObject } from '../../services/api'
 import { useClusterNamespace, NS_ALL, nsParam } from './NamespaceContext'
 import { useProject } from '../../components/ProjectContext'
+import { isAdmin } from '../../utils/auth'
 import ConfigObjectYamlModal, { type ConfigObjectTarget } from '../../components/ConfigObjectYamlModal'
 import ConfigObjectInfoModal from '../../components/ConfigObjectInfoModal'
 import ConfigObjectDataModal from '../../components/ConfigObjectDataModal'
@@ -55,8 +56,11 @@ const PAGE_TITLE: Record<StorageTab, string> = {
 
 export default function StorageConfig({ clusterId, initialTab = 'pvcs' }: { clusterId: number; initialTab?: StorageTab }) {
   const { ns, setNs, namespaces, loading: nsLoading } = useClusterNamespace()
-  const { viewMode } = useProject()
-  const isProjectView = viewMode === 'project'
+  const { activeProject } = useProject()
+  // 写权限口径：operate=日常操作（编辑），manager/admin=删除等高危操作；项目 read 只读
+  const projectRole = activeProject?.my_role
+  const canOperate = isAdmin() || projectRole === 'manager' || projectRole === 'operate'
+  const canManage = isAdmin() || projectRole === 'manager'
   const [misc, setMisc] = useState<MiscData>(EMPTY)
   const [loading, setLoading] = useState(false)
   const [activeKey, setActiveKey] = useState<StorageTab>(initialTab)
@@ -109,11 +113,11 @@ export default function StorageConfig({ clusterId, initialTab = 'pvcs' }: { clus
     (r: MiscRow) => {
       const t: ConfigObjectTarget = { clusterId, kind, namespace: r.namespace, name: r.name }
       const items: { key: string; label: string; danger?: boolean }[] = [
-        { key: 'meta', label: '编辑信息' },
-        { key: 'yaml', label: '编辑 YAML' },
-        ...(withData ? [{ key: 'data', label: '编辑设置' }] : []),
+        ...(canOperate ? [{ key: 'meta', label: '编辑信息' }] : []),
+        ...(canOperate ? [{ key: 'yaml', label: '编辑 YAML' }] : []),
+        ...(canOperate && withData ? [{ key: 'data', label: '编辑设置' }] : []),
         { key: 'info', label: '查看信息' },
-        ...(!isProjectView ? [{ key: 'delete', label: '删除', danger: true }] : []),
+        ...(canManage ? [{ key: 'delete', label: '删除', danger: true }] : []),
       ]
       return (
         <Dropdown
@@ -138,8 +142,8 @@ export default function StorageConfig({ clusterId, initialTab = 'pvcs' }: { clus
   const makeStorageClassActions = (r: StorageClassRow) => {
     const t: ConfigObjectTarget = { clusterId, kind: 'storageclass', namespace: '-', name: r.name }
     const items: { key: string; label: string; danger?: boolean }[] = [
-      { key: 'meta', label: '编辑信息' },
-      ...(!isProjectView ? [{ key: 'delete', label: '删除', danger: true }] : []),
+      ...(canOperate ? [{ key: 'meta', label: '编辑信息' }] : []),
+      ...(canManage ? [{ key: 'delete', label: '删除', danger: true }] : []),
     ]
     return (
       <Dropdown
@@ -333,7 +337,7 @@ export default function StorageConfig({ clusterId, initialTab = 'pvcs' }: { clus
             )}
             <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
           </Space>
-          {!isStorageClasses && !isProjectView && (
+          {!isStorageClasses && canManage && (
             <Button type="primary" size="small" icon={<PlusOutlined />} onClick={onCreate}>{createLabel}</Button>
           )}
         </div>

@@ -28,6 +28,7 @@ import type { ClusterPod, WorkloadEventRow, WorkloadRealtimeEventRow } from '../
 import type { PodTarget, Workload } from '../../types'
 import { podStatusColor, podReadyText } from '../../utils/podStatus'
 import { useProject } from '../../components/ProjectContext'
+import { isAdmin } from '../../utils/auth'
 
 // 卷类型 → Tag 颜色（元数据 Tab 的「挂载的卷 / 挂载的配置」用）
 const VOL_TYPE_COLOR: Record<string, string> = {
@@ -65,7 +66,11 @@ function strMap(n: YamlNode): Record<string, string> {
 
 export default function WorkloadDetail() {
   const { id, kind = 'deployment', namespace = '', name = '' } = useParams()
-  const { viewMode } = useProject()
+  const { activeProject } = useProject()
+  // 写权限口径：operate=改副本/重启/发布/进容器/隔离，manager/admin=删除；项目 read 只读
+  const projectRole = activeProject?.my_role
+  const canOperate = isAdmin() || projectRole === 'manager' || projectRole === 'operate'
+  const canManage = isAdmin() || projectRole === 'manager'
   const navigate = useNavigate()
   const clusterId = Number(id)
   // 移动端（<768px）：头部按钮换行、次要列/字段收敛
@@ -306,14 +311,16 @@ export default function WorkloadDetail() {
         <Dropdown trigger={['click']} menu={{
           items: [
             // 2026-11-23 R64：统一下拉顺序（与 PodsList 一致）——进容器→日志→监控→JVM→事件→隔离→YAML→删除
-            { key: 'exec', label: '进容器' },
+            ...(canOperate ? [{ key: 'exec', label: '进容器' }] : []),
             { key: 'logs', label: '日志' },
             { key: 'metrics', label: '监控' },
             { key: 'jvm', label: 'JVM 诊断' },
             { key: 'events', label: '事件' },
-            isolated.has(key) ? { key: 'unisolate', label: '取消隔离' } : { key: 'isolate', label: '隔离' },
-            { key: 'yaml', label: '编辑 YAML' },
-            ...(viewMode !== 'project' ? [
+            ...(canOperate ? [{ key: 'yaml', label: '编辑 YAML' }] : []),
+            ...(canOperate ? [
+              isolated.has(key) ? { key: 'unisolate', label: '取消隔离' } : { key: 'isolate', label: '隔离' },
+            ] : []),
+            ...(canManage ? [
               { type: 'divider' as const },
               { key: 'delete', label: '删除', danger: true },
             ] : []),
@@ -498,27 +505,31 @@ export default function WorkloadDetail() {
           </Space>
           <Space wrap style={{ width: isMobile ? '100%' : undefined }}>
             <Button onClick={() => setAggLogsOpen(true)}>聚合日志</Button>
-            <Button onClick={() => setWlEdit({ clusterId, kind, namespace, name, create: false, initialValues: editValues, existingYaml: yaml })}>编辑设置</Button>
-            <Dropdown trigger={['click']} menu={{
-              items: [
-                { key: 'yaml', label: '编辑 YAML（高级）' },
-                ...(scalable ? [{ key: 'scale', label: '变更副本' }] : []),
-                ...(restartable ? [{ key: 'restart', label: '滚动重启' }] : []),
-                ...(viewMode !== 'project' ? [
-                  { type: 'divider' as const },
-                  { key: 'delete', label: '删除', danger: true },
-                ] : []),
-              ],
-              onClick: ({ key: k }) => {
-                if (k === 'yaml') setWlYaml({ clusterId, kind, namespace, name })
-                else if (k === 'scale') { setScaleVal(desired); setScaleOpen(true) }
-                else if (k === 'restart') {
-                  Modal.confirm({ title: '触发滚动重启？', onOk: handleRollout })
-                } else if (k === 'delete') handleDelete()
-              },
-            }}>
-              <Button>更多 <DownOutlined /></Button>
-            </Dropdown>
+            {canOperate && (
+              <Button onClick={() => setWlEdit({ clusterId, kind, namespace, name, create: false, initialValues: editValues, existingYaml: yaml })}>编辑设置</Button>
+            )}
+            {canOperate && (
+              <Dropdown trigger={['click']} menu={{
+                items: [
+                  { key: 'yaml', label: '编辑 YAML（高级）' },
+                  ...(scalable ? [{ key: 'scale', label: '变更副本' }] : []),
+                  ...(restartable ? [{ key: 'restart', label: '滚动重启' }] : []),
+                  ...(canManage ? [
+                    { type: 'divider' as const },
+                    { key: 'delete', label: '删除', danger: true },
+                  ] : []),
+                ],
+                onClick: ({ key: k }) => {
+                  if (k === 'yaml') setWlYaml({ clusterId, kind, namespace, name })
+                  else if (k === 'scale') { setScaleVal(desired); setScaleOpen(true) }
+                  else if (k === 'restart') {
+                    Modal.confirm({ title: '触发滚动重启？', onOk: handleRollout })
+                  } else if (k === 'delete') handleDelete()
+                },
+              }}>
+                <Button>更多 <DownOutlined /></Button>
+              </Dropdown>
+            )}
             <Button icon={<ReloadOutlined />} onClick={load}>刷新</Button>
           </Space>
         </div>

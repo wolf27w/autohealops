@@ -1,4 +1,5 @@
 import { useProject } from '../../components/ProjectContext'
+import { isAdmin } from '../../utils/auth'
 // 集群内「工作负载列表」页组件（独立于 ClusterDetail 的工作负载 Tab）
 // 数据来源：getClusterDetail（NamespaceDetail[]，按 kind 聚合），不请求新接口
 import { useEffect, useMemo, useState, type Key } from 'react'
@@ -154,7 +155,11 @@ function EditInfoModal({ target, kindLabel, onClose, onSaved }: {
 }
 
 export default function WorkloadsList({ clusterId, kind }: { clusterId: number; kind: 'deployment' | 'statefulset' | 'daemonset' | 'cronjob' }) {
-  const { viewMode } = useProject()
+  const { activeProject } = useProject()
+  // 写权限口径：operate=发布/改副本/重启，manager/admin=创建/删除/重建；项目 read 只读
+  const projectRole = activeProject?.my_role
+  const canOperate = isAdmin() || projectRole === 'manager' || projectRole === 'operate'
+  const canManage = isAdmin() || projectRole === 'manager'
   const [batchRelOpen, setBatchRelOpen] = useState(false)
   const [batchRelBranches, setBatchRelBranches] = useState<string[]>([])
   const [batchRelBranch, setBatchRelBranch] = useState('')
@@ -462,7 +467,7 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
     setBatchScaleOpen(false)
   }
 
-  const rowSelection = batchable ? {
+  const rowSelection = batchable && canOperate ? {
     selectedRowKeys: wlSel,
     onChange: (keys: Key[]) => setWlSel(keys),
   } : undefined
@@ -501,19 +506,20 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
       title: '操作', key: 'actions', width: 140,
       render: (_: unknown, r: ResourceItem) => (
         <Space size="small">
-          {kind === 'deployment' && r.publish_enabled && (
+          {kind === 'deployment' && r.publish_enabled && canOperate && (
             <Button size="small" type="primary" onClick={() => setReleaseTarget(tgt(r))}>发布</Button>
           )}
           <Dropdown
             trigger={['click']}
+            disabled={!canOperate && !canManage && kind !== 'deployment'}
             menu={{
               items: [
                 // 2026-11-23 R63：列表页只留低风险/唯一的动作；
                 // 编辑设置、编辑 YAML、伸缩副本、滚动重启 统一收敛到详情页（原与详情页 5 项全重复）
-                { key: 'info', label: '编辑信息' },
-                ...(viewMode !== 'project' ? [{ key: 'recreate', label: '重新创建' }] : []),
+                ...(canOperate ? [{ key: 'info', label: '编辑信息' }] : []),
+                ...(canManage ? [{ key: 'recreate', label: '重新创建' }] : []),
                 ...(kind === 'deployment' ? [{ key: 'history', label: '发布历史' }] : []),
-                ...(viewMode !== 'project' ? [
+                ...(canManage ? [
                   { type: 'divider' as const },
                   { key: 'delete', label: '删除', danger: true },
                 ] : []),
@@ -537,13 +543,13 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
     },
   ]
 
-  const batchBar = batchable && wlSel.length > 0 ? (
+  const batchBar = batchable && canOperate && wlSel.length > 0 ? (
     <Space size={8} wrap style={{ marginBottom: 12 }}>
       <span>已选 <b>{wlSel.length}</b> 个{kindLabel}</span>
       {scaleable && <Button size="small" onClick={openBatchScale}>批量改副本</Button>}
       <Button size="small" type="primary" onClick={openBatchRelease}>批量发布</Button>
       <Button size="small" onClick={() => runBatch('restart')}>批量重启</Button>
-      {viewMode !== 'project' && <Button size="small" danger onClick={confirmBatchDelete}>批量删除</Button>}
+      {canManage && <Button size="small" danger onClick={confirmBatchDelete}>批量删除</Button>}
       <Button size="small" type="link" onClick={() => setWlSel([])}>清除选择</Button>
       <span style={{ fontSize: 12, color: '#999' }}>（改副本填 0 = 停止）</span>
     </Space>
@@ -586,7 +592,7 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
           />
-          {viewMode !== 'project' && (<Button type="primary" size="small"
+          {canManage && (<Button type="primary" size="small"
             onClick={() => setWlCreate({ clusterId, kind, namespace: ns === NS_ALL ? 'default' : ns })}>
             创建{kindLabel}
           </Button>)}
