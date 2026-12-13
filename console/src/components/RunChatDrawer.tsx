@@ -1,6 +1,6 @@
 // R5：Run 报告内追问抽屉（复用诊断助手会话，多轮对话）
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Button, Drawer, Empty, Input, Space, Spin, Tag, message } from 'antd'
+import { Alert, Button, Drawer, Empty, Grid, Input, Space, Spin, Tag, message } from 'antd'
 import { SendOutlined } from '@ant-design/icons'
 import type { Run, RunMessage } from '../services/runApi'
 import { listSessionMessages, openRunSession, sendSessionMessage } from '../services/runApi'
@@ -20,6 +20,8 @@ function fmtTime(s?: string): string {
 }
 
 export default function RunChatDrawer({ open, run, onClose }: Props) {
+  const screens = Grid.useBreakpoint()
+  const isMobile = screens.md === false
   const [sessionId, setSessionId] = useState<number | null>(null)
   const [messages, setMessages] = useState<RunMessage[]>([])
   const [input, setInput] = useState('')
@@ -110,7 +112,7 @@ export default function RunChatDrawer({ open, run, onClose }: Props) {
       title={run ? `追问 · Run #${run.id}` : '追问'}
       open={open}
       onClose={onClose}
-      width={560}
+      width={isMobile ? '100vw' : 560}
       destroyOnClose
       styles={{ body: { display: 'flex', flexDirection: 'column', padding: 12 } }}
     >
