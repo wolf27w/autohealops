@@ -8,7 +8,7 @@ import { getAgentTraceDetail, getAgentTraces, getAgentTraceStats } from '../comp
 // ============ 类型映射（颜色与 demo 一致） ============
 const KIND_META: Record<string, { label: string; color: string; bg: string }> = {
   trigger: { label: '告警触发', color: 'var(--faint)', bg: 'var(--bg-soft)' },
-  think: { label: '推理', color: '#bfbfbf', bg: '#fff' },
+  think: { label: '推理', color: 'var(--faint)', bg: 'var(--surface)' },
   tool: { label: '工具调用', color: '#13c2c2', bg: '#13c2c2' },
   decide: { label: '决策', color: '#722ed1', bg: '#722ed1' },
   exec: { label: '执行', color: '#1677ff', bg: '#1677ff' },
@@ -130,7 +130,7 @@ export default function AgentTrace() {
         ].map((s) => (
           <div key={s.k} style={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
             <div style={{ color: 'var(--faint)', fontSize: 12 }}>{s.k}</div>
-            <div style={{ fontSize: 22, fontWeight: 600, color: s.color || '#1f2328' }}>
+            <div style={{ fontSize: 22, fontWeight: 600, color: s.color || 'var(--ink)' }}>
               {s.v}<small style={{ fontSize: 12, fontWeight: 400, color: 'var(--faint)', marginLeft: 4 }}>{s.suffix}</small>
             </div>
           </div>
@@ -182,7 +182,7 @@ export default function AgentTrace() {
                 onClick={() => openTrace(t.trace_id)}
                 style={{
                   padding: '11px 14px', borderBottom: '1px solid var(--bg-soft)', cursor: 'pointer',
-                  background: current === t.trace_id ? '#f0f6ff' : '#fff',
+                  background: current === t.trace_id ? 'rgba(22,119,255,0.1)' : 'var(--surface)',
                   boxShadow: current === t.trace_id ? 'inset 3px 0 0 #1677ff' : 'none',
                 }}
               >
@@ -232,11 +232,11 @@ export default function AgentTrace() {
                   </div>
                 </div>
                 <div style={{ color: 'var(--faint)', fontSize: 12, marginTop: 6, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-                  <span>触发：<b style={{ color: '#3d4451' }}>{detail.trigger}</b></span>
-                  <span>开始：<b style={{ color: '#3d4451' }}>{fmtTime(detail.started_at)}</b></span>
-                  <span>耗时：<b style={{ color: '#3d4451' }}>{detail.duration_text}</b></span>
-                  <span>轮数：<b style={{ color: '#3d4451' }}>{detail.rounds}</b></span>
-                  <span>动作：<b style={{ color: '#3d4451' }}>{ACTION_META[detail.action]?.label}</b></span>
+                  <span>触发：<b style={{ color: 'var(--ink)' }}>{detail.trigger}</b></span>
+                  <span>开始：<b style={{ color: 'var(--ink)' }}>{fmtTime(detail.started_at)}</b></span>
+                  <span>耗时：<b style={{ color: 'var(--ink)' }}>{detail.duration_text}</b></span>
+                  <span>轮数：<b style={{ color: 'var(--ink)' }}>{detail.rounds}</b></span>
+                  <span>动作：<b style={{ color: 'var(--ink)' }}>{ACTION_META[detail.action]?.label}</b></span>
                 </div>
               </div>
 
@@ -258,7 +258,7 @@ export default function AgentTrace() {
                   const isLast = idx === detail.steps.length - 1
                   return (
                     <div key={s.key} style={{ position: 'relative', padding: `0 0 18px ${30 + depth * 20}px` }}>
-                      {!isLast && <div style={{ position: 'absolute', left: 9 + depth * 20, top: 20, bottom: 0, width: 2, background: '#eef0f3' }} />}
+                      {!isLast && <div style={{ position: 'absolute', left: 9 + depth * 20, top: 20, bottom: 0, width: 2, background: 'var(--line)' }} />}
                       <div style={{
                         position: 'absolute', left: 2 + depth * 20, top: 4, width: 16, height: 16, borderRadius: '50%',
                         background: meta.bg, border: `2px solid ${meta.color}`, color: '#fff', fontSize: 9,
@@ -267,27 +267,27 @@ export default function AgentTrace() {
                         {s.kind === 'think' || s.kind === 'trigger' ? '·' : ''}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <span style={{ color: '#a8aeb8', fontSize: 11 }}>{(s.at_ms / 1000).toFixed(1)}s</span>
+                        <span style={{ color: 'var(--faint)', fontSize: 11 }}>{(s.at_ms / 1000).toFixed(1)}s</span>
                         <span style={{ fontWeight: 600, fontSize: 13 }}>{s.title}</span>
                         <span style={{ color: 'var(--faint)', fontSize: 11, marginLeft: 'auto' }}>{s.duration_text}</span>
                       </div>
                       {s.tool_name && (
-                        <div style={{ marginTop: 4, fontSize: 12, color: '#5b6472' }}>
-                          <code style={{ background: '#f7f8fa', padding: '1px 6px', borderRadius: 4, fontSize: 12 }}>{s.tool_name}</code>
+                        <div style={{ marginTop: 4, fontSize: 12, color: 'var(--muted)' }}>
+                          <code style={{ background: 'var(--bg-soft)', padding: '1px 6px', borderRadius: 4, fontSize: 12 }}>{s.tool_name}</code>
                         </div>
                       )}
                       {s.args != null && (
-                        <div style={{ marginTop: 4, fontSize: 12, color: '#5b6472', wordBreak: 'break-all' }}>
+                        <div style={{ marginTop: 4, fontSize: 12, color: 'var(--muted)', wordBreak: 'break-all' }}>
                           入参：
-                          <code style={{ background: '#f7f8fa', padding: '1px 6px', borderRadius: 4, fontSize: 11 }}>
+                          <code style={{ background: 'var(--bg-soft)', padding: '1px 6px', borderRadius: 4, fontSize: 11 }}>
                             {(typeof s.args === 'string' ? s.args : JSON.stringify(s.args)).slice(0, 300)}
                           </code>
                         </div>
                       )}
                       {s.result_summary && (
                         <div style={{
-                          marginTop: 6, color: '#3d4451', fontFamily: 'SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12,
-                          background: '#f7f8fa', border: '1px solid #eef0f3', borderRadius: 6, padding: '8px 10px',
+                          marginTop: 6, color: 'var(--ink)', fontFamily: 'SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12,
+                          background: 'var(--bg-soft)', border: '1px solid var(--line)', borderRadius: 6, padding: '8px 10px',
                           whiteSpace: 'pre-wrap', wordBreak: 'break-all',
                         }}>{s.result_summary}</div>
                       )}
@@ -295,7 +295,7 @@ export default function AgentTrace() {
                       {s.evidence_refs.length > 0 && (
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
                           {s.evidence_refs.map((e) => (
-                            <span key={e} style={{ border: '1px dashed #d9dde3', borderRadius: 6, padding: '4px 10px', fontSize: 12, color: '#3d4451' }}>{e}</span>
+                            <span key={e} style={{ border: '1px dashed var(--line-2)', borderRadius: 6, padding: '4px 10px', fontSize: 12, color: 'var(--ink)' }}>{e}</span>
                           ))}
                         </div>
                       )}
@@ -314,7 +314,7 @@ export default function AgentTrace() {
                     </span>
                   ))}
                 </div>
-                <span style={{ marginLeft: 'auto' }}>trace_id: <code style={{ background: '#f7f8fa', padding: '1px 6px', borderRadius: 4 }}>{detail.trace_id}</code></span>
+                <span style={{ marginLeft: 'auto' }}>trace_id: <code style={{ background: 'var(--bg-soft)', padding: '1px 6px', borderRadius: 4 }}>{detail.trace_id}</code></span>
               </div>
             </>
           )}
@@ -327,7 +327,7 @@ export default function AgentTrace() {
         {detail?.evidence?.map((e, i) => (
           <div key={i} style={{ marginBottom: 16 }}>
             <div style={{ fontWeight: 600, marginBottom: 6 }}>{e.label}</div>
-            <pre style={{ background: '#f7f8fa', border: '1px solid #eef0f3', borderRadius: 6, padding: 10, fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0 }}>{e.content || '—'}</pre>
+            <pre style={{ background: 'var(--bg-soft)', border: '1px solid var(--line)', borderRadius: 6, padding: 10, fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0 }}>{e.content || '—'}</pre>
           </div>
         ))}
       </Drawer>

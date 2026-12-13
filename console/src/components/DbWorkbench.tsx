@@ -492,7 +492,7 @@ export default function DbWorkbench({
                         onClick={() => { onSelect(c.id); reset() }}
                         style={{
                           padding: '5px 6px', borderRadius: 6, cursor: 'pointer', marginBottom: 2,
-                          background: active ? '#e6f4ff' : 'transparent',
+                          background: active ? 'rgba(22,119,255,0.1)' : 'transparent',
                           border: active ? '1px solid #91caff' : '1px solid transparent',
                         }}
                       >
@@ -501,7 +501,7 @@ export default function DbWorkbench({
                             width: 7, height: 7, borderRadius: 4, flex: '0 0 7px',
                             background: connState[c.id] === 'on' ? '#52c41a'
                               : connState[c.id] === 'failed' ? '#ff4d4f'
-                              : connState[c.id] === 'connecting' ? '#faad14' : '#d9d9d9',
+                              : connState[c.id] === 'connecting' ? '#faad14' : 'var(--line-2)',
                           }} />
                           <span style={{ fontWeight: active ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={c.name}>
                             {c.name}
@@ -509,7 +509,7 @@ export default function DbWorkbench({
                           <span style={{ flex: 1 }} />
                           <Tooltip title="定时任务">
                             <ClockCircleOutlined
-                              style={{ fontSize: 12, color: (counts[c.id] || 0) > 0 ? '#1677ff' : '#bfbfbf' }}
+                              style={{ fontSize: 12, color: (counts[c.id] || 0) > 0 ? '#1677ff' : 'var(--faint)' }}
                               onClick={(e) => { e.stopPropagation(); onSelect(c.id); openTasks(c.id) }}
                             />
                           </Tooltip>
@@ -563,7 +563,7 @@ export default function DbWorkbench({
               <div key={g.key} style={{ marginBottom: 4 }}>
                 <div
                   onClick={() => setOpenGroups((m) => ({ ...m, [g.key]: !m[g.key] }))}
-                  style={{ cursor: 'pointer', fontSize: 12, fontWeight: 600, padding: '3px 2px', color: '#595959' }}
+                  style={{ cursor: 'pointer', fontSize: 12, fontWeight: 600, padding: '3px 2px', color: 'var(--muted)' }}
                 >
                   {openGroups[g.key] ? '▾' : '▸'} {g.label}（{g.items.length}）
                 </div>
@@ -573,7 +573,7 @@ export default function DbWorkbench({
                     onClick={() => openObject(g.kind, it.name, (it as { db?: string }).db)}
                     style={{
                       display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer',
-                      fontSize: 12, padding: '2px 4px 2px 12px', borderRadius: 4, color: '#262626',
+                      fontSize: 12, padding: '2px 4px 2px 12px', borderRadius: 4, color: 'var(--ink)',
                     }}
                     onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'var(--bg-soft)' }}
                     onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'transparent' }}
@@ -585,7 +585,7 @@ export default function DbWorkbench({
                     <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={it.name}>{it.name}</span>
                     {g.kind === 'table' && (
                       <Tooltip title="导出该表">
-                        <ExportOutlined style={{ fontSize: 11, color: '#bfbfbf' }}
+                        <ExportOutlined style={{ fontSize: 11, color: 'var(--faint)' }}
                           onClick={(e) => { e.stopPropagation(); doExportTable(it.name) }} />
                       </Tooltip>
                     )}
@@ -594,7 +594,7 @@ export default function DbWorkbench({
               </div>
             ))}
             {schema.tables.length + schema.views.length === 0 && (
-              <div style={{ fontSize: 11, color: '#bfbfbf' }}>无对象（或直连库不支持）</div>
+              <div style={{ fontSize: 11, color: 'var(--faint)' }}>无对象（或直连库不支持）</div>
             )}
           </>
         )}
@@ -656,7 +656,7 @@ export default function DbWorkbench({
               {suggest.sugg && (
                 <div style={{
                   position: 'absolute', top: suggest.caretPos.top, left: suggest.caretPos.left, zIndex: 20, width: 320,
-                  background: 'var(--surface)', border: '1px solid #d9d9d9', borderRadius: 6,
+                  background: 'var(--surface)', border: '1px solid var(--line-2)', borderRadius: 6,
                   boxShadow: '0 6px 16px rgba(0,0,0,.12)', maxHeight: 220, overflow: 'auto',
                 }}>
                   {suggest.sugg.items.map((it, i) => (
@@ -666,11 +666,11 @@ export default function DbWorkbench({
                       style={{
                         padding: '4px 10px', fontSize: 12, cursor: 'pointer',
                         fontFamily: 'Menlo, Consolas, monospace',
-                        background: i === suggest.sugg!.idx ? '#e6f4ff' : 'transparent',
+                        background: i === suggest.sugg!.idx ? 'rgba(22,119,255,0.1)' : 'transparent',
                       }}
                     >{it}</div>
                   ))}
-                  <div style={{ padding: '3px 10px', fontSize: 11, color: '#bfbfbf', borderTop: '1px solid var(--bg-soft)' }}>
+                  <div style={{ padding: '3px 10px', fontSize: 11, color: 'var(--faint)', borderTop: '1px solid var(--line)' }}>
                     ↑↓ 选择 · Enter/Tab 插入 · Esc 关闭
                   </div>
                 </div>

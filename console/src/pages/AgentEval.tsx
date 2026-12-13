@@ -198,7 +198,7 @@ export default function AgentEval() {
                 onClick={() => setSelectedSetId(s.id)}
                 style={{
                   padding: '10px 14px', borderBottom: '1px solid var(--bg-soft)', cursor: 'pointer',
-                  background: selectedSetId === s.id ? '#f0f6ff' : '#fff',
+                  background: selectedSetId === s.id ? 'rgba(22,119,255,0.1)' : 'var(--surface)',
                   boxShadow: selectedSetId === s.id ? 'inset 3px 0 0 #1677ff' : 'none',
                 }}
               >
@@ -247,7 +247,7 @@ export default function AgentEval() {
             {metricCards.map((m) => (
               <div key={m.k} style={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
                 <div style={{ color: 'var(--faint)', fontSize: 12 }}>{m.k}</div>
-                <div style={{ fontSize: 22, fontWeight: 600, color: m.color || '#1f2328' }}>{m.v}</div>
+                <div style={{ fontSize: 22, fontWeight: 600, color: m.color || 'var(--ink)' }}>{m.v}</div>
                 <div style={{ color: 'var(--faint)', fontSize: 11, marginTop: 2 }}>{m.sub}</div>
               </div>
             ))}
@@ -282,7 +282,7 @@ export default function AgentEval() {
       >
         <div style={{ display: 'grid', gap: 12 }}>
           <div>
-            <div style={{ marginBottom: 4, color: '#3d4451' }}>人工判定</div>
+            <div style={{ marginBottom: 4, color: 'var(--muted)' }}>人工判定</div>
             <Radio.Group value={judgment} onChange={(e) => setJudgment(e.target.value)}>
               <Radio.Button value="correct">正确</Radio.Button>
               <Radio.Button value="partial">部分正确</Radio.Button>
@@ -290,11 +290,11 @@ export default function AgentEval() {
             </Radio.Group>
           </div>
           <div>
-            <div style={{ marginBottom: 4, color: '#3d4451' }}>正确根因</div>
+            <div style={{ marginBottom: 4, color: 'var(--muted)' }}>正确根因</div>
             <Input.TextArea rows={3} value={rootCause} onChange={(e) => setRootCause(e.target.value)} placeholder="标注正确根因（用于后续对比）" />
           </div>
           <div>
-            <div style={{ marginBottom: 4, color: '#3d4451' }}>期望工具（可选，用于工具命中率）</div>
+            <div style={{ marginBottom: 4, color: 'var(--muted)' }}>期望工具（可选，用于工具命中率）</div>
             <Select
               mode="tags" style={{ width: '100%' }} value={expectedTools}
               onChange={(v) => setExpectedTools(v as string[])}
@@ -304,7 +304,7 @@ export default function AgentEval() {
             />
           </div>
           <div>
-            <div style={{ marginBottom: 4, color: '#3d4451' }}>备注</div>
+            <div style={{ marginBottom: 4, color: 'var(--muted)' }}>备注</div>
             <Input.TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="可选" />
           </div>
         </div>

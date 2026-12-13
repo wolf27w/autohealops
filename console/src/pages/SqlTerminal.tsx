@@ -864,7 +864,7 @@ export default function SqlTerminal() {
                 display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, padding: '6px 10px',
                 background: 'var(--bg-soft)', border: '1px solid var(--line)', borderRadius: 6,
               }}>
-                <span style={{ fontSize: 12, color: '#595959' }}>
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>
                   已选 <b>{selObj.kind === 'table' ? '表' : selObj.kind === 'view' ? '视图' : selObj.kind === 'routine' ? '函数' : '事件'}</b>：{selObj.db}.{selObj.name}
                 </span>
                 <span style={{ flex: 1 }} />
@@ -928,7 +928,7 @@ export default function SqlTerminal() {
               {suggest.sugg && (
                 <div style={{
                   position: 'absolute', top: suggest.caretPos.top, left: suggest.caretPos.left, zIndex: 20, width: 320,
-                  background: 'var(--surface)', border: '1px solid #d9d9d9', borderRadius: 6,
+                  background: 'var(--surface)', border: '1px solid var(--line-2)', borderRadius: 6,
                   boxShadow: '0 6px 16px rgba(0,0,0,.12)', maxHeight: 220, overflow: 'auto',
                 }}>
                   {suggest.sugg.items.map((it, i) => (
@@ -947,11 +947,11 @@ export default function SqlTerminal() {
                       style={{
                         padding: '4px 10px', fontSize: 12, cursor: 'pointer',
                         fontFamily: 'Menlo, Consolas, monospace',
-                        background: i === suggest.sugg!.idx ? '#e6f4ff' : 'transparent',
+                        background: i === suggest.sugg!.idx ? 'rgba(22,119,255,0.1)' : 'transparent',
                       }}
                     >{it}</div>
                   ))}
-                  <div style={{ padding: '3px 10px', fontSize: 11, color: '#bfbfbf', borderTop: '1px solid var(--bg-soft)' }}>
+                  <div style={{ padding: '3px 10px', fontSize: 11, color: 'var(--faint)', borderTop: '1px solid var(--line)' }}>
                     ↑↓ 选择 · Enter/Tab 插入 · Esc 关闭
                   </div>
                 </div>
@@ -988,7 +988,7 @@ export default function SqlTerminal() {
                     <div style={{ maxHeight: '100%', overflow: 'auto', padding: '4px 4px 0' }}>
                       {g.items.map((r, i) => (
                         <div key={i} style={{ marginBottom: 14 }}>
-                          <div style={{ fontFamily: 'Menlo, Consolas, monospace', fontSize: 12, color: '#595959', marginBottom: 4, wordBreak: 'break-all' }}>
+                          <div style={{ fontFamily: 'Menlo, Consolas, monospace', fontSize: 12, color: 'var(--muted)', marginBottom: 4, wordBreak: 'break-all' }}>
                             {i + 1}. {r.sql.replace(/\s+/g, ' ').slice(0, 100)}{r.sql.length > 100 ? '…' : ''}
                             {r.elapsed != null ? `（${r.elapsed} ms）` : ''}
                             {r.ok && (r.rows || []).length > 0 && (

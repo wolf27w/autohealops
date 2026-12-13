@@ -63,7 +63,7 @@ function TerminalWatermark({ hostName }: { hostName: string }) {
           key={i}
           style={{
             position: 'absolute', top: t.top, left: t.left,
-            transform: 'rotate(-20deg)', opacity: 0.07, color: '#b0b0b0',
+            transform: 'rotate(-20deg)', opacity: 0.07, color: 'var(--faint)',
             fontSize: 13, whiteSpace: 'nowrap', userSelect: 'none',
           }}
         >{text}</span>
@@ -140,8 +140,8 @@ function TerminalPane({ host, fontSize, onStatus, onSessionId }: {
                   <div style={{ background: 'var(--bg-soft)', padding: '6px 10px', borderRadius: 4, fontFamily: 'Menlo, Monaco, "Courier New", monospace', fontSize: 13, wordBreak: 'break-all' }}>
                     {msg.command || '-'}
                   </div>
-                  {msg.reason && <div style={{ marginTop: 8 }}><span style={{ color: '#999' }}>原因：</span>{msg.reason}</div>}
-                  <div style={{ marginTop: 8, color: '#999' }}>如确需执行，请联系管理员或改用受控流程。</div>
+                  {msg.reason && <div style={{ marginTop: 8 }}><span style={{ color: 'var(--muted)' }}>原因：</span>{msg.reason}</div>}
+                  <div style={{ marginTop: 8, color: 'var(--muted)' }}>如确需执行，请联系管理员或改用受控流程。</div>
                 </div>
               ),
             })
@@ -539,8 +539,8 @@ function FileManagerSidebar({ host, onClose }: { host: HostItem; onClose: () => 
         {loadingPaths.has(node.path) && <Spin size="small" />}
         {node.is_dir ? <FolderOutlined style={{ color: '#faad14' }} /> : <FileOutlined />}
         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{node.name}</span>
-        {!node.is_dir && <span style={{ color: '#999', fontSize: 11 }}>{fmtSize(node.size)}</span>}
-        <span style={{ color: '#bbb', fontSize: 11 }}>{fmtTime(node.mtime)}</span>
+        {!node.is_dir && <span style={{ color: 'var(--faint)', fontSize: 11 }}>{fmtSize(node.size)}</span>}
+        <span style={{ color: 'var(--faint)', fontSize: 11 }}>{fmtTime(node.mtime)}</span>
         <Space size={0} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
           {!node.is_dir && (
             <>
@@ -840,7 +840,7 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
               }}
               titleRender={(node) => {
                 const hn = node as TreeDataNode & { host?: HostItem }
-                if (!hn.host) return <span style={{ color: '#595959' }}>{String(node.title)}</span>
+                if (!hn.host) return <span style={{ color: 'var(--muted)' }}>{String(node.title)}</span>
                 const h = hn.host
                 return (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>

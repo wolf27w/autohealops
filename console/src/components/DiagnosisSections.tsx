@@ -56,7 +56,7 @@ function renderChain(chain: Chain | undefined): React.ReactNode {
   if ((chain.direct || '').trim()) parts.push(`直接原因：${chain.direct}`)
   if ((chain.root || '').trim()) parts.push(`根因：${chain.root}`)
   if (!parts.length) return null
-  return <div style={{ marginTop: 6, padding: '6px 10px', background: '#f5f8ff', borderRadius: 6, fontSize: 13 }}>
+  return <div style={{ marginTop: 6, padding: '6px 10px', background: 'rgba(22,119,255,0.06)', borderRadius: 6, fontSize: 13 }}>
     {parts.join(' → ')}
   </div>
 }
@@ -71,12 +71,12 @@ function renderAnalysis(analysis: Analysis | undefined): React.ReactNode {
     <div>
       {hyps.length > 0 && (
         <div style={{ marginTop: 4 }}>
-          <div style={{ fontSize: 13, color: '#555', marginBottom: 4 }}>假设对比</div>
+          <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 4 }}>假设对比</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {hyps.map((h, i) => {
               const verdict = VERDICT_MAP[String(h.verdict || 'unverified')] || VERDICT_MAP.unverified
               return (
-                <div key={i} style={{ border: '1px solid #e8e8e8', borderRadius: 6, padding: '6px 10px', fontSize: 13 }}>
+                <div key={i} style={{ border: '1px solid var(--line)', borderRadius: 6, padding: '6px 10px', fontSize: 13 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <span>{asStr(h.cause) || '（未命名假设）'}</span>
                     <Tag color={verdict.color} style={{ marginInlineEnd: 0 }}>{verdict.text}</Tag>
@@ -95,7 +95,7 @@ function renderAnalysis(analysis: Analysis | undefined): React.ReactNode {
       )}
       {eliminated.length > 0 && (
         <div style={{ marginTop: 6 }}>
-          <div style={{ fontSize: 13, color: '#555' }}>已排除</div>
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>已排除</div>
           <ul style={{ paddingLeft: 20, margin: '2px 0', fontSize: 13 }}>
             {eliminated.map((e, i) => <li key={i}>{e}</li>)}
           </ul>
@@ -103,7 +103,7 @@ function renderAnalysis(analysis: Analysis | undefined): React.ReactNode {
       )}
       {gaps.length > 0 && (
         <div style={{ marginTop: 6 }}>
-          <div style={{ fontSize: 13, color: '#555' }}>证据缺口</div>
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>证据缺口</div>
           <ul style={{ paddingLeft: 20, margin: '2px 0', fontSize: 13 }}>
             {gaps.map((g, i) => (
               <li key={i}>
@@ -137,7 +137,7 @@ function renderSuggestions(suggestions: unknown, detail: Detail | undefined): Re
           if (!items.length) return null
           return (
             <div key={key} style={{ marginTop: 6 }}>
-              <div style={{ fontSize: 13, color: '#555' }}>{label}</div>
+              <div style={{ fontSize: 13, color: 'var(--muted)' }}>{label}</div>
               <ul style={{ paddingLeft: 20, margin: '2px 0', fontSize: 13 }}>
                 {items.map((s, i) => <li key={i}>{asStr(s)}</li>)}
               </ul>
