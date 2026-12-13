@@ -26,6 +26,8 @@ from app.models.cluster import Cluster
 from app.models.code_repo import CodeRepository, SecurityScanTask
 from app.models.custom_task import CustomTask, CustomTaskLog
 from app.models.db_connection import DBConnection
+from app.models.db_sync_task import DBSyncTask
+from app.models.vm_app import VmApp
 from app.models.db_approval import DbApprovalPolicy, DbApprovalRequest
 from app.models.decision import DecisionPolicy, DecisionResult
 from app.models.diagnosis import AIDiagnosisResult, DiagnosisFailure
@@ -142,6 +144,8 @@ __all__ = [
     "DiagnosticTask",
     "DiagnosticReport",
     "DBConnection",
+    "DBSyncTask",
+    "VmApp",
     "DbApprovalPolicy",
     "DbApprovalRequest",
     "K8sEvent",
