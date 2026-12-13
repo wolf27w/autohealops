@@ -483,7 +483,18 @@ export default function ProjectWorkspace() {
         </Space>
       </Card>
 
-      {modules.map((module) => renderModule(module))}
+      {(modules.includes('alerts') || modules.includes('runs')) && (
+        <Row gutter={[12, 12]} style={{ marginBottom: 0 }}>
+          {modules.includes('alerts') && (
+            <Col xs={24} lg={12}>{renderModule('alerts')}</Col>
+          )}
+          {modules.includes('runs') && (
+            <Col xs={24} lg={12}>{renderModule('runs')}</Col>
+          )}
+        </Row>
+      )}
+
+      {modules.filter((m) => m !== 'alerts' && m !== 'runs').map((module) => renderModule(module))}
 
       <div style={{ marginTop: 12, fontSize: 12, color: token.colorTextSecondary }}>
         角色可见范围：read=查看资源/诊断/报告；operate=可诊断/操作；manager=可管理成员/审批。
