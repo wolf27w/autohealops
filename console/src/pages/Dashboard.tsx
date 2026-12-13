@@ -7,7 +7,7 @@ import { ENV_OPTIONS, envLabel, envColor } from '../utils/env'
 import { useEffect, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Card, Row, Col, Select, Table, Tag, Space, Empty, Badge, DatePicker, Switch, theme, Tooltip,
+  Card, Row, Col, Select, Table, Tag, Space, Empty, Badge, DatePicker, Switch, theme, Tooltip, Button,
 } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import dayjs, { type Dayjs } from 'dayjs'
@@ -15,6 +15,7 @@ import { getDashboard, getPlatformHealth, getDashboardExtras, type DashboardExtr
 import SeverityTag from '../components/SeverityTag'
 import StatusTag from '../components/StatusTag'
 import { ALERT_STATUS_LABEL } from '../constants'
+import { isAdmin } from '../utils/auth'
 import type { DashboardData, HealthScore, RealtimeAlert, DbHealthItem, ClusterWaterline } from '../types'
 
 // 全量告警处置结果（互斥且穷尽），与 stats.py ai_result_dist 口径一致
@@ -335,6 +336,19 @@ export default function Dashboard() {
           </div>
         </div>
       </Card>
+
+      {isAdmin() && (
+        <Card size="small" bodyStyle={{ padding: '8px 16px' }} style={{ marginBottom: 12 }}>
+          <Space size={8} wrap>
+            <span style={{ fontSize: 12, color: muted }}>平台管理员快捷入口</span>
+            <Button size="small" onClick={() => navigate('/platform/users')}>用户与权限</Button>
+            <Button size="small" onClick={() => navigate('/platform/projects')}>项目与资源</Button>
+            <Button size="small" onClick={() => navigate('/platform/settings')}>系统设置</Button>
+            <Button size="small" onClick={() => navigate('/platform/audit')}>审计日志</Button>
+            <Button size="small" onClick={() => navigate('/resources/agents')}>Agent 接入</Button>
+          </Space>
+        </Card>
+      )}
 
       {/* ===== 主两栏 ===== */}
       <Row gutter={[12, 12]} align="top">

@@ -229,12 +229,19 @@ export default function ProjectWorkspace() {
             ) : (
               <Tag color="green">运行正常</Tag>
             )}
+            <Tag color={projectRole === 'manager' ? 'blue' : 'default'} bordered={false}>
+              {projectRole === 'manager' ? '项目管理员' : projectRole === 'operate' ? '运维成员' : '只读成员'}
+            </Tag>
           </Space>
           <Space>
-            <Button size="small" onClick={() => navigate('/diagnose/insights')}>诊断中心</Button>
-            <Button type="primary" size="small" onClick={() => navigate('/approvals')}>
-              进入工单与审批
-            </Button>
+            <Button size="small" onClick={() => navigate('/diagnose/insights')}>查看诊断</Button>
+            {readOnly ? (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>只读成员仅可查看</Typography.Text>
+            ) : (
+              <Button type="primary" size="small" onClick={() => navigate('/approvals')}>
+                进入工单与审批
+              </Button>
+            )}
           </Space>
         </Space>
       </Card>
@@ -337,6 +344,28 @@ export default function ProjectWorkspace() {
           </Card>
         </Col>
       </Row>
+
+      {!readOnly && (
+        <Card
+          size="small"
+          title={(
+            <Space size={6}>
+              <span>项目管理员工作区</span>
+              <Tag color="blue" bordered={false}>manager</Tag>
+            </Space>
+          )}
+          style={{ marginBottom: 12 }}
+        >
+          <Space wrap size={8}>
+            <Button size="small" onClick={() => navigate('/projects/members')}>成员管理</Button>
+            <Button size="small" onClick={() => navigate('/approvals')}>工单与审批</Button>
+            <Button size="small" onClick={() => navigate('/resources/db-sync')}>数据库同步</Button>
+            <Button size="small" onClick={() => navigate('/resources/vm-apps')}>虚拟机应用</Button>
+            <Button size="small" onClick={() => navigate('/code-security')}>代码与安全</Button>
+            <Button size="small" onClick={() => navigate('/alerts/on-duty')}>项目排班</Button>
+          </Space>
+        </Card>
+      )}
 
       {readOnly ? (
         <Card
