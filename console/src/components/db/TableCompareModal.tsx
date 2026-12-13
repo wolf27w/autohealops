@@ -179,7 +179,7 @@ export default function TableCompareModal({
           <Input style={{ width: 140 }} value={targetTable} placeholder="table_name"
             onChange={(e) => setTargetTable(e.target.value)} />
         </Space>
-        <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+        <div style={{ fontSize: 12, color: 'var(--faint)' }}>
           对比方向：把当前表（{database}.{table}）同步为目标表结构；新增/删除/修改三态，改动默认走审核链路。
         </div>
 

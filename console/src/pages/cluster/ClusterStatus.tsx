@@ -157,7 +157,7 @@ export default function ClusterStatus() {
         {cluster?.env_tag ? <Tag color="processing">{String(cluster.env_tag)}</Tag> : null}
         {cluster?.version ? <Tag>v{String(cluster.version).replace(/^v/, '')}</Tag> : null}
         {cluster?.source ? <Tag color="cyan">{String(cluster.source)}</Tag> : null}
-        <span style={{ color: '#8c8c8c', fontSize: 12 }}>
+        <span style={{ color: 'var(--faint)', fontSize: 12 }}>
           节点 {nodeCount} ｜ namespace {stats.ns} ｜ Deployment {stats.deployments} ｜ 异常 {stats.bad} ｜ 就绪率 {fmtPct(stats.readyC, stats.totalC)}
         </span>
         <span style={{ marginLeft: 'auto', color: '#bfbfbf', fontSize: 12 }}>{updatedAt && `更新于 ${updatedAt}`}</span>
@@ -172,7 +172,7 @@ export default function ClusterStatus() {
         ) : (
           <div style={{ maxHeight: 'calc(100vh - 190px)', overflow: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
-              <thead style={{ position: 'sticky', top: 0, zIndex: 2, background: '#fafafa' }}>
+              <thead style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg-soft)' }}>
                 <tr>
                   <th style={th(210)}>NAMESPACE</th>
                   <th style={th(undefined)}>DEPLOYMENT</th>
@@ -186,11 +186,11 @@ export default function ClusterStatus() {
                   const span = firstOfNs.counts.get(r.namespace) || 1
                   const pct = r.containerTotal ? r.containerReady / r.containerTotal : 0
                   return (
-                    <tr key={`${r.namespace}/${r.name}`} style={{ borderTop: '1px solid #f0f0f0' }}>
+                    <tr key={`${r.namespace}/${r.name}`} style={{ borderTop: '1px solid var(--line)' }}>
                       {isFirst && (
                         <td rowSpan={span} style={{
                           padding: '12px 10px', verticalAlign: 'top', fontWeight: 600,
-                          borderRight: '1px solid #f0f0f0', background: '#fcfcfc', wordBreak: 'break-all',
+                          borderRight: '1px solid var(--line)', background: '#fcfcfc', wordBreak: 'break-all',
                         }}>{r.namespace}</td>
                       )}
                       <td style={{ padding: '12px 10px' }}>
@@ -232,7 +232,7 @@ export default function ClusterStatus() {
 
 function th(width?: number, extra?: string): React.CSSProperties {
   return {
-    width, textAlign: 'left', padding: '10px 10px', fontSize: 12, color: '#8c8c8c',
-    fontWeight: 600, letterSpacing: 0.4, borderBottom: '1px solid #f0f0f0', ...(extra ? { width: extra } : {}),
+    width, textAlign: 'left', padding: '10px 10px', fontSize: 12, color: 'var(--faint)',
+    fontWeight: 600, letterSpacing: 0.4, borderBottom: '1px solid var(--line)', ...(extra ? { width: extra } : {}),
   }
 }

@@ -135,8 +135,8 @@ export default function RunChatDrawer({ open, run, onClose }: Props) {
                 <div
                   style={{
                     maxWidth: '86%', padding: '8px 12px', borderRadius: 8,
-                    background: mine ? '#e6f4ff' : '#fafafa',
-                    border: '1px solid ' + (mine ? '#91caff' : '#f0f0f0'),
+                    background: mine ? '#e6f4ff' : 'var(--bg-soft)',
+                    border: '1px solid ' + (mine ? '#91caff' : 'var(--line)'),
                     whiteSpace: 'pre-wrap', wordBreak: 'break-word',
                   }}
                 >

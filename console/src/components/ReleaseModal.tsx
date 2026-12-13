@@ -51,8 +51,8 @@ export default function ReleaseModal({ open, clusterId, namespace, serviceName, 
     <Modal open={open} onCancel={onClose} footer={null} width={820} title={`发布：${serviceName}`} destroyOnClose>
       <Space direction="vertical" style={{ width: '100%' }} size="middle">
         <Space wrap>
-          <span style={{ color: '#8c8c8c' }}>namespace</span><b>{namespace}</b>
-          <span style={{ color: '#8c8c8c' }}>服务</span><b>{serviceName}</b>
+          <span style={{ color: 'var(--faint)' }}>namespace</span><b>{namespace}</b>
+          <span style={{ color: 'var(--faint)' }}>服务</span><b>{serviceName}</b>
         </Space>
 
         {!build && (
@@ -64,7 +64,7 @@ export default function ReleaseModal({ open, clusterId, namespace, serviceName, 
                 : <Select placeholder="选择分支" value={branch} onChange={setBranch} showSearch style={{ width: 300 }}
                     options={choices.map((b) => ({ value: b, label: b }))} />}
             </Space>
-            <div style={{ color: '#8c8c8c', fontSize: 12 }}>
+            <div style={{ color: 'var(--faint)', fontSize: 12 }}>
               发布用平台配置的服务账号触发，构建描述会标注你的平台用户名（Jenkins 里可见）。
             </div>
             {err && <Alert type="error" message={err} showIcon />}

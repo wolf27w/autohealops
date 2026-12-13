@@ -210,7 +210,7 @@ export default function Tickets() {
           options={(stats?.years?.length ? stats.years : [statYear]).map((y) => ({ value: y, label: `${y} 年` }))} />}>
         <Row gutter={[12, 12]}>
           <Col xs={12} sm={8} md={4}>
-            <Statistic title="待受理" value={stats?.mine?.open ?? 0} prefix={<ClockCircleOutlined style={{ color: '#8c8c8c' }} />} />
+            <Statistic title="待受理" value={stats?.mine?.open ?? 0} prefix={<ClockCircleOutlined style={{ color: 'var(--faint)' }} />} />
           </Col>
           <Col xs={12} sm={8} md={4}>
             <Statistic title="处理中" value={stats?.mine?.processing ?? 0} prefix={<SyncOutlined spin style={{ color: '#1677ff' }} />} />
@@ -219,7 +219,7 @@ export default function Tickets() {
             <Statistic title="已解决" value={stats?.mine?.resolved ?? 0} prefix={<CheckCircleOutlined style={{ color: '#52c41a' }} />} />
           </Col>
           <Col xs={12} sm={8} md={4}>
-            <Statistic title="已关闭" value={stats?.mine?.closed ?? 0} prefix={<CloseCircleOutlined style={{ color: '#8c8c8c' }} />} />
+            <Statistic title="已关闭" value={stats?.mine?.closed ?? 0} prefix={<CloseCircleOutlined style={{ color: 'var(--faint)' }} />} />
           </Col>
           <Col xs={12} sm={8} md={4}>
             <Statistic title="总计" value={stats?.mine?.total ?? 0} prefix={<InboxOutlined style={{ color: '#722ed1' }} />} />
@@ -285,7 +285,7 @@ export default function Tickets() {
               {current.approval_id != null && <div>关联审批：#{current.approval_id}</div>}
             </div>
             {current.description && (
-              <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', background: '#fafafa', padding: 8, borderRadius: 4 }}>
+              <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', background: 'var(--bg-soft)', padding: 8, borderRadius: 4 }}>
                 {current.description}
               </Typography.Paragraph>
             )}

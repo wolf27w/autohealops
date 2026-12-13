@@ -299,7 +299,7 @@ export default function WorkloadMountsPanel({ clusterId, kind, namespace, name, 
               <Space direction="vertical" size={2}>
                 {rows.map((m) => (
                   <span key={`${m.container}-${m.mount_path}-${m.sub_path || ''}`} style={{ fontSize: 12 }}>
-                    <Tag>{m.container}</Tag>{m.mount_path}{m.sub_path ? <span style={{ color: '#8c8c8c' }}>（文件: {m.sub_path}）</span> : null}{m.read_only ? <Tag color="orange">只读</Tag> : null}
+                    <Tag>{m.container}</Tag>{m.mount_path}{m.sub_path ? <span style={{ color: 'var(--faint)' }}>（文件: {m.sub_path}）</span> : null}{m.read_only ? <Tag color="orange">只读</Tag> : null}
                   </span>
                 ))}
               </Space>
@@ -450,7 +450,7 @@ export default function WorkloadMountsPanel({ clusterId, kind, namespace, name, 
             options={(misc.secrets || []).map((x) => ({ value: x.name, label: x.name }))}
             onChange={(v) => importKeys('secret', String(v))} />
         </Space>
-        <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: 8, maxHeight: 420, overflow: 'auto' }}>
+        <div style={{ border: '1px solid var(--line)', borderRadius: 6, padding: 8, maxHeight: 420, overflow: 'auto' }}>
           {envEdit.rows.length === 0 && <Empty description="暂无环境变量，点「添加变量」" />}
           {envEdit.rows.map((r, i) => (
             <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center' }}>

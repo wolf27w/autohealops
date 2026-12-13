@@ -353,7 +353,7 @@ export default function ApplicationCenter() {
         <Card size="small" title="本项目已划分资源" style={{ marginBottom: 12 }}>
           <Space direction="vertical" size={8} style={{ width: '100%' }}>
             <div>
-              <span style={{ color: '#8c8c8c', marginRight: 8 }}>K8s 命名空间 ({projRes.cluster_ns?.length || 0})：</span>
+              <span style={{ color: 'var(--faint)', marginRight: 8 }}>K8s 命名空间 ({projRes.cluster_ns?.length || 0})：</span>
               {(projRes.cluster_ns || []).length ? (projRes.cluster_ns || []).map((c) => (
                 <Tag
                   key={c.id}
@@ -371,7 +371,7 @@ export default function ApplicationCenter() {
               )) : <span style={{ color: '#bbb' }}>暂未绑定</span>}
             </div>
             <div>
-              <span style={{ color: '#8c8c8c', marginRight: 8 }}>虚拟机 / 主机 ({projRes.hosts?.length || 0})：</span>
+              <span style={{ color: 'var(--faint)', marginRight: 8 }}>虚拟机 / 主机 ({projRes.hosts?.length || 0})：</span>
               {(projRes.hosts || []).length ? (projRes.hosts || []).map((h) => (
                 <Tag
                   key={h.id}
@@ -384,7 +384,7 @@ export default function ApplicationCenter() {
               )) : <span style={{ color: '#bbb' }}>暂未绑定</span>}
             </div>
             <div>
-              <span style={{ color: '#8c8c8c', marginRight: 8 }}>数据库 ({projRes.db?.length || 0})：</span>
+              <span style={{ color: 'var(--faint)', marginRight: 8 }}>数据库 ({projRes.db?.length || 0})：</span>
               {(projRes.db || []).length ? (projRes.db || []).map((d) => (
                 <Tag
                   key={d.id}

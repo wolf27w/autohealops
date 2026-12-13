@@ -117,7 +117,7 @@ export default function LogAlertRulesPanel({ logSourceId }: { logSourceId?: numb
 
   return (
     <div>
-      <div style={{ marginBottom: 12, color: '#8c8c8c', fontSize: 12 }}>
+      <div style={{ marginBottom: 12, color: 'var(--faint)', fontSize: 12 }}>
         后台每 30 秒扫描一次，命中关键词超阈值即建告警。可给规则指定「通知渠道」（套用通知源）——命中后发到该渠道；
         留空则走全平台统一告警通知策略。同一规则 5 分钟内只聚合、不刷屏。
       </div>

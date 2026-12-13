@@ -1,7 +1,7 @@
 // 主布局：Sider 菜单 + Header + Content（全屏 + 现代配色）
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Layout, Menu, Dropdown, Avatar, Space, Badge, Popover, Button, List, Empty, Tabs, theme, AutoComplete, Input, Select, Segmented, Tag, message } from 'antd'
+import { Layout, Menu, Dropdown, Avatar, Space, Badge, Popover, Button, List, Empty, Tabs, theme, AutoComplete, Input, Select, Segmented, Tag, Drawer, Grid, message } from 'antd'
 import type { MenuProps } from 'antd'
 import {
   DashboardOutlined, ClusterOutlined, AlertOutlined, WarningOutlined,
@@ -126,6 +126,10 @@ export default function MainLayout() {
 
   // 左侧菜单折叠（默认收起，记忆折叠状态）
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sider_collapsed') === '1')
+  // 移动端（<768px）：侧栏改为抽屉，避免 236px 菜单挤掉内容
+  const screens = Grid.useBreakpoint()
+  const isMobile = screens.md === false
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const handleCollapse = (v: boolean) => {
     setCollapsed(v)
     localStorage.setItem('sider_collapsed', v ? '1' : '0')
@@ -216,7 +220,7 @@ export default function MainLayout() {
         )}
       />
       {messages.length > 0 && (
-        <div style={{ textAlign: 'center', paddingTop: 8, borderTop: '1px solid #f0f0f0' }}>
+        <div style={{ textAlign: 'center', paddingTop: 8, borderTop: '1px solid var(--line)' }}>
           <Button type="link" size="small" onClick={async () => { await markAllInAppRead(); loadUnread(); loadMessages(msgTab === 'unread') }}>
             全部已读
           </Button>
@@ -256,7 +260,8 @@ export default function MainLayout() {
   return (
     <Layout style={{ height: '100vh', overflow: 'hidden' }}>
       {/* trigger={null}：底部那根折叠条与顶部的折叠按钮重复，去掉底部的（2026-10-21 老板要求） */}
-      <Sider width={236} theme="light" collapsible trigger={null} collapsed={collapsed} onCollapse={handleCollapse}>
+      <Sider width={236} theme="light" collapsible trigger={null} collapsed={collapsed} onCollapse={handleCollapse}
+        style={isMobile ? { display: 'none' } : undefined}>
         <div style={{ height: 56, display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'flex-start', gap: 10, padding: collapsed ? 0 : '0 16px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
           <div style={{ width: 30, height: 30, borderRadius: 6, background: token.colorPrimary, display: 'grid', placeItems: 'center', flex: 'none' }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -291,10 +296,10 @@ export default function MainLayout() {
       <Layout style={{ background: token.colorBgLayout }}>
         <Header style={{ padding: '0 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 1, height: 56, lineHeight: '56px' }}>
           <Space size={12}>
-            <Button type="text" onClick={() => handleCollapse(!collapsed)}
-              icon={collapsed ? <MenuUnfoldOutlined style={{ color: token.colorText, fontSize: 16 }} /> : <MenuFoldOutlined style={{ color: token.colorText, fontSize: 16 }} />} />
-            <div style={{ fontSize: 16, fontWeight: 700, color: token.colorText }}>AutoHealOps 自愈平台</div>
-            {isPlatformAdmin && (
+            <Button type="text" onClick={() => (isMobile ? setMobileNavOpen(true) : handleCollapse(!collapsed))}
+              icon={collapsed || isMobile ? <MenuUnfoldOutlined style={{ color: token.colorText, fontSize: 16 }} /> : <MenuFoldOutlined style={{ color: token.colorText, fontSize: 16 }} />} />
+            <div style={{ fontSize: isMobile ? 14 : 16, fontWeight: 700, color: token.colorText, whiteSpace: 'nowrap' }}>AutoHealOps 自愈平台</div>
+            {isPlatformAdmin && !isMobile && (
               <Segmented
                 size="small"
                 value={viewMode}
@@ -316,7 +321,7 @@ export default function MainLayout() {
                   showSearch
                   optionFilterProp="label"
                   placeholder="选择项目"
-                  style={{ width: 180 }}
+                  style={{ width: isMobile ? 110 : 180 }}
                   value={activeProjectId ?? undefined}
                   onChange={(pid: number) => {
                     setActiveProjectId(pid)
@@ -324,7 +329,7 @@ export default function MainLayout() {
                   }}
                   options={projects.map((p) => ({ value: p.id, label: p.name }))}
                 />
-                {activeProject && (
+                {activeProject && !isMobile && (
                   <Tag
                     color={projectRole === 'manager' ? 'green' : projectRole === 'operate' ? 'blue' : 'default'}
                     style={{ marginInlineEnd: 0 }}
@@ -334,10 +339,10 @@ export default function MainLayout() {
                 )}
               </>
             )}
-            {viewMode === 'platform' && isPlatformAdmin && (
+            {viewMode === 'platform' && isPlatformAdmin && !isMobile && (
               <Tag color="green" style={{ marginInlineEnd: 0 }}>平台管理员</Tag>
             )}
-            <AutoComplete
+            {!isMobile && <AutoComplete
               value={searchVal}
               options={searchOptions}
               onChange={(v) => setSearchVal(v)}
@@ -350,18 +355,18 @@ export default function MainLayout() {
               filterOption={(input, option) => String(option?.label ?? '').toLowerCase().includes(input.toLowerCase())}
             >
               <Input prefix={<SearchOutlined style={{ color: token.colorTextSecondary }} />} allowClear />
-            </AutoComplete>
+            </AutoComplete>}
           </Space>
-          <Space size={16}>
+          <Space size={isMobile ? 6 : 16}>
             <Button type="text" icon={<ReloadOutlined />} onClick={refresh} title="刷新当前页数据" />
-            <Button type="text" icon={<BarChartOutlined />} onClick={() => window.open('/screen', '_blank')}>大屏</Button>
+            {!isMobile && <Button type="text" icon={<BarChartOutlined />} onClick={() => window.open('/screen', '_blank')}>大屏</Button>}
             <Button
               type="text"
               icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
               onClick={toggle}
               title={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}
             />
-            <Button type="text" icon={fullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />} onClick={toggleFullscreen} />
+            {!isMobile && <Button type="text" icon={fullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />} onClick={toggleFullscreen} />}
             <Popover content={messagePopover} trigger="click" placement="bottomRight" onOpenChange={handleOpenMsg}>
               <Badge count={unread} size="small" offset={[2, -2]}>
                 <Button type="text" icon={<BellOutlined style={{ fontSize: 18 }} />} />
@@ -370,16 +375,41 @@ export default function MainLayout() {
             <Dropdown menu={userMenu}>
               <Space style={{ cursor: 'pointer' }}>
                 <Avatar size="small" style={{ background: 'linear-gradient(135deg,#34d399,#0d9488)' }} icon={<UserOutlined />} />
-                <span style={{ color: token.colorText }}>{user.username}{isPlatformAdmin ? '（管理员）' : ''}</span>
+                {!isMobile && <span style={{ color: token.colorText }}>{user.username}{isPlatformAdmin ? '（管理员）' : ''}</span>}
                 <DownOutlined style={{ color: token.colorTextSecondary, fontSize: 12 }} />
               </Space>
             </Dropdown>
           </Space>
         </Header>
-        <Content style={{ padding: 14, overflow: 'auto', minHeight: 0 }}>
+        <Content style={{ padding: isMobile ? 10 : 14, overflow: 'auto', minHeight: 0 }}>
           <Outlet />
         </Content>
       </Layout>
+      {/* 移动端导航抽屉（<768px 时替代侧栏） */}
+      <Drawer
+        title="AutoHealOps 自愈平台"
+        placement="left"
+        width={260}
+        open={mobileNavOpen}
+        onClose={() => setMobileNavOpen(false)}
+        styles={{ body: { padding: 0 } }}
+      >
+        <Menu
+          theme="light"
+          mode="inline"
+          selectedKeys={[matchNavKey(location.pathname) ?? location.pathname]}
+          items={
+            viewMode === 'project'
+              ? projectNavItems.map((n) => ({ key: n.key, icon: iconOf(n.icon), label: n.label }))
+              : toMenuItems(navItems)
+          }
+          inlineIndent={18}
+          onClick={({ key }) => { setMobileNavOpen(false); navigate(key) }}
+          openKeys={openKeys}
+          onOpenChange={handleOpenChange}
+          style={{ borderRight: 'none', paddingTop: 6 }}
+        />
+      </Drawer>
     </Layout>
   )
 }

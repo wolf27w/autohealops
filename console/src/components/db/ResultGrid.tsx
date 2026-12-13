@@ -114,7 +114,7 @@ export default function ResultGrid({ columns, rows }: ResultGridProps) {
             />
           )}
           <div style={{ marginTop: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 12, color: '#8c8c8c' }}>
+            <span style={{ fontSize: 12, color: 'var(--faint)' }}>
               {lowCard ? `去重 ${distinct.length} 值` : '输入即筛'}
             </span>
             <Button size="small" type="link" style={{ padding: 0 }} disabled={!curFilter}

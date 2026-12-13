@@ -10,6 +10,21 @@
   --faint: #626f69;
   --line: #e3e8e5;
   --line-2: #cdd6d1;
+  --bg-soft: #fafafa;
+}
+
+/* 深色主题的 CSS 变量（页面里的 var(--*) 跟随切换） */
+html[data-theme='dark'] {
+  --brand: #37c08a;
+  --brand-d: #6fd9ae;
+  --brand-l: #123023;
+  --brand-xl: #101a16;
+  --ink: #e9efec;
+  --muted: #a7b4ad;
+  --faint: #7f8d86;
+  --line: #232d28;
+  --line-2: #313d37;
+  --bg-soft: #141b18;
 }
 
 * {
@@ -183,6 +198,29 @@ html[data-theme='dark'] .ant-layout-header {
   border-bottom: 1px solid #232d28;
 }
 
+/* 侧栏菜单：light 模式菜单在深色底下的文字/选中态 */
+html[data-theme='dark'] .ant-menu.ant-menu-light {
+  background: transparent;
+  color: #a7b4ad;
+}
+html[data-theme='dark'] .ant-menu-light .ant-menu-item,
+html[data-theme='dark'] .ant-menu-light .ant-menu-submenu-title {
+  color: #a7b4ad;
+}
+html[data-theme='dark'] .ant-menu-light .ant-menu-item:hover,
+html[data-theme='dark'] .ant-menu-light .ant-menu-submenu-title:hover {
+  color: #e9efec;
+  background: #1c2420;
+}
+html[data-theme='dark'] .ant-menu-light .ant-menu-item-selected {
+  color: #6fd9ae;
+  background: #123023;
+}
+html[data-theme='dark'] .ant-menu-light .ant-menu-submenu-open > .ant-menu-submenu-title,
+html[data-theme='dark'] .ant-menu-light .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: #6fd9ae;
+}
+
 /* 卡片：深色扁平 */
 html[data-theme='dark'] .ant-card {
   border: 1px solid #232d28;
@@ -197,6 +235,44 @@ html[data-theme='dark'] .ant-card-head {
 .ant-layout-sider.cluster-sider {
   background: #ffffff !important;
   border-right: 1px solid #f0f0f0 !important;
+}
+html[data-theme='dark'] .ant-layout-sider.cluster-sider {
+  background: #141b18 !important;
+  border-right: 1px solid #232d28 !important;
+}
+
+/* ============ 移动端基础可用（<=768px）：侧栏抽屉 + 表格横滚 + 弹窗不超屏 ============ */
+@media (max-width: 768px) {
+  .ant-layout-header {
+    padding: 0 10px !important;
+  }
+  .ant-card-body {
+    padding: 12px;
+  }
+  .ant-modal {
+    max-width: calc(100vw - 24px);
+    margin: 12px auto;
+  }
+  .ant-drawer-content-wrapper {
+    max-width: 90vw;
+  }
+  /* 宽表统一横向滚动，避免把页面撑爆 */
+  .ant-table-content,
+  .ant-table-body {
+    overflow-x: auto !important;
+  }
+  /* 筛选项/操作区可换行，不挤成一坨 */
+  .ant-space {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .ant-picker,
+  .ant-select {
+    max-width: 100%;
+  }
+  .ant-btn-sm {
+    min-height: 30px;
+  }
 }
 /* 表格列头「筛选」图标放到标题前面、紧贴（老板 2026-11-11：状态列筛选与文字间距太大） */
 .ant-table-filter-column {

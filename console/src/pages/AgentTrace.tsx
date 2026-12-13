@@ -7,7 +7,7 @@ import { getAgentTraceDetail, getAgentTraces, getAgentTraceStats } from '../comp
 
 // ============ 类型映射（颜色与 demo 一致） ============
 const KIND_META: Record<string, { label: string; color: string; bg: string }> = {
-  trigger: { label: '告警触发', color: '#8c8c8c', bg: '#f5f5f5' },
+  trigger: { label: '告警触发', color: 'var(--faint)', bg: 'var(--bg-soft)' },
   think: { label: '推理', color: '#bfbfbf', bg: '#fff' },
   tool: { label: '工具调用', color: '#13c2c2', bg: '#13c2c2' },
   decide: { label: '决策', color: '#722ed1', bg: '#722ed1' },
@@ -128,10 +128,10 @@ export default function AgentTrace() {
           { k: '平均轮数 / 耗时', v: stats ? String(stats.avg_rounds) : '—', suffix: `轮 · ${stats?.avg_duration_text ?? '—'}`, color: '' },
           { k: '转人工工单', v: stats ? String(stats.ticketed) : '—', suffix: '单', color: '#d46b08' },
         ].map((s) => (
-          <div key={s.k} style={{ background: '#fff', border: '1px solid #f0f0f0', borderRadius: 8, padding: '12px 14px' }}>
-            <div style={{ color: '#8c8c8c', fontSize: 12 }}>{s.k}</div>
+          <div key={s.k} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
+            <div style={{ color: 'var(--faint)', fontSize: 12 }}>{s.k}</div>
             <div style={{ fontSize: 22, fontWeight: 600, color: s.color || '#1f2328' }}>
-              {s.v}<small style={{ fontSize: 12, fontWeight: 400, color: '#8c8c8c', marginLeft: 4 }}>{s.suffix}</small>
+              {s.v}<small style={{ fontSize: 12, fontWeight: 400, color: 'var(--faint)', marginLeft: 4 }}>{s.suffix}</small>
             </div>
           </div>
         ))}
@@ -170,9 +170,9 @@ export default function AgentTrace() {
 
       {/* 列表 + 详情 */}
       <div style={{ display: 'grid', gridTemplateColumns: '430px 1fr', gap: 16, alignItems: 'start' }}>
-        <div style={{ background: '#fff', border: '1px solid #f0f0f0', borderRadius: 8, overflow: 'hidden' }}>
-          <div style={{ padding: '12px 14px', borderBottom: '1px solid #f0f0f0', fontWeight: 600, fontSize: 13 }}>
-            轨迹列表 <span style={{ color: '#8c8c8c', fontWeight: 400, fontSize: 12 }}>共 {total} 条</span>
+        <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
+          <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--line)', fontWeight: 600, fontSize: 13 }}>
+            轨迹列表 <span style={{ color: 'var(--faint)', fontWeight: 400, fontSize: 12 }}>共 {total} 条</span>
           </div>
           <div style={{ maxHeight: 'calc(100vh - 340px)', overflow: 'auto' }}>
             {items.length === 0 && <Empty style={{ padding: '40px 0' }} description={loading ? '加载中…' : '暂无轨迹'} />}
@@ -181,7 +181,7 @@ export default function AgentTrace() {
                 key={t.trace_id}
                 onClick={() => openTrace(t.trace_id)}
                 style={{
-                  padding: '11px 14px', borderBottom: '1px solid #f5f5f5', cursor: 'pointer',
+                  padding: '11px 14px', borderBottom: '1px solid var(--bg-soft)', cursor: 'pointer',
                   background: current === t.trace_id ? '#f0f6ff' : '#fff',
                   boxShadow: current === t.trace_id ? 'inset 3px 0 0 #1677ff' : 'none',
                 }}
@@ -190,9 +190,9 @@ export default function AgentTrace() {
                   <span style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {t.resource_name || t.target}
                   </span>
-                  <span style={{ marginLeft: 'auto', color: '#8c8c8c', fontSize: 11, flexShrink: 0 }}>{fmtTime(t.started_at).slice(11, 19)}</span>
+                  <span style={{ marginLeft: 'auto', color: 'var(--faint)', fontSize: 11, flexShrink: 0 }}>{fmtTime(t.started_at).slice(11, 19)}</span>
                 </div>
-                <div style={{ color: '#8c8c8c', fontSize: 12, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div style={{ color: 'var(--faint)', fontSize: 12, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {t.cluster_name}{t.namespace ? ` / ${t.namespace}` : ''} · {t.trigger}
                 </div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
@@ -205,7 +205,7 @@ export default function AgentTrace() {
               </div>
             ))}
           </div>
-          <div style={{ padding: '10px 14px', borderTop: '1px solid #f0f0f0' }}>
+          <div style={{ padding: '10px 14px', borderTop: '1px solid var(--line)' }}>
             <Pagination
               size="small" current={page} pageSize={pageSize} total={total} showSizeChanger={false}
               onChange={(p) => setPage(p)}
@@ -214,13 +214,13 @@ export default function AgentTrace() {
         </div>
 
         {/* 详情 */}
-        <div style={{ background: '#fff', border: '1px solid #f0f0f0', borderRadius: 8, minHeight: 640 }}>
+        <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, minHeight: 640 }}>
           {!detail && (
             <Empty style={{ paddingTop: 200 }} description={detailLoading ? '加载中…' : '点击左侧轨迹查看调用链'} />
           )}
           {detail && (
             <>
-              <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0' }}>
+              <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <h2 style={{ fontSize: 16, margin: 0, fontWeight: 600 }}>{detail.target}</h2>
                   <Tag color={detail.domain === 'app' ? 'blue' : 'purple'}>{detail.domain === 'app' ? '应用层' : '数据库'}</Tag>
@@ -231,7 +231,7 @@ export default function AgentTrace() {
                     <Button size="small" onClick={() => setEvidenceOpen(true)}>证据包</Button>
                   </div>
                 </div>
-                <div style={{ color: '#8c8c8c', fontSize: 12, marginTop: 6, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                <div style={{ color: 'var(--faint)', fontSize: 12, marginTop: 6, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
                   <span>触发：<b style={{ color: '#3d4451' }}>{detail.trigger}</b></span>
                   <span>开始：<b style={{ color: '#3d4451' }}>{fmtTime(detail.started_at)}</b></span>
                   <span>耗时：<b style={{ color: '#3d4451' }}>{detail.duration_text}</b></span>
@@ -241,10 +241,10 @@ export default function AgentTrace() {
               </div>
 
               {/* 三行摘要 */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', borderBottom: '1px solid #f0f0f0' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', borderBottom: '1px solid var(--line)' }}>
                 {(['判定', '动作', '结论'] as const).map((k, i) => (
-                  <div key={k} style={{ padding: '12px 16px', borderRight: i < 2 ? '1px solid #f0f0f0' : 'none' }}>
-                    <div style={{ color: '#8c8c8c', fontSize: 11, marginBottom: 2 }}>{k}</div>
+                  <div key={k} style={{ padding: '12px 16px', borderRight: i < 2 ? '1px solid var(--line)' : 'none' }}>
+                    <div style={{ color: 'var(--faint)', fontSize: 11, marginBottom: 2 }}>{k}</div>
                     <div style={{ fontWeight: 500 }}>{detail.summary[k] || '—'}</div>
                   </div>
                 ))}
@@ -269,7 +269,7 @@ export default function AgentTrace() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <span style={{ color: '#a8aeb8', fontSize: 11 }}>{(s.at_ms / 1000).toFixed(1)}s</span>
                         <span style={{ fontWeight: 600, fontSize: 13 }}>{s.title}</span>
-                        <span style={{ color: '#8c8c8c', fontSize: 11, marginLeft: 'auto' }}>{s.duration_text}</span>
+                        <span style={{ color: 'var(--faint)', fontSize: 11, marginLeft: 'auto' }}>{s.duration_text}</span>
                       </div>
                       {s.tool_name && (
                         <div style={{ marginTop: 4, fontSize: 12, color: '#5b6472' }}>
@@ -305,7 +305,7 @@ export default function AgentTrace() {
               </div>
 
               {/* 底部 */}
-              <div style={{ padding: '12px 16px', borderTop: '1px solid #f0f0f0', display: 'flex', alignItems: 'center', gap: 10, color: '#8c8c8c', fontSize: 12 }}>
+              <div style={{ padding: '12px 16px', borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 10, color: 'var(--faint)', fontSize: 12 }}>
                 <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                   {Object.entries(KIND_META).map(([k, m]) => (
                     <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>

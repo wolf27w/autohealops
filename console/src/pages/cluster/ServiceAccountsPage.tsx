@@ -320,7 +320,7 @@ export default function ServiceAccountsPage({ clusterId }: { clusterId: number }
           placeholder="选择角色（留空=清除角色注解）"
           options={ROLE_OPTIONS}
         />
-        <div style={{ color: '#8c8c8c', fontSize: 12, marginTop: 8 }}>
+        <div style={{ color: 'var(--faint)', fontSize: 12, marginTop: 8 }}>
           角色写入注解 <code>kubesphere.io/role</code>，用于列表展示与后续权限绑定。
         </div>
       </Modal>

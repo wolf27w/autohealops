@@ -188,7 +188,7 @@ export default function MonitorChart({ series, unit, totalOn, collapseLimit = 6,
             >
               <span style={{ width: 8, height: 8, borderRadius: 2, background: off ? '#d9d9d9' : s.color, display: 'inline-block' }} />
               {s.name}
-              <span style={{ color: '#8c8c8c' }}>{fmtVal(lastOf(s))}{unit}</span>
+              <span style={{ color: 'var(--faint)' }}>{fmtVal(lastOf(s))}{unit}</span>
             </span>
           )
         })}
@@ -202,7 +202,7 @@ export default function MonitorChart({ series, unit, totalOn, collapseLimit = 6,
       <div style={{ display: 'flex' }}>
         <div style={{ width: AXIS_W, flexShrink: 0, position: 'relative', height: H }}>
           {ticks.map((t) => (
-            <div key={t} style={{ position: 'absolute', top: y(t) - 7, right: 6, fontSize: 11, color: '#8c8c8c', lineHeight: '14px' }}>
+            <div key={t} style={{ position: 'absolute', top: y(t) - 7, right: 6, fontSize: 11, color: 'var(--faint)', lineHeight: '14px' }}>
               {fmtTick(t)}
             </div>
           ))}
@@ -258,7 +258,7 @@ export default function MonitorChart({ series, unit, totalOn, collapseLimit = 6,
         </div>
       </div>
       {/* 底部信息：时间范围 + 合计峰值/当前 */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#8c8c8c', marginTop: 4, paddingLeft: AXIS_W }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--faint)', marginTop: 4, paddingLeft: AXIS_W }}>
         <span>{fmtT(t0)}</span>
         <span>峰值 {fmtVal(totalPeak)} {unit} · 当前 {fmtVal(lastV)} {unit}</span>
         <span>{fmtT(t1)}</span>

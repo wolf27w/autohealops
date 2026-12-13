@@ -124,7 +124,7 @@ export default function IngressList({ clusterId }: { clusterId: number }) {
               </a>
               {matched && <Tag color="green" style={{ margin: 0 }}>Agent代理</Tag>}
             </Space>
-            <div style={{ fontSize: 12, color: '#8c8c8c' }}>{link.host}</div>
+            <div style={{ fontSize: 12, color: 'var(--faint)' }}>{link.host}</div>
           </div>
         )
       },

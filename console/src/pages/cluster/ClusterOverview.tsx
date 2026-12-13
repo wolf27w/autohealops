@@ -204,11 +204,11 @@ export default function ClusterOverview({ clusterId }: { clusterId: number }) {
           {stats.map((s) => (
             <Col key={s.label} span={4}>
               <a
-                style={{ display: 'block', padding: '10px 12px', border: '1px solid #f0f0f0', borderRadius: 6, textAlign: 'center' }}
+                style={{ display: 'block', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 6, textAlign: 'center' }}
                 onClick={() => s.path && navigate(`/clusters/${clusterId}/${s.path}`)}
               >
                 <div style={{ fontSize: 22, fontWeight: 600 }}>{s.value}</div>
-                <div style={{ fontSize: 12, color: '#8c8c8c' }}>{s.label}</div>
+                <div style={{ fontSize: 12, color: 'var(--faint)' }}>{s.label}</div>
               </a>
             </Col>
           ))}

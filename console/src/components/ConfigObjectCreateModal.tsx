@@ -309,7 +309,7 @@ export default function ConfigObjectCreateModal({ target, onClose, onSaved, onEd
                   </Space.Compact>
                 </Form.Item>
 
-                <div style={{ color: '#8c8c8c', fontSize: 12, marginBottom: 0 }}>创建镜像服务保密字典前，请先验证用户名和密码。</div>
+                <div style={{ color: 'var(--faint)', fontSize: 12, marginBottom: 0 }}>创建镜像服务保密字典前，请先验证用户名和密码。</div>
               </>
             )}
 

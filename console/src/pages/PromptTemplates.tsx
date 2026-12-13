@@ -46,9 +46,9 @@ const SCENE_LABEL: Record<string, string> = Object.fromEntries(SCENES.map((s) =>
 function DiffView({ title, lines }: { title: string; lines: string[] }) {
   return (
     <div style={{ marginTop: 12 }}>
-      <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 4 }}>{title}</div>
+      <div style={{ fontSize: 12, color: 'var(--faint)', marginBottom: 4 }}>{title}</div>
       <pre style={{
-        maxHeight: 260, overflow: 'auto', background: '#fafafa', padding: 8,
+        maxHeight: 260, overflow: 'auto', background: 'var(--bg-soft)', padding: 8,
         fontFamily: 'monospace', fontSize: 12, lineHeight: 1.5, margin: 0,
       }}>
         {lines.map((ln, i) => {
@@ -326,7 +326,7 @@ export default function PromptTemplates() {
                     routeForm.setFieldsValue({ match_type: 'fault_type', match_mode: 'exact', priority: 100, enabled: true })
                     setRouteModal(null)
                   }}>新增规则</Button>
-                  <span style={{ color: '#8c8c8c', fontSize: 12 }}>命中顺序：exact → prefix → default；priority 越小越优先</span>
+                  <span style={{ color: 'var(--faint)', fontSize: 12 }}>命中顺序：exact → prefix → default；priority 越小越优先</span>
                 </Space>
                 <Table<PromptRouting>
                   rowKey="id" size="small" dataSource={routes}
@@ -364,7 +364,7 @@ export default function PromptTemplates() {
                     message.success(`体检完成：${r.checked} 个自动模板，熔断 ${r.tripped.length} 个`)
                     loadHealth(); load()
                   }}>立即体检</Button>
-                  <span style={{ color: '#8c8c8c', fontSize: 12 }}>
+                  <span style={{ color: 'var(--faint)', fontSize: 12 }}>
                     规则：仅 <b>AI 起草（source=auto）</b> 模板自动熔断 —— 无效标记 ≥3 次，或样本 ≥5 且采纳率 &lt;40% → 降级草稿 + 解绑路由 + 通知管理员；每小时自动体检一次
                   </span>
                 </Space>
@@ -505,7 +505,7 @@ export default function PromptTemplates() {
         title={`预览渲染：${previewTpl?.name}`} open={previewOpen} onCancel={() => setPreviewOpen(false)}
         onOk={doPreview} okText="渲染" width={820}
       >
-        <div style={{ marginBottom: 8, color: '#8c8c8c', fontSize: 12 }}>样例变量（JSON）</div>
+        <div style={{ marginBottom: 8, color: 'var(--faint)', fontSize: 12 }}>样例变量（JSON）</div>
         <Input.TextArea rows={6} value={varsText} onChange={(e) => setVarsText(e.target.value)} style={{ fontFamily: 'monospace', fontSize: 12 }} />
         <Button type="primary" onClick={doPreview} style={{ marginTop: 8 }}>渲染</Button>
         {previewOut && (
@@ -514,10 +514,10 @@ export default function PromptTemplates() {
               <Alert type="warning" showIcon style={{ marginBottom: 8 }}
                 message={`缺少变量：${previewOut.missing_vars.join(', ')}（渲染后会变成空串）`} />
             )}
-            <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 4 }}>System Prompt</div>
-            <pre style={{ maxHeight: 160, overflow: 'auto', background: '#fafafa', padding: 8, fontSize: 12 }}>{previewOut.system_prompt}</pre>
-            <div style={{ fontSize: 12, color: '#8c8c8c', margin: '8px 0 4px' }}>User Prompt</div>
-            <pre style={{ maxHeight: 240, overflow: 'auto', background: '#fafafa', padding: 8, fontSize: 12 }}>{previewOut.user_prompt}</pre>
+            <div style={{ fontSize: 12, color: 'var(--faint)', marginBottom: 4 }}>System Prompt</div>
+            <pre style={{ maxHeight: 160, overflow: 'auto', background: 'var(--bg-soft)', padding: 8, fontSize: 12 }}>{previewOut.system_prompt}</pre>
+            <div style={{ fontSize: 12, color: 'var(--faint)', margin: '8px 0 4px' }}>User Prompt</div>
+            <pre style={{ maxHeight: 240, overflow: 'auto', background: 'var(--bg-soft)', padding: 8, fontSize: 12 }}>{previewOut.user_prompt}</pre>
           </div>
         )}
       </Modal>
@@ -590,7 +590,7 @@ export default function PromptTemplates() {
         title={`试跑：${dryModal?.name || ''}`} open={!!dryModal} onCancel={() => setDryModal(null)}
         onOk={doDryRun} okText="试跑" width={820}
       >
-        <div style={{ marginBottom: 8, color: '#8c8c8c', fontSize: 12 }}>变量值（JSON；留空则用模板 sample_vars）</div>
+        <div style={{ marginBottom: 8, color: 'var(--faint)', fontSize: 12 }}>变量值（JSON；留空则用模板 sample_vars）</div>
         <Input.TextArea rows={6} value={dryVarsText} onChange={(e) => setDryVarsText(e.target.value)} style={{ fontFamily: 'monospace', fontSize: 12 }} />
         <Button type="primary" onClick={doDryRun} style={{ marginTop: 8 }}>试跑</Button>
         {dryResult && (
@@ -600,12 +600,12 @@ export default function PromptTemplates() {
                 message={`缺少变量：${dryResult.missing_vars.join(', ')}（渲染后会变成空串）`} />
             )}
             {dryResult.used_vars.length > 0 && (
-              <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 4 }}>已用变量：{dryResult.used_vars.join(', ')}</div>
+              <div style={{ fontSize: 12, color: 'var(--faint)', marginBottom: 4 }}>已用变量：{dryResult.used_vars.join(', ')}</div>
             )}
-            <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 4 }}>System Prompt</div>
-            <pre style={{ maxHeight: 160, overflow: 'auto', background: '#fafafa', padding: 8, fontSize: 12 }}>{dryResult.system_prompt}</pre>
-            <div style={{ fontSize: 12, color: '#8c8c8c', margin: '8px 0 4px' }}>User Prompt</div>
-            <pre style={{ maxHeight: 240, overflow: 'auto', background: '#fafafa', padding: 8, fontSize: 12 }}>{dryResult.user_prompt}</pre>
+            <div style={{ fontSize: 12, color: 'var(--faint)', marginBottom: 4 }}>System Prompt</div>
+            <pre style={{ maxHeight: 160, overflow: 'auto', background: 'var(--bg-soft)', padding: 8, fontSize: 12 }}>{dryResult.system_prompt}</pre>
+            <div style={{ fontSize: 12, color: 'var(--faint)', margin: '8px 0 4px' }}>User Prompt</div>
+            <pre style={{ maxHeight: 240, overflow: 'auto', background: 'var(--bg-soft)', padding: 8, fontSize: 12 }}>{dryResult.user_prompt}</pre>
           </div>
         )}
       </Modal>

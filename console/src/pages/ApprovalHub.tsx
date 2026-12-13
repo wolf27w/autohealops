@@ -639,7 +639,7 @@ export default function ApprovalHub() {
               renderItem={(c) => (
                 <List.Item style={{ padding: '6px 0' }}>
                   <div style={{ width: '100%' }}>
-                    <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 2 }}>
+                    <div style={{ fontSize: 12, color: 'var(--faint)', marginBottom: 2 }}>
                       <b>{c.username || '系统'}</b> · {c.created_at}
                       {c.type === 'action' && <Tag style={{ marginLeft: 6 }}>系统留痕</Tag>}
                     </div>
@@ -649,7 +649,7 @@ export default function ApprovalHub() {
               )}
             />
             {ticketDetail.ticket.status === 'open' && (
-              <div style={{ marginTop: 12, color: '#8c8c8c', fontSize: 12 }}>
+              <div style={{ marginTop: 12, color: 'var(--faint)', fontSize: 12 }}>
                 请先点击「接单」受理该工单后，再添加引用或处理说明。
               </div>
             )}

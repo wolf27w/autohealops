@@ -256,12 +256,12 @@ export default function DbResourceList() {
     {
       title: '采集', width: 110, render: (_: unknown, r: DbRow) => r.collect_enabled
         ? <span style={{ color: '#389e0d' }}>开{r.collect_interval != null ? ` · ${r.collect_interval} 分钟` : ''}</span>
-        : <span style={{ color: '#8c8c8c' }}>关</span>,
+        : <span style={{ color: 'var(--faint)' }}>关</span>,
     },
     {
       title: '巡检', width: 150, render: (_: unknown, r: DbRow) => r.inspect_enabled
         ? <span style={{ color: '#389e0d' }}>开{r.inspect_cron ? ` · ${r.inspect_cron}` : ''}</span>
-        : <span style={{ color: '#8c8c8c' }}>关</span>,
+        : <span style={{ color: 'var(--faint)' }}>关</span>,
     },
     { title: '最近采集', width: 150, render: (_: unknown, r: DbRow) => fmtTime(r.last_seen_at) },
     {
@@ -276,7 +276,7 @@ export default function DbResourceList() {
                 <MenuItem onClick={() => navigate(`/resources/databases/${r.id}?from=list&tab=slow-sql`)}>慢 SQL</MenuItem>
                 <MenuItem onClick={() => navigate(`/resources/databases/${r.id}?from=list&tab=diagnosis`)}>诊断</MenuItem>
                 <MenuItem onClick={() => navigate(`/resources/databases/${r.id}?from=list&tab=approval-policy`)}>审核</MenuItem>
-                <div style={{ height: 1, background: '#f0f0f0', margin: '4px 0' }} />
+                <div style={{ height: 1, background: 'var(--line)', margin: '4px 0' }} />
                 <MenuItem onClick={() => testConn(r)}>测试连接</MenuItem>
                 <Can action="platform:*"><MenuItem onClick={() => openModal(r)}>编辑</MenuItem></Can>
                 <Can action="platform:*"><MenuItem onClick={() => doCollect(r)}>立即采集</MenuItem></Can>
@@ -479,7 +479,7 @@ function MenuItem({ children, onClick, danger }: { children: ReactNode; onClick?
         padding: '6px 12px', cursor: 'pointer', fontSize: 13,
         color: danger ? '#cf1322' : 'rgba(0,0,0,.88)',
       }}
-      onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = '#f5f5f5' }}
+      onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--bg-soft)' }}
       onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent' }}
     >
       {children}

@@ -53,7 +53,7 @@ export default function BatchReleaseModal({ open, clusterId, namespace, serviceN
   return (
     <Modal open={open} onCancel={onClose} footer={null} width={720} title={`批量发布（${serviceNames.length} 个服务）`} destroyOnClose>
       <Space direction="vertical" style={{ width: '100%' }} size="middle">
-        <div style={{ color: '#8c8c8c', fontSize: 12 }}>namespace：<b style={{ color: '#333' }}>{namespace}</b>　将发布：{serviceNames.join('、')}</div>
+        <div style={{ color: 'var(--faint)', fontSize: 12 }}>namespace：<b style={{ color: '#333' }}>{namespace}</b>　将发布：{serviceNames.join('、')}</div>
 
         {!results && (
           <>
@@ -64,7 +64,7 @@ export default function BatchReleaseModal({ open, clusterId, namespace, serviceN
                 : <Select placeholder="选择分支" value={branch} onChange={setBranch} showSearch style={{ width: 300 }}
                     options={choices.map((b) => ({ value: b, label: b }))} />}
             </Space>
-            <div style={{ color: '#8c8c8c', fontSize: 12 }}>
+            <div style={{ color: 'var(--faint)', fontSize: 12 }}>
               同一分支应用到所有选中服务；未配置发布映射的服务会被跳过并在结果里标出。
             </div>
             {err && <Alert type="error" message={err} showIcon />}
@@ -83,7 +83,7 @@ export default function BatchReleaseModal({ open, clusterId, namespace, serviceN
                   <Space>
                     <Tag color={r.ok ? 'green' : 'red'}>{r.ok ? '成功' : '失败'}</Tag>
                     <b>{r.service}</b>
-                    {r.ok ? <span style={{ color: '#8c8c8c' }}>构建号 #{r.build_number}</span> : <span style={{ color: '#cf1322' }}>{r.error}</span>}
+                    {r.ok ? <span style={{ color: 'var(--faint)' }}>构建号 #{r.build_number}</span> : <span style={{ color: '#cf1322' }}>{r.error}</span>}
                   </Space>
                 </List.Item>
               )} />

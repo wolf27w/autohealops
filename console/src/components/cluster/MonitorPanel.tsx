@@ -178,7 +178,7 @@ export default function MonitorPanel({ clusterId, kind, namespace, name }: {
             <b>网络发送（{netTxB.unit}，按 Pod）</b>
             <MonitorChart series={netTxB.series} unit={netTxB.unit} totalOn={totalOn} width={wrapWidth} />
           </div>
-          <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+          <div style={{ fontSize: 12, color: 'var(--faint)' }}>
             数据源：集群 Prometheus（保留 7 天）；采样间隔随范围自动调整；平台不存储这些指标。
             CPU / 内存按「Pod / 容器」逐实例拆分；默认隐藏 filebeat / logtail 等日志边车，可在上方容器选择器里改。网络为 Pod 级（容器共享 netns）。
           </div>

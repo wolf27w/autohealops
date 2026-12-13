@@ -94,7 +94,7 @@ export function LogHighlightSettings({ rules, onChange }: {
       </Typography.Text>
       <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 340, overflow: 'auto' }}>
         {rules.length === 0 && (
-          <div style={{ color: '#8c8c8c', fontSize: 12, textAlign: 'center', padding: '12px 0' }}>暂无规则</div>
+          <div style={{ color: 'var(--faint)', fontSize: 12, textAlign: 'center', padding: '12px 0' }}>暂无规则</div>
         )}
         {rules.map((r) => (
           <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -113,7 +113,7 @@ export function LogHighlightSettings({ rules, onChange }: {
             />
             <Space size={4} style={{ alignItems: 'center' }}>
               <Switch size="small" checked={r.isRegex} onChange={(v) => update(r.id, { isRegex: v })} />
-              <span style={{ fontSize: 12, color: '#8c8c8c', whiteSpace: 'nowrap' }}>正则</span>
+              <span style={{ fontSize: 12, color: 'var(--faint)', whiteSpace: 'nowrap' }}>正则</span>
             </Space>
             <Button size="small" type="text" danger icon={<DeleteOutlined />} onClick={() => remove(r.id)} />
           </div>

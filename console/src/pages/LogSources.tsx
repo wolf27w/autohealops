@@ -73,7 +73,7 @@ export default function LogSources() {
         规则不选日志源时使用<b>默认源</b>（标记「默认」的源优先，否则回退全局系统设置里的 ES 配置）。
         密码加密存储，仅回显「是否已配置」，留空表示不修改。
       </div>
-      <div style={{ marginBottom: 12, color: '#8c8c8c', fontSize: 12 }}>
+      <div style={{ marginBottom: 12, color: 'var(--faint)', fontSize: 12 }}>
         配好源后，点该行「<b>告警规则</b>」即可在本地配关键词 / 阈值 / 通知渠道（套用通知源）——不同源可发不同群；也可到「策略配置 → 日志告警规则」总览。
         非 k8s 结构的 ES：按实际索引填「时间字段 / 搜索字段」（Pod、命名空间字段可留空）。
       </div>

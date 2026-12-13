@@ -391,7 +391,7 @@ function SilenceRules() {
           <div>
             <Button onClick={doPreview} loading={previewLoading} icon={<ReloadOutlined />}>预览影响（近 7 天）</Button>
             {previewResult && (
-              <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: 12, marginTop: 12, background: '#fafafa' }}>
+              <div style={{ border: '1px solid var(--line)', borderRadius: 6, padding: 12, marginTop: 12, background: 'var(--bg-soft)' }}>
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
                   <div>
                     近 7 天命中告警：

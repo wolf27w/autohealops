@@ -146,7 +146,7 @@ export default function AgentEval() {
     { title: '轨迹', dataIndex: 'target', key: 'target', render: (_: unknown, r: EvalItem) => (
       <div>
         <div style={{ fontWeight: 600, fontSize: 13 }}>{r.target || r.trace_id}</div>
-        <div style={{ color: '#8c8c8c', fontSize: 11 }}>{r.trace_id}</div>
+        <div style={{ color: 'var(--faint)', fontSize: 11 }}>{r.trace_id}</div>
       </div>
     ) },
     { title: '域', dataIndex: 'domain', key: 'domain', width: 70, render: (d: string) => <Tag color={d === 'app' ? 'blue' : 'purple'}>{d === 'app' ? '应用层' : '数据库'}</Tag> },
@@ -187,9 +187,9 @@ export default function AgentEval() {
       <div style={{ display: 'grid', gridTemplateColumns: '430px 1fr', gap: 16, alignItems: 'start' }}>
         {/* 左：评估集 + 候选列表 */}
         <div>
-          <div style={{ background: '#fff', border: '1px solid #f0f0f0', borderRadius: 8, overflow: 'hidden', marginBottom: 12 }}>
-            <div style={{ padding: '12px 14px', borderBottom: '1px solid #f0f0f0', fontWeight: 600, fontSize: 13 }}>
-              评估集 <span style={{ color: '#8c8c8c', fontWeight: 400, fontSize: 12 }}>共 {sets.length} 个</span>
+          <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden', marginBottom: 12 }}>
+            <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--line)', fontWeight: 600, fontSize: 13 }}>
+              评估集 <span style={{ color: 'var(--faint)', fontWeight: 400, fontSize: 12 }}>共 {sets.length} 个</span>
             </div>
             {sets.length === 0 && <Empty style={{ padding: '20px 0' }} image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无评估集" />}
             {sets.map((s) => (
@@ -197,34 +197,34 @@ export default function AgentEval() {
                 key={s.id}
                 onClick={() => setSelectedSetId(s.id)}
                 style={{
-                  padding: '10px 14px', borderBottom: '1px solid #f5f5f5', cursor: 'pointer',
+                  padding: '10px 14px', borderBottom: '1px solid var(--bg-soft)', cursor: 'pointer',
                   background: selectedSetId === s.id ? '#f0f6ff' : '#fff',
                   boxShadow: selectedSetId === s.id ? 'inset 3px 0 0 #1677ff' : 'none',
                 }}
               >
                 <div style={{ fontWeight: 600, fontSize: 13 }}>{s.name}</div>
-                <div style={{ color: '#8c8c8c', fontSize: 12, marginTop: 2 }}>
+                <div style={{ color: 'var(--faint)', fontSize: 12, marginTop: 2 }}>
                   {s.count} 条轨迹 · {s.created_by || '—'} · {fmtTime(s.created_at).slice(0, 10)}
                 </div>
               </div>
             ))}
           </div>
 
-          <div style={{ background: '#fff', border: '1px solid #f0f0f0', borderRadius: 8, overflow: 'hidden' }}>
-            <div style={{ padding: '12px 14px', borderBottom: '1px solid #f0f0f0', fontWeight: 600, fontSize: 13 }}>
-              候选轨迹 <span style={{ color: '#8c8c8c', fontWeight: 400, fontSize: 12 }}>共 {candTotal} 条</span>
+          <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
+            <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--line)', fontWeight: 600, fontSize: 13 }}>
+              候选轨迹 <span style={{ color: 'var(--faint)', fontWeight: 400, fontSize: 12 }}>共 {candTotal} 条</span>
             </div>
             <div style={{ maxHeight: 'calc(100vh - 480px)', overflow: 'auto' }}>
               {candidates.length === 0 && <Empty style={{ padding: '40px 0' }} description={listLoading ? '加载中…' : '暂无轨迹'} />}
               {candidates.map((c) => (
-                <div key={c.trace_id} style={{ padding: '11px 14px', borderBottom: '1px solid #f5f5f5' }}>
+                <div key={c.trace_id} style={{ padding: '11px 14px', borderBottom: '1px solid var(--bg-soft)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {c.resource_name || c.target}
                     </span>
-                    <span style={{ marginLeft: 'auto', color: '#8c8c8c', fontSize: 11, flexShrink: 0 }}>{fmtTime(c.started_at).slice(11, 19)}</span>
+                    <span style={{ marginLeft: 'auto', color: 'var(--faint)', fontSize: 11, flexShrink: 0 }}>{fmtTime(c.started_at).slice(11, 19)}</span>
                   </div>
-                  <div style={{ color: '#8c8c8c', fontSize: 12, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div style={{ color: 'var(--faint)', fontSize: 12, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {c.cluster_name}{c.namespace ? ` / ${c.namespace}` : ''} · {c.fault_type}
                   </div>
                   <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -245,17 +245,17 @@ export default function AgentEval() {
         <div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 12 }}>
             {metricCards.map((m) => (
-              <div key={m.k} style={{ background: '#fff', border: '1px solid #f0f0f0', borderRadius: 8, padding: '12px 14px' }}>
-                <div style={{ color: '#8c8c8c', fontSize: 12 }}>{m.k}</div>
+              <div key={m.k} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
+                <div style={{ color: 'var(--faint)', fontSize: 12 }}>{m.k}</div>
                 <div style={{ fontSize: 22, fontWeight: 600, color: m.color || '#1f2328' }}>{m.v}</div>
-                <div style={{ color: '#8c8c8c', fontSize: 11, marginTop: 2 }}>{m.sub}</div>
+                <div style={{ color: 'var(--faint)', fontSize: 11, marginTop: 2 }}>{m.sub}</div>
               </div>
             ))}
           </div>
 
-          <div style={{ background: '#fff', border: '1px solid #f0f0f0', borderRadius: 8, overflow: 'hidden' }}>
-            <div style={{ padding: '12px 14px', borderBottom: '1px solid #f0f0f0', fontWeight: 600, fontSize: 13 }}>
-              逐条结果 <span style={{ color: '#8c8c8c', fontWeight: 400, fontSize: 12 }}>
+          <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
+            <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--line)', fontWeight: 600, fontSize: 13 }}>
+              逐条结果 <span style={{ color: 'var(--faint)', fontWeight: 400, fontSize: 12 }}>
                 {summary ? `${summary.scored} / ${summary.total} 条已标注` : '运行评估后展示'}
               </span>
             </div>
@@ -321,7 +321,7 @@ export default function AgentEval() {
         <div style={{ display: 'grid', gap: 12 }}>
           <Input value={setName} onChange={(e) => setSetName(e.target.value)} placeholder="评估集名称（必填）" />
           <Input.TextArea rows={2} value={setDesc} onChange={(e) => setSetDesc(e.target.value)} placeholder="描述（可选）" />
-          <div style={{ color: '#8c8c8c', fontSize: 12 }}>
+          <div style={{ color: 'var(--faint)', fontSize: 12 }}>
             创建时会把「当前候选列表里已标注」的轨迹纳入评估集；也可运行前直接选评估集。
           </div>
         </div>

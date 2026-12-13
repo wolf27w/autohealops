@@ -122,7 +122,7 @@ export default function ZombieServices({ fixedClusterId, hideClusterSelect }: {
                 {result.source === 'prometheus' ? <Tag color="blue">Ingress 指标</Tag>
                   : result.source === 'nginx_log' ? <Tag color="purple">nginx 访问日志</Tag>
                   : <Tag color="default">无（无法判定）</Tag>}
-                <span style={{ color: '#8c8c8c', marginLeft: 8 }}>{result.source_note}</span>
+                <span style={{ color: 'var(--faint)', marginLeft: 8 }}>{result.source_note}</span>
               </Descriptions.Item>
               <Descriptions.Item label="检测时间">{result.scanned_at}</Descriptions.Item>
             </Descriptions>

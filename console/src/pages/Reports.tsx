@@ -69,7 +69,7 @@ export default function Reports() {
             { key: 'tokens', title: 'Token' }, { key: 'cost', title: '成本($)' },
           ], 'model-cost.csv')}>导出模型成本（合计 ${modelCost.total_cost ?? 0}）</Button>
         </Space>
-        <div style={{ marginTop: 8, color: '#8c8c8c', fontSize: 12 }}>
+        <div style={{ marginTop: 8, color: 'var(--faint)', fontSize: 12 }}>
           实时统计看板见「仪表盘」；AI 调用/成本明细见「策略配置 → AI配置 → 运行/成本看板」。
         </div>
       </Card>

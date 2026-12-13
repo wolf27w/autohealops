@@ -345,7 +345,7 @@ export default function AgentChat() {
           </div>
         )}
         {fa.handling_advice && (
-          <Paragraph style={{ margin: '6px 0 0', background: '#fff', color: '#1f1f1f', border: '1px solid #f0f0f0', padding: 8, borderRadius: 4 }}>
+          <Paragraph style={{ margin: '6px 0 0', background: '#fff', color: '#1f1f1f', border: '1px solid var(--line)', padding: 8, borderRadius: 4 }}>
             {fa.handling_advice}
           </Paragraph>
         )}
@@ -367,7 +367,7 @@ export default function AgentChat() {
     // 本页为浅色设计：固定浅色主题，避免深色模式下白底白字看不见
     <ConfigProvider theme={buildTheme('light')}>
     <Layout style={{ height: 'calc(100vh - 120px)', background: '#fff' }}>
-      <Sider width={320} theme="light" className="agentchat-sider" style={{ borderRight: '1px solid #f0f0f0', padding: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+      <Sider width={320} theme="light" className="agentchat-sider" style={{ borderRight: '1px solid var(--line)', padding: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         <Button type="primary" block icon={<PlusOutlined />} onClick={() => {
           setModalOpen(true)
           if (clusters.length) prefetchNamespaces(clusters)
@@ -385,7 +385,7 @@ export default function AgentChat() {
               <div key={day} style={{ marginBottom: 4 }}>
                 <div
                   onClick={() => setOlderOpen((p) => ({ ...p, [day]: !open }))}
-                  style={{ fontSize: 13, color: '#8c8c8c', padding: '6px 6px', cursor: 'pointer',
+                  style={{ fontSize: 13, color: 'var(--faint)', padding: '6px 6px', cursor: 'pointer',
                            display: 'flex', justifyContent: 'space-between', userSelect: 'none' }}>
                   <span>{fmtDay(day)}</span>
                   <span>{open ? '收起' : `${items.length} 条`}</span>
@@ -421,7 +421,7 @@ export default function AgentChat() {
           <Empty style={{ marginTop: 120 }} description="选择或新建一个诊断会话开始" />
         ) : (
           <>
-            <div style={{ padding: '12px 0', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ padding: '12px 0', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <Space>
                 <Text strong style={{ fontSize: 16 }}>{sessionName(activeSession)}</Text>
                 <Tag color="blue">{activeSession.cluster_id ? `集群 ${activeSession.cluster_id}` : ''}</Tag>
@@ -475,7 +475,7 @@ export default function AgentChat() {
                     )}
                     <div style={{
                       maxWidth: '78%', padding: '10px 14px', borderRadius: 8,
-                      background: '#fff', color: '#1f1f1f', border: '1px solid #f0f0f0',
+                      background: '#fff', color: '#1f1f1f', border: '1px solid var(--line)',
                       fontSize: 15, lineHeight: 1.7,
                     }}>
                       {renderContent(m)}
@@ -494,7 +494,7 @@ export default function AgentChat() {
               <div ref={bottomRef} />
             </div>
 
-            <div style={{ padding: '12px 0', borderTop: '1px solid #f0f0f0', display: 'flex', gap: 8 }}>
+            <div style={{ padding: '12px 0', borderTop: '1px solid var(--line)', display: 'flex', gap: 8 }}>
               <Input.TextArea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}

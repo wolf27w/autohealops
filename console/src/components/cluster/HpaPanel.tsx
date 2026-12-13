@@ -177,7 +177,7 @@ export default function HpaPanel(props: { clusterId: number; kind: string; names
                 style={{ marginBottom: 8 }}
               />
             ) : (
-              <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 8 }}>暂无指标</div>
+              <div style={{ fontSize: 12, color: 'var(--faint)', marginBottom: 8 }}>暂无指标</div>
             )}
 
             {hpa.conditions?.length ? (
@@ -186,7 +186,7 @@ export default function HpaPanel(props: { clusterId: number; kind: string; names
               </Space>
             ) : null}
 
-            <Space size={12} wrap style={{ fontSize: 12, color: '#8c8c8c' }}>
+            <Space size={12} wrap style={{ fontSize: 12, color: 'var(--faint)' }}>
               <span>扩容稳定窗口：{fmtWindow(hpa.scale_up_stabilization_seconds)}</span>
               <span>缩容稳定窗口：{fmtWindow(hpa.scale_down_stabilization_seconds)}</span>
             </Space>

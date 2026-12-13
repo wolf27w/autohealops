@@ -134,7 +134,7 @@ function TrendChart({ points, color, unit }: { points: { t: number; v: number }[
           ? <polyline points={xy.join(' ')} fill="none" stroke={color} strokeWidth={2} />
           : <circle cx={x(points[0].t).toFixed(1)} cy={y(points[0].v).toFixed(1)} r={3} fill={color} />}
       </svg>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#8c8c8c', marginTop: 4 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--faint)', marginTop: 4 }}>
         <span>{points.length > 1 ? fmtT(points[0].t) : ''}</span>
         <span>峰值 {fmtVal(Math.max(...vals), unit)} · 当前 {fmtVal(last.v, unit)}</span>
         <span>{points.length > 1 ? fmtT(last.t) : ''}</span>
@@ -234,7 +234,7 @@ export default function ClusterMonitoring({ clusterId }: { clusterId: number }) 
               {CORE_METRICS.map((m) => <Col key={m.key} span={12}>{chart(m)}</Col>)}
               {EXTRA_METRICS.map((m) => <Col key={m.key} span={12}>{chart(m)}</Col>)}
             </Row>
-            <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 12 }}>
+            <div style={{ fontSize: 12, color: 'var(--faint)', marginTop: 12 }}>
               数据源：集群 Prometheus（保留 7 天）；采样间隔随范围自动调整；平台不存储这些指标。
             </div>
           </Card>

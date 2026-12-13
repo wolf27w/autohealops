@@ -338,7 +338,7 @@ export default function PodLogStreamModal({ pod, onClose }: Props) {
           placeholder="/var/log/app.log（容器内绝对路径）" style={{ width: 320 }} />
         <Button type="primary" icon={<DownloadOutlined />} onClick={doDownloadFile} loading={downloading}>下载文件</Button>
       </Space>
-      <div style={{ marginTop: 6, fontSize: 12, color: '#8c8c8c' }}>
+      <div style={{ marginTop: 6, fontSize: 12, color: 'var(--faint)' }}>
         只读下载（执行器白名单命令 ls/tail/wc，不会修改容器）；单次最多 5MB，超出时取文件<strong>末尾</strong> 5MB。容器内无 shell 工具（如 distroless 镜像）时无法读取。
       </div>
     </Modal>

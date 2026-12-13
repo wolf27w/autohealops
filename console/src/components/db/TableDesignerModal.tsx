@@ -337,7 +337,7 @@ export default function TableDesignerModal({
     },
     {
       title: '类型', dataIndex: 'orig', width: 90,
-      render: (o?: DbTableIndex) => <span style={{ color: '#8c8c8c', fontSize: 12 }}>{o?.type || 'BTREE'}</span>,
+      render: (o?: DbTableIndex) => <span style={{ color: 'var(--faint)', fontSize: 12 }}>{o?.type || 'BTREE'}</span>,
     },
     {
       title: '', width: 50,
@@ -376,7 +376,7 @@ export default function TableDesignerModal({
         <div style={{ padding: 24 }}><Empty description={loading ? '加载表结构…' : '未获取到表结构'} /></div>
       ) : (
         <>
-          <Space size={8} wrap style={{ marginBottom: 10, fontSize: 12, color: '#8c8c8c' }}>
+          <Space size={8} wrap style={{ marginBottom: 10, fontSize: 12, color: 'var(--faint)' }}>
             {isOracle ? (
               <Tag color="blue">Oracle</Tag>
             ) : isPg ? (
@@ -412,7 +412,7 @@ export default function TableDesignerModal({
                     <Button size="small" onClick={addIdx} style={{ marginBottom: 8 }}>添加索引</Button>
                     <Table<IdxRow> size="small" rowKey="key" columns={idxColumns} dataSource={idxs}
                       pagination={false} scroll={{ y: 380 }} />
-                    <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 6 }}>
+                    <div style={{ fontSize: 12, color: 'var(--faint)', marginTop: 6 }}>
                       已有索引只能删除后重建（改名请在 SQL 终端执行）。
                     </div>
                   </>
@@ -450,7 +450,7 @@ export default function TableDesignerModal({
                       <Input value={renameTo} onChange={(e) => setRenameTo(e.target.value)} style={{ width: 240 }}
                         placeholder={table} />
                     </Space>
-                    <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+                    <div style={{ fontSize: 12, color: 'var(--faint)' }}>
                       类型提示：{typeHints.join(' / ')}
                     </div>
                   </Space>

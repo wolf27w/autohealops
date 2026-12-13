@@ -90,7 +90,7 @@ export default function DbBatchDiagnoseModal({
       {running ? (
         <div style={{ textAlign: 'center', padding: '32px 0' }}>
           <Spin size="large" />
-          <div style={{ marginTop: 12, color: '#8c8c8c' }}>
+          <div style={{ marginTop: 12, color: 'var(--faint)' }}>
             正在逐实例发起诊断（采集 + AI 分析），请稍候…
           </div>
         </div>
@@ -102,7 +102,7 @@ export default function DbBatchDiagnoseModal({
             <span>成功 <b style={{ color: '#389e0d' }}>{result.success}</b></span>
             <span>失败 <b style={{ color: '#cf1322' }}>{result.failed}</b></span>
             <span>跳过 <b style={{ color: '#d46b08' }}>{result.skipped}</b></span>
-            <span style={{ color: '#8c8c8c' }}>共 {result.total} 个</span>
+            <span style={{ color: 'var(--faint)' }}>共 {result.total} 个</span>
           </Space>
           <Table
             rowKey="conn_id"
@@ -114,7 +114,7 @@ export default function DbBatchDiagnoseModal({
           />
         </Space>
       ) : (
-        <div style={{ textAlign: 'center', padding: '24px 0', color: '#8c8c8c' }}>
+        <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--faint)' }}>
           已选择 {targets.length} 个实例，点击「重新诊断」发起。
         </div>
       )}

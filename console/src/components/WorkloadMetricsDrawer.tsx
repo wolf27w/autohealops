@@ -155,7 +155,7 @@ export default function WorkloadMetricsDrawer({ target, onClose }: Props) {
     <Drawer title={target ? `工作负载监控：${target.namespace} / ${target.name}` : '工作负载监控'} open={!!target} onClose={onClose} width={860}>
       <Space style={{ marginBottom: 12 }} wrap>
         <Segmented value={range} onChange={(v) => setRange(v as string)} options={RANGES} />
-        <span style={{ fontSize: 12, color: '#8c8c8c' }}>
+        <span style={{ fontSize: 12, color: 'var(--faint)' }}>
           实时刷新{(range === '5m' || range === '10m') ? '（5 秒）' : '（15 秒）'}
           {lastUpdated ? ` · 更新于 ${new Date(lastUpdated).toLocaleTimeString()}` : ''}
         </span>
@@ -179,7 +179,7 @@ export default function WorkloadMetricsDrawer({ target, onClose }: Props) {
             </div>
             <div style={{ marginBottom: 6 }}>
               <b>网络（{netData.unit}，Deployment 汇总）</b>
-              <span style={{ marginLeft: 8, fontSize: 12, color: '#8c8c8c' }}>
+              <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--faint)' }}>
                 容器共享 netns，网络无法按容器拆分；此处为各 Pod 求和
               </span>
             </div>
@@ -197,20 +197,20 @@ export default function WorkloadMetricsDrawer({ target, onClose }: Props) {
                     return (
                       <div key={pod} style={{ display: 'flex', alignItems: 'center', marginBottom: 4 }}>
                         <div style={{ width: 260, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={pod}>{pod}</div>
-                        <div style={{ position: 'relative', flex: 1, height: 14, background: '#f0f0f0', borderRadius: 3 }}>
+                        <div style={{ position: 'relative', flex: 1, height: 14, background: 'var(--line)', borderRadius: 3 }}>
                           <div style={{ position: 'absolute', left: `${left}%`, width: `${width}%`, top: 0, bottom: 0, background: i % 2 ? '#69b1ff' : '#1677ff', borderRadius: 3 }} />
                         </div>
                       </div>
                     )
                   })}
                 </div>
-                <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 4 }}>
+                <div style={{ fontSize: 12, color: 'var(--faint)', marginTop: 4 }}>
                   同一段时间有多条 = 滚动更新期间新旧 Pod 并存；曲线已跨 Pod 拼接（容器名不变则连续）。
                 </div>
               </div>
             )}
 
-            <div style={{ marginTop: 12, fontSize: 12, color: '#8c8c8c' }}>
+            <div style={{ marginTop: 12, fontSize: 12, color: 'var(--faint)' }}>
               数据源：集群 Prometheus（保留 7 天）；采样粒度 {STEP_LABEL[range] || '-'}；平台不存储这些指标。
             </div>
           </div>

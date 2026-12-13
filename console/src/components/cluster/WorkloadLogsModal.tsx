@@ -351,7 +351,7 @@ export default function WorkloadLogsModal({ clusterId, namespace, kind, name, op
           ● {following ? (connected ? '实时中' : '连接中…') : '已暂停'}
         </span>
         {truncated && !following && <Tag color="orange" style={{ fontSize: 11 }}>已截断</Tag>}
-        <span style={{ color: '#8c8c8c', fontSize: 12 }}>{shown.length}/{lines.length} 行</span>
+        <span style={{ color: 'var(--faint)', fontSize: 12 }}>{shown.length}/{lines.length} 行</span>
       </Space>}>
       <Space wrap style={{ marginBottom: 8 }}>
         <Select mode="multiple" style={{ width: 240 }} allowClear placeholder="容器(留空=全部)"

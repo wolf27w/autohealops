@@ -451,7 +451,7 @@ export default function DbWorkbench({
     <div style={{ display: 'flex', gap: 12, height: 'calc(100vh - 250px)', minHeight: 460 }}>
       {!hideSidebar && (<>
       {/* 左：实例列表 */}
-      <div style={{ width: 280, flex: '0 0 280px', display: 'flex', flexDirection: 'column', borderRight: '1px solid #f0f0f0', paddingRight: 10 }}>
+      <div style={{ width: 280, flex: '0 0 280px', display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--line)', paddingRight: 10 }}>
         <Button type="primary" icon={<PlusOutlined />} block style={{ marginBottom: 8 }} onClick={onAdd}>添加数据库连接</Button>
         <Space.Compact style={{ width: '100%', marginBottom: 8 }}>
           <Input.Search size="small" allowClear placeholder="搜索实例 / 库" value={kw}
@@ -467,7 +467,7 @@ export default function DbWorkbench({
                 <div key={gname} style={{ marginBottom: 6 }}>
                   <div
                     onClick={() => setClosedGroups((m) => ({ ...m, [gname]: !collapsed }))}
-                    style={{ cursor: 'pointer', fontSize: 11, color: '#8c8c8c', padding: '2px 4px', userSelect: 'none' }}
+                    style={{ cursor: 'pointer', fontSize: 11, color: 'var(--faint)', padding: '2px 4px', userSelect: 'none' }}
                   >
                     {collapsed ? '▸' : '▾'} {gname}（{items.length}）
                     {gname !== '未分组' && (() => {
@@ -528,7 +528,7 @@ export default function DbWorkbench({
                             {connState[c.id] === 'on' ? '断开' : '连接'}
                           </Button>
                         </div>
-                        <div style={{ fontSize: 11, color: '#8c8c8c', marginLeft: 12, display: 'flex', gap: 4, alignItems: 'center' }}>
+                        <div style={{ fontSize: 11, color: 'var(--faint)', marginLeft: 12, display: 'flex', gap: 4, alignItems: 'center' }}>
                           <Tag bordered={false} color={agent ? 'purple' : 'default'} style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
                             {agent ? `agent·${c.cluster_id ?? '-'}` : '直连'}
                           </Tag>
@@ -551,12 +551,12 @@ export default function DbWorkbench({
       </>)}
 
       {/* 中：对象树（表/视图/函数/存储过程/事件） */}
-      <div style={{ width: 210, flex: '0 0 210px', borderRight: '1px solid #f0f0f0', paddingRight: 8, overflow: 'auto' }}>
+      <div style={{ width: 210, flex: '0 0 210px', borderRight: '1px solid var(--line)', paddingRight: 8, overflow: 'auto' }}>
         {!cur ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="选择实例" />
           : connState[cur.id] !== 'on' ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未连接" />
           : (
           <>
-            <div style={{ fontSize: 11, color: '#8c8c8c', marginBottom: 4 }}>
+            <div style={{ fontSize: 11, color: 'var(--faint)', marginBottom: 4 }}>
               {cur.database || '-'} · {schema.tables.length} 表 / {schema.views.length} 视图
             </div>
             {groups.map((g) => (
@@ -575,13 +575,13 @@ export default function DbWorkbench({
                       display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer',
                       fontSize: 12, padding: '2px 4px 2px 12px', borderRadius: 4, color: '#262626',
                     }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = '#f5f5f5' }}
+                    onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'var(--bg-soft)' }}
                     onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'transparent' }}
                   >
-                    {g.kind === 'table' ? <TableOutlined style={{ fontSize: 11, color: '#8c8c8c' }} />
-                      : g.kind === 'view' ? <EyeOutlined style={{ fontSize: 11, color: '#8c8c8c' }} />
-                      : g.kind === 'event' ? <FieldTimeOutlined style={{ fontSize: 11, color: '#8c8c8c' }} />
-                      : <FunctionOutlined style={{ fontSize: 11, color: '#8c8c8c' }} />}
+                    {g.kind === 'table' ? <TableOutlined style={{ fontSize: 11, color: 'var(--faint)' }} />
+                      : g.kind === 'view' ? <EyeOutlined style={{ fontSize: 11, color: 'var(--faint)' }} />
+                      : g.kind === 'event' ? <FieldTimeOutlined style={{ fontSize: 11, color: 'var(--faint)' }} />
+                      : <FunctionOutlined style={{ fontSize: 11, color: 'var(--faint)' }} />}
                     <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={it.name}>{it.name}</span>
                     {g.kind === 'table' && (
                       <Tooltip title="导出该表">
@@ -613,7 +613,7 @@ export default function DbWorkbench({
           <>
             <Space wrap size={6}>
               <b>{cur.name}</b>
-              <span style={{ fontSize: 12, color: '#8c8c8c' }}>{cur.host}:{cur.port}{cur.database ? ` / ${cur.database}` : ''}</span>
+              <span style={{ fontSize: 12, color: 'var(--faint)' }}>{cur.host}:{cur.port}{cur.database ? ` / ${cur.database}` : ''}</span>
               <Button size="small" type="primary" icon={<PlayCircleOutlined />} onClick={() => onDiagnose(cur)}>诊断</Button>
               <Button size="small" icon={<ThunderboltOutlined />} onClick={() => onTest(cur)}>测试连接</Button>
               <Button size="small" icon={<ReloadOutlined />} onClick={() => onCollect(cur)}>采集</Button>
@@ -621,9 +621,9 @@ export default function DbWorkbench({
               <Popconfirm title="确认删除该连接？" onConfirm={() => onDelete(cur)}>
                 <Button size="small" danger icon={<DeleteOutlined />}>删除</Button>
               </Popconfirm>
-              <Tooltip title="采集开关"><span style={{ fontSize: 12, color: '#8c8c8c' }}>采集</span></Tooltip>
+              <Tooltip title="采集开关"><span style={{ fontSize: 12, color: 'var(--faint)' }}>采集</span></Tooltip>
               <Switch size="small" checked={!!cur.collect_enabled} onChange={(v) => onToggleCollect(cur, v)} />
-              <Tooltip title="巡检开关（关闭后不参与诊断报告生成）"><span style={{ fontSize: 12, color: '#8c8c8c' }}>巡检</span></Tooltip>
+              <Tooltip title="巡检开关（关闭后不参与诊断报告生成）"><span style={{ fontSize: 12, color: 'var(--faint)' }}>巡检</span></Tooltip>
               <Switch size="small" checked={!!cur.inspect_enabled} onChange={(v) => onToggleInspect(cur, v)} />
               {!isAgent && <Tag color="cyan">直连库（平台直连执行）</Tag>}
             </Space>
@@ -670,7 +670,7 @@ export default function DbWorkbench({
                       }}
                     >{it}</div>
                   ))}
-                  <div style={{ padding: '3px 10px', fontSize: 11, color: '#bfbfbf', borderTop: '1px solid #f5f5f5' }}>
+                  <div style={{ padding: '3px 10px', fontSize: 11, color: '#bfbfbf', borderTop: '1px solid var(--bg-soft)' }}>
                     ↑↓ 选择 · Enter/Tab 插入 · Esc 关闭
                   </div>
                 </div>
@@ -690,7 +690,7 @@ export default function DbWorkbench({
               </Popconfirm>
               <input id="db-import-file" type="file" accept=".sql,.csv" style={{ display: 'none' }}
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.currentTarget.value = '' }} />
-              <span style={{ fontSize: 12, color: '#8c8c8c' }}>
+              <span style={{ fontSize: 12, color: 'var(--faint)' }}>
                 {selLen > 0 ? `将执行选中内容（${selLen} 字符）` : '将执行全部语句（多条分别出结果）'}
                 {' · '}{(cur?.db_type || '').toLowerCase() === 'oracle' ? '以 ; 结尾（PL/SQL 块后需 / 结束符）' : '每条必须以分号结尾'}
                 {!isRead ? ' · 含写操作需确认' : ''}
@@ -699,7 +699,7 @@ export default function DbWorkbench({
 
             {err && <div style={{ color: '#ff4d4f', fontSize: 13 }}>{err}</div>}
 
-            <div style={{ flex: 1, minHeight: 0, border: '1px solid #f0f0f0', borderRadius: 6, overflow: 'auto' }}>
+            <div style={{ flex: 1, minHeight: 0, border: '1px solid var(--line)', borderRadius: 6, overflow: 'auto' }}>
               {results.length === 0 ? (
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="执行后在这里看结果（多条语句按 tab 展示）" style={{ marginTop: 40 }} />
               ) : (
@@ -715,12 +715,12 @@ export default function DbWorkbench({
                     ),
                     children: r.ok ? (
                       (r.rows || []).length === 0 ? (
-                        <div style={{ padding: 12, color: '#8c8c8c', fontSize: 13 }}>
+                        <div style={{ padding: 12, color: 'var(--faint)', fontSize: 13 }}>
                           执行成功{r.affected !== undefined ? `，影响 ${r.affected} 行` : '，无返回行'}
                         </div>
                       ) : (
                         <div>
-                          <div style={{ padding: '4px 2px', fontSize: 12, color: '#8c8c8c' }}>
+                          <div style={{ padding: '4px 2px', fontSize: 12, color: 'var(--faint)' }}>
                             返回 {(r.rows || []).length} 行{r.truncated ? '（已截断）' : ''}
                           </div>
                           <ResultGrid columns={r.columns || []} rows={r.rows || []} />
@@ -809,7 +809,7 @@ export default function DbWorkbench({
             },
           ]}
         />
-        <div style={{ marginTop: 8, fontSize: 12, color: '#8c8c8c' }}>
+        <div style={{ marginTop: 8, fontSize: 12, color: 'var(--faint)' }}>
           任务执行的是<b>当前编辑器里的全部 SQL</b>（保存时取当前内容，按分号拆分逐条执行）；
           只允许只读语句；每条结果各一份 CSV 附件 + 邮件正文摘要。
           平台需先配置 SMTP（系统设置 → 通知/邮件）。

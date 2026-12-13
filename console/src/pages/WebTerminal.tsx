@@ -137,7 +137,7 @@ function TerminalPane({ host, fontSize, onStatus, onSessionId }: {
               title: '命令已被拦截',
               content: (
                 <div style={{ lineHeight: 1.8 }}>
-                  <div style={{ background: '#f5f5f5', padding: '6px 10px', borderRadius: 4, fontFamily: 'Menlo, Monaco, "Courier New", monospace', fontSize: 13, wordBreak: 'break-all' }}>
+                  <div style={{ background: 'var(--bg-soft)', padding: '6px 10px', borderRadius: 4, fontFamily: 'Menlo, Monaco, "Courier New", monospace', fontSize: 13, wordBreak: 'break-all' }}>
                     {msg.command || '-'}
                   </div>
                   {msg.reason && <div style={{ marginTop: 8 }}><span style={{ color: '#999' }}>原因：</span>{msg.reason}</div>}
@@ -568,14 +568,14 @@ function FileManagerSidebar({ host, onClose }: { host: HostItem; onClose: () => 
   })
 
   return (
-    <div style={{ width: 320, minWidth: 320, borderLeft: '1px solid #f0f0f0', display: 'flex', flexDirection: 'column', background: '#fff' }}>
-      <div style={{ padding: '6px 10px', borderBottom: '1px solid #f0f0f0', display: 'flex', alignItems: 'center' }}>
+    <div style={{ width: 320, minWidth: 320, borderLeft: '1px solid var(--line)', display: 'flex', flexDirection: 'column', background: '#fff' }}>
+      <div style={{ padding: '6px 10px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center' }}>
         <FolderViewOutlined />
         <Typography.Text strong style={{ marginLeft: 6 }}>文件管理</Typography.Text>
         <span style={{ flex: 1 }} />
         <Button size="small" type="text" icon={<CloseOutlined />} onClick={onClose} />
       </div>
-      <div style={{ padding: '6px 10px', borderBottom: '1px solid #f0f0f0', display: 'flex', alignItems: 'center', gap: 4 }}>
+      <div style={{ padding: '6px 10px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 4 }}>
         <Breadcrumb style={{ flex: 1, minWidth: 0, fontSize: 12 }} items={breadcrumbItems} />
         <Button size="small" type="text" icon={<ReloadOutlined />} onClick={reload} />
       </div>
@@ -591,7 +591,7 @@ function FileManagerSidebar({ host, onClose }: { host: HostItem; onClose: () => 
           titleRender={renderNode}
         />
       </div>
-      <div style={{ padding: 8, borderTop: '1px solid #f0f0f0' }}>
+      <div style={{ padding: 8, borderTop: '1px solid var(--line)' }}>
         {pct !== null && <Progress percent={pct} size="small" style={{ marginBottom: 6 }} />}
         <Space style={{ width: '100%' }}>
           <Upload {...uploadProps}>
@@ -816,7 +816,7 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
   return (
     <div style={{ display: 'flex', height: standalone ? '100vh' : 'calc(100vh - 112px)', background: '#fff', borderRadius: 8, overflow: 'hidden' }}>
       {/* 左栏 */}
-      <div style={{ width: 280, borderRight: '1px solid #f0f0f0', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ width: 280, borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: 8 }}>
           <Input
             allowClear
@@ -855,14 +855,14 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
             />
           )}
         </div>
-        <div style={{ padding: 8, borderTop: '1px solid #f0f0f0' }}>
+        <div style={{ padding: 8, borderTop: '1px solid var(--line)' }}>
           <Button block icon={<ReloadOutlined />} onClick={load}>刷新主机</Button>
         </div>
       </div>
 
       {/* 右侧终端区 */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        <Space style={{ padding: '8px 12px', borderBottom: '1px solid #f0f0f0', flexWrap: 'wrap' }}>
+        <Space style={{ padding: '8px 12px', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
           <Typography.Text strong>Web 终端</Typography.Text>
           {activeHost && (
             <>

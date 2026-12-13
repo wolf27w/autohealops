@@ -170,7 +170,7 @@ export default function IngressSettingsModal({ target, mode = 'rules', onClose, 
               options={tlsSecrets.map((n) => ({ value: n, label: n }))}
               notFoundContent="该命名空间下没有 kubernetes.io/tls 类型的密钥"
             />
-            {tlsHosts.length > 0 && <div style={{ color: '#8c8c8c', fontSize: 12 }}>证书域名将沿用当前规则里的 host：{tlsHosts.join('、')}</div>}
+            {tlsHosts.length > 0 && <div style={{ color: 'var(--faint)', fontSize: 12 }}>证书域名将沿用当前规则里的 host：{tlsHosts.join('、')}</div>}
           </Space>
         </div>
       ) : mode === 'annotations' ? (

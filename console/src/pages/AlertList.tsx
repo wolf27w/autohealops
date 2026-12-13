@@ -363,7 +363,7 @@ export default function AlertList() {
           <Button type="primary" loading={sendingComment} onClick={submitComment}>发送</Button>
         </div>
         {comments.length === 0 ? <div style={{ color: '#999' }}>暂无备注</div> : comments.map((c) => (
-          <div key={c.id} style={{ padding: '6px 0', borderBottom: '1px solid #f0f0f0' }}>
+          <div key={c.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
             <Space size={6}><b>{c.username || '系统'}</b><span style={{ color: '#999', fontSize: 12 }}>{String(c.created_at).slice(0, 19)}</span></Space>
             <div style={{ whiteSpace: 'pre-wrap', marginTop: 2 }}>{c.content}</div>
           </div>
@@ -502,7 +502,7 @@ function DiagnosisPanel({ alert }: { alert: Alert }) {
   if (!data) {
     return (
       <div style={{ padding: '4px 0' }}>
-        <div style={{ marginBottom: 10, color: '#8c8c8c' }}>
+        <div style={{ marginBottom: 10, color: 'var(--faint)' }}>
           暂无诊断结果（告警写入后系统会立即自动诊断）
         </div>
         <Button size="small" icon={<ReloadOutlined />} loading={retrying} onClick={retry}>
@@ -569,7 +569,7 @@ function DiagnosisPanel({ alert }: { alert: Alert }) {
         const flat = Array.isArray(sug) ? sug : (sug ? [String(sug)] : [])
         if (!hasDetail && !flat.length) return null
         return (
-          <div style={{ marginTop: 10, background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 4, padding: '8px 10px' }}>
+          <div style={{ marginTop: 10, background: 'var(--bg-soft)', border: '1px solid var(--line)', borderRadius: 4, padding: '8px 10px' }}>
             <b style={{ fontSize: 13 }}>解决方法：</b>
             {hasDetail ? (
               <>

@@ -232,7 +232,7 @@ export default function WorkloadCreateModal({ target, onClose, onSaved }: {
         {(fields, { add, remove }) => (
           <>
             {fields.map(({ key, name, ...rest }) => (
-              <div key={key} style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: 12, marginBottom: 12, position: 'relative' }}>
+              <div key={key} style={{ border: '1px solid var(--line)', borderRadius: 6, padding: 12, marginBottom: 12, position: 'relative' }}>
                 <Button type="link" danger size="small" style={{ position: 'absolute', top: 2, right: 4 }} onClick={() => remove(name)}>移除</Button>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
                   <Form.Item {...rest} name={[name, 'name']} label="容器名称" rules={[{ required: true, message: '容器名称必填' }]}>
@@ -266,7 +266,7 @@ export default function WorkloadCreateModal({ target, onClose, onSaved }: {
       {(fields, { add, remove }) => (
         <>
           {fields.map(({ key, name, ...rest }) => (
-            <div key={key} style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: 12, marginBottom: 12, position: 'relative' }}>
+            <div key={key} style={{ border: '1px solid var(--line)', borderRadius: 6, padding: 12, marginBottom: 12, position: 'relative' }}>
               <Button type="link" danger size="small" style={{ position: 'absolute', top: 2, right: 4 }} onClick={() => remove(name)}>移除</Button>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
                 <Form.Item {...rest} name={[name, 'type']} label="类型" rules={[{ required: true, message: '请选择类型' }]}>

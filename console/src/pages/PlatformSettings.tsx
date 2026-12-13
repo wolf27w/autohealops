@@ -43,7 +43,7 @@ function TerminalSecurityPane() {
   return (
     <Card loading={loading}>
       <Divider orientation="left">Web 终端安全</Divider>
-      <div style={{ color: '#8c8c8c', fontSize: 13, marginBottom: 16 }}>
+      <div style={{ color: 'var(--faint)', fontSize: 13, marginBottom: 16 }}>
         终端建立 WebSocket 连接时按此配置生效；保存后新连接即时生效。
       </div>
       {rows.map((r) => (
@@ -51,7 +51,7 @@ function TerminalSecurityPane() {
           <Switch checked={sec[r.key]} onChange={(v) => setSec((p) => ({ ...p, [r.key]: v }))} />
           <div>
             <div style={{ fontWeight: 500 }}>{r.label}</div>
-            <div style={{ color: '#8c8c8c', fontSize: 12 }}>{r.desc}</div>
+            <div style={{ color: 'var(--faint)', fontSize: 12 }}>{r.desc}</div>
           </div>
         </div>
       ))}
@@ -143,7 +143,7 @@ export default function PlatformSettings() {
             children: (
               <Card>
                 <Divider orientation="left">监控（Prometheus 数据源）</Divider>
-                <div style={{ color: '#8c8c8c', fontSize: 13, marginBottom: 8 }}>
+                <div style={{ color: 'var(--faint)', fontSize: 13, marginBottom: 8 }}>
                   默认由 executor 自动发现「集群自带 Prometheus」。如需指定外部/已暴露地址：全局地址对所有集群生效；下表可按集群覆盖（优先级高于全局）。
                 </div>
                 <Form form={form} layout="vertical">
@@ -151,7 +151,7 @@ export default function PlatformSettings() {
                     <Input placeholder="http://prometheus:9090" />
                   </Form.Item>
                   <Divider orientation="left">飞书应用（个人消息通知）</Divider>
-                  <div style={{ color: '#8c8c8c', fontSize: 13, marginBottom: 8 }}>
+                  <div style={{ color: 'var(--faint)', fontSize: 13, marginBottom: 8 }}>
                     这是<strong>飞书应用凭证</strong>（用于给值班人发<strong>个人消息</strong>与长连接事件）；<strong>群通知渠道</strong>（群机器人 webhook / 卡片）在「通知配置」页维护。两处用途不同，不重复。
                   </div>
                   <Form.Item name="feishu_app_id" label="飞书 App ID">
@@ -167,7 +167,7 @@ export default function PlatformSettings() {
                     <Form.Item name="log_retention_days" label="日志保留(天)"><InputNumber min={1} max={365} /></Form.Item>
                   </Space>
                   <Divider orientation="left">堡垒机 SFTP（文件传输）</Divider>
-                  <div style={{ color: '#8c8c8c', fontSize: 13, marginBottom: 8 }}>
+                  <div style={{ color: 'var(--faint)', fontSize: 13, marginBottom: 8 }}>
                     上传/下载的目录范围与大小上限（逗号分隔；黑名单优先于白名单）。
                   </div>
                   <Form.Item name="sftp_allow_paths" label="允许目录（逗号分隔）">
@@ -178,14 +178,14 @@ export default function PlatformSettings() {
                   </Form.Item>
                   <Form.Item name="sftp_max_mb" label="单文件上限(MB)"><InputNumber min={1} max={10240} /></Form.Item>
                   <Divider orientation="left">诊断模板路由（R11）</Divider>
-                  <div style={{ color: '#8c8c8c', fontSize: 13, marginBottom: 8 }}>
+                  <div style={{ color: 'var(--faint)', fontSize: 13, marginBottom: 8 }}>
                     fault_type → 诊断模板 映射（JSON）。匹配顺序：exact 精确 → prefix 前缀 → default 兜底；留空用内置默认表。
                   </div>
                   <Form.Item name="diagnosis_template_routing" label="诊断模板路由 JSON">
                     <Input.TextArea rows={6} placeholder={'{"exact":{"ContainerMemHigh":"application_diagnosis"},"prefix":{"PodRestart":"pod_crash_diagnosis"},"default":"default_diagnosis"}'} style={{ fontFamily: 'monospace' }} />
                   </Form.Item>
                   <Divider orientation="left">镜像仓库（列标签 / 更新镜像）</Divider>
-                  <div style={{ color: '#8c8c8c', fontSize: 13, marginBottom: 8 }}>
+                  <div style={{ color: 'var(--faint)', fontSize: 13, marginBottom: 8 }}>
                     私有仓库拉取标签需凭据：填全局用户名/密码即可；多仓库可用下方 JSON 按 host 覆盖（优先生效）。
                   </div>
                   <Form.Item name="registry_username" label="仓库用户名（全局）">

@@ -79,7 +79,7 @@ export default function Markdown({ text }: { text?: string }) {
       const kp = `k${k++}`
       blocks.push(
         <table key={kp} style={{ borderCollapse: 'collapse', margin: '8px 0', width: '100%', fontSize: 12 }}>
-          <thead><tr>{head.map((c, x) => <th key={x} style={{ border: '1px solid #e8e8e8', padding: '4px 8px', background: '#fafafa', textAlign: 'left' }}>{renderInline(c, `${kp}-h${x}`)}</th>)}</tr></thead>
+          <thead><tr>{head.map((c, x) => <th key={x} style={{ border: '1px solid #e8e8e8', padding: '4px 8px', background: 'var(--bg-soft)', textAlign: 'left' }}>{renderInline(c, `${kp}-h${x}`)}</th>)}</tr></thead>
           <tbody>{rows.map((r, y) => <tr key={y}>{r.map((c, x) => <td key={x} style={{ border: '1px solid #e8e8e8', padding: '4px 8px' }}>{renderInline(c, `${kp}-${y}-${x}`)}</td>)}</tr>)}</tbody>
         </table>)
       continue

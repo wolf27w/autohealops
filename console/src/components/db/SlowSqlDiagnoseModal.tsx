@@ -143,7 +143,7 @@ export default function SlowSqlDiagnoseModal({ connId, row, onClose }: Props) {
       {loading && (
         <div style={{ textAlign: 'center', padding: '48px 0' }}>
           <Spin size="large" />
-          <div style={{ marginTop: 12, color: '#8c8c8c' }}>正在读取执行计划并分析…</div>
+          <div style={{ marginTop: 12, color: 'var(--faint)' }}>正在读取执行计划并分析…</div>
         </div>
       )}
 
@@ -296,8 +296,8 @@ export default function SlowSqlDiagnoseModal({ connId, row, onClose }: Props) {
                       {s.sql_after && <SqlBlock title="优化后 SQL" sql={s.sql_after} />}
                       {s.sql_before && (
                         <Collapse size="small" ghost items={[{
-                          key: 'before', label: <Text style={{ fontSize: 12, color: '#8c8c8c' }}>原始 SQL</Text>,
-                          children: <pre style={{ whiteSpace: 'pre-wrap', margin: 0, fontSize: 12, color: '#8c8c8c' }}>{s.sql_before}</pre>,
+                          key: 'before', label: <Text style={{ fontSize: 12, color: 'var(--faint)' }}>原始 SQL</Text>,
+                          children: <pre style={{ whiteSpace: 'pre-wrap', margin: 0, fontSize: 12, color: 'var(--faint)' }}>{s.sql_before}</pre>,
                         }]} />
                       )}
                     </Card>
@@ -306,7 +306,7 @@ export default function SlowSqlDiagnoseModal({ connId, row, onClose }: Props) {
               : <Text type="secondary">暂无优化建议</Text>}
           </Card>
 
-          <div style={{ marginTop: 12, color: '#8c8c8c', fontSize: 12 }}>
+          <div style={{ marginTop: 12, color: 'var(--faint)', fontSize: 12 }}>
             诊断只给方案，不会执行任何变更；请在测试环境验证后由 DBA 人工执行。
           </div>
         </div>

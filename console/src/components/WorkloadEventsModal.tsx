@@ -32,7 +32,7 @@ export default function WorkloadEventsModal({ target, onClose }: {
       destroyOnClose
     >
       <Space style={{ marginBottom: 10 }}>
-        <span style={{ fontSize: 12, color: '#8c8c8c' }}>时间范围</span>
+        <span style={{ fontSize: 12, color: 'var(--faint)' }}>时间范围</span>
         <Select
           size="small"
           value={hours}
@@ -43,7 +43,7 @@ export default function WorkloadEventsModal({ target, onClose }: {
             { value: 72, label: '最近 3 天' }, { value: 168, label: '最近 7 天' },
           ]}
         />
-        <span style={{ fontSize: 12, color: '#8c8c8c' }}>
+        <span style={{ fontSize: 12, color: 'var(--faint)' }}>
           含该工作负载自身及其所有 Pod（含已重建的旧 Pod）的事件
         </span>
       </Space>

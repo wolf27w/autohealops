@@ -76,10 +76,10 @@ function connDotColor(s?: string): string {
 }
 
 const OBJ_ICONS: Record<ObjKind, ReactNode> = {
-  table: <TableOutlined style={{ color: '#8c8c8c' }} />,
-  view: <EyeOutlined style={{ color: '#8c8c8c' }} />,
-  function: <FunctionOutlined style={{ color: '#8c8c8c' }} />,
-  event: <FieldTimeOutlined style={{ color: '#8c8c8c' }} />,
+  table: <TableOutlined style={{ color: 'var(--faint)' }} />,
+  view: <EyeOutlined style={{ color: 'var(--faint)' }} />,
+  function: <FunctionOutlined style={{ color: 'var(--faint)' }} />,
+  event: <FieldTimeOutlined style={{ color: 'var(--faint)' }} />,
 }
 
 // 递归把某 key 节点的 children 替换为新值（WebTerminal 同款写法）
@@ -173,7 +173,7 @@ export default function DbInstanceTree(props: DbInstanceTreeProps): JSX.Element 
       kind: 'group' as NodeKind,
       title: `${gname}（${items.length}）`,
       isLeaf: false,
-      icon: <FolderOutlined style={{ color: '#8c8c8c' }} />,
+      icon: <FolderOutlined style={{ color: 'var(--faint)' }} />,
       children: items.map((c) => ({
         key: `i:${c.id}`,
         kind: 'instance' as NodeKind,

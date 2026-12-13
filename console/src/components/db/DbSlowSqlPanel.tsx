@@ -435,7 +435,7 @@ export default function DbSlowSqlPanel({ connId }: { connId: number }) {
                 onChange={(v) => { setF((prev) => ({ ...prev, tag: v ?? '' })); setPage(1) }} />
               <Space size={4}>
                 <Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
-                <span style={{ fontSize: 12, color: '#8c8c8c' }}>自动刷新</span>
+                <span style={{ fontSize: 12, color: 'var(--faint)' }}>自动刷新</span>
               </Space>
               <Button size="small" type="primary" onClick={commitText}>查询</Button>
             </>
@@ -446,8 +446,8 @@ export default function DbSlowSqlPanel({ connId }: { connId: number }) {
         {/* 回退提示 */}
         {fallback && (
           <div style={{
-            marginBottom: 12, padding: '6px 12px', background: '#fafafa',
-            border: '1px solid #eee', borderRadius: 4, color: '#8c8c8c', fontSize: 12,
+            marginBottom: 12, padding: '6px 12px', background: 'var(--bg-soft)',
+            border: '1px solid #eee', borderRadius: 4, color: 'var(--faint)', fontSize: 12,
           }}>{fallback}</div>
         )}
 
@@ -533,7 +533,7 @@ export default function DbSlowSqlPanel({ connId }: { connId: number }) {
           <DatePicker.RangePicker size="small" showTime={{ format: 'HH:mm' }} format="MM-DD HH:mm" allowClear={false}
             value={cmpB} presets={cmpRangePresets} onChange={(v) => setCmpB(v as RangeVal)} />
           <Button size="small" type="primary" loading={cmpLoading} onClick={runCompare}>对比</Button>
-          <span style={{ color: '#8c8c8c', fontSize: 12 }}>变慢 &gt;20% / 变快 &lt;20% / 新增 / 消失</span>
+          <span style={{ color: 'var(--faint)', fontSize: 12 }}>变慢 &gt;20% / 变快 &lt;20% / 新增 / 消失</span>
         </Space>
         {cmpData && (
           <>

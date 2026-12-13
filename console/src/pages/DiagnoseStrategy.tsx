@@ -14,7 +14,7 @@ export default function DiagnoseStrategy() {
   const tab = (TAB_KEYS as readonly string[]).includes(tabParam || '') ? (tabParam as string) : 'self-heal'
   return (
     <>
-      <div style={{ marginBottom: 8, color: '#8c8c8c', fontSize: 12 }}>
+      <div style={{ marginBottom: 8, color: 'var(--faint)', fontSize: 12 }}>
         <b>自愈规则</b>=对自动处理的决策覆盖（强制人工 / 强制自动 / 影子模式）；<b>审批流程</b>=高风险操作走谁审、提醒节奏；<b>决策策略</b>=按时段/操作类型的自动放行规则与风险评分。
       </div>
       <Tabs

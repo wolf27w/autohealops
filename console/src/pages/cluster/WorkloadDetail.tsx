@@ -420,7 +420,7 @@ export default function WorkloadDetail() {
     <div>
       <Space style={{ marginBottom: 8 }} wrap>
         <Button size="small" icon={<ReloadOutlined />} onClick={loadRealtimeEvents} loading={realtimeLoading}>刷新</Button>
-        <span style={{ fontSize: 12, color: '#8c8c8c' }}>实时拉取 k8s Event（按 Pod 汇总、同类型同原因合并，进入本 Tab 时自动加载一次）</span>
+        <span style={{ fontSize: 12, color: 'var(--faint)' }}>实时拉取 k8s Event（按 Pod 汇总、同类型同原因合并，进入本 Tab 时自动加载一次）</span>
       </Space>
       <Table rowKey={(_, i) => String(i)} size="small" dataSource={realtimeEvents} pagination={{ pageSize: 10, hideOnSinglePage: true }}
         columns={[
@@ -439,7 +439,7 @@ export default function WorkloadDetail() {
     <div>
       <Space style={{ marginBottom: 8 }} wrap>
         <Button size="small" icon={<ReloadOutlined />} onClick={() => loadEvents()} loading={eventsLoading}>刷新</Button>
-        <span style={{ fontSize: 12, color: '#8c8c8c' }}>时间范围</span>
+        <span style={{ fontSize: 12, color: 'var(--faint)' }}>时间范围</span>
         <Select
           size="small"
           style={{ width: 110 }}
@@ -452,7 +452,7 @@ export default function WorkloadDetail() {
             { value: 168, label: '7 天' },
           ]}
         />
-        <span style={{ fontSize: 12, color: '#8c8c8c' }}>平台自存 k8s_events，含该工作负载下所有 Pod</span>
+        <span style={{ fontSize: 12, color: 'var(--faint)' }}>平台自存 k8s_events，含该工作负载下所有 Pod</span>
       </Space>
       <Table rowKey={(_, i) => String(i)} size="small" dataSource={events} pagination={{ pageSize: 10, hideOnSinglePage: true }}
         columns={[
@@ -521,7 +521,7 @@ export default function WorkloadDetail() {
             <div>
               <WorkloadMountsPanel clusterId={clusterId} kind={kind} namespace={namespace} name={name} onlySection="storage" />
               <div style={{ fontWeight: 600, margin: '24px 0 8px' }}>挂载的配置（ConfigMap / Secret / PVC）</div>
-              <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 8 }}>
+              <div style={{ fontSize: 12, color: 'var(--faint)', marginBottom: 8 }}>
                 汇总本工作负载引用的配置字典 / 密钥 / 持久卷声明，以及各自被哪些容器挂载（配置内容本身在「配置」页查看）。
               </div>
               <Table rowKey={(r) => `${r.type}-${r.name}`} size="small" pagination={false} dataSource={storageInfo.refs}
@@ -579,7 +579,7 @@ export default function WorkloadDetail() {
 
       <Modal title={`变更副本：${name}`} open={scaleOpen} onCancel={() => setScaleOpen(false)}
         onOk={handleScale} okText="确定" width={360}>
-        <div style={{ marginBottom: 8, color: '#8c8c8c', fontSize: 13 }}>调整为指定副本数（0 = 停止）。</div>
+        <div style={{ marginBottom: 8, color: 'var(--faint)', fontSize: 13 }}>调整为指定副本数（0 = 停止）。</div>
         <InputNumber min={0} value={scaleVal} onChange={(v) => setScaleVal(v ?? 0)} style={{ width: '100%' }} />
       </Modal>
     </div>

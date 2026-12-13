@@ -813,7 +813,7 @@ export default function SqlTerminal() {
       {/* 顶部工具栏 */}
       <div style={{
         height: 48, flex: '0 0 48px', display: 'flex', alignItems: 'center',
-        padding: '0 16px', borderBottom: '1px solid #f0f0f0', gap: 12,
+        padding: '0 16px', borderBottom: '1px solid var(--line)', gap: 12,
       }}>
         <span style={{ fontSize: 16, fontWeight: 600 }}>SQL 终端</span>
         {cur && (
@@ -827,7 +827,7 @@ export default function SqlTerminal() {
               onClick={() => (connected ? disconnectCur() : connectCur())}>
               {connected ? '断开' : '连接'}
             </Button>
-            <span style={{ fontSize: 12, color: '#8c8c8c' }}>
+            <span style={{ fontSize: 12, color: 'var(--faint)' }}>
               当前库：<b style={{ color: '#1677ff' }}>{currentDb || (cur.database || '-')}</b>
             </span>
           </>
@@ -845,7 +845,7 @@ export default function SqlTerminal() {
       {/* 主体 */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         {/* 左：资源树 */}
-        <div style={{ width: 300, flex: '0 0 300px', borderRight: '1px solid #f0f0f0', padding: 10, overflow: 'hidden' }}>
+        <div style={{ width: 300, flex: '0 0 300px', borderRight: '1px solid var(--line)', padding: 10, overflow: 'hidden' }}>
           <DbInstanceTree
             conns={conns}
             activeId={selectedId}
@@ -858,11 +858,11 @@ export default function SqlTerminal() {
         {/* 右：编辑器 + 结果 */}
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           {/* 编辑器区 */}
-          <div style={{ flex: '0 0 auto', padding: '10px 12px 6px', borderBottom: '1px solid #f0f0f0' }}>
+          <div style={{ flex: '0 0 auto', padding: '10px 12px 6px', borderBottom: '1px solid var(--line)' }}>
             {selObj && (
               <div style={{
                 display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, padding: '6px 10px',
-                background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6,
+                background: 'var(--bg-soft)', border: '1px solid var(--line)', borderRadius: 6,
               }}>
                 <span style={{ fontSize: 12, color: '#595959' }}>
                   已选 <b>{selObj.kind === 'table' ? '表' : selObj.kind === 'view' ? '视图' : selObj.kind === 'routine' ? '函数' : '事件'}</b>：{selObj.db}.{selObj.name}
@@ -951,7 +951,7 @@ export default function SqlTerminal() {
                       }}
                     >{it}</div>
                   ))}
-                  <div style={{ padding: '3px 10px', fontSize: 11, color: '#bfbfbf', borderTop: '1px solid #f5f5f5' }}>
+                  <div style={{ padding: '3px 10px', fontSize: 11, color: '#bfbfbf', borderTop: '1px solid var(--bg-soft)' }}>
                     ↑↓ 选择 · Enter/Tab 插入 · Esc 关闭
                   </div>
                 </div>
@@ -961,7 +961,7 @@ export default function SqlTerminal() {
               <Button type="primary" icon={<PlayCircleOutlined />} loading={busy} disabled={!connected || !sql.trim()} onClick={run}>
                 执行（Ctrl/Cmd+Enter）
               </Button>
-              <span style={{ fontSize: 12, color: '#8c8c8c' }}>
+              <span style={{ fontSize: 12, color: 'var(--faint)' }}>
                 {selLen > 0 ? `将只执行选中内容（${selLen} 字符）` : '支持多语句：以 ; 分隔（只有 ; 结尾才算一条）· 选中可只执行选中部分 · 含写操作需确认'}
               </span>
             </Space>
@@ -998,12 +998,12 @@ export default function SqlTerminal() {
                           </div>
                           {r.ok ? (
                             (r.rows || []).length === 0 ? (
-                              <div style={{ padding: 8, color: '#8c8c8c', fontSize: 13 }}>
+                              <div style={{ padding: 8, color: 'var(--faint)', fontSize: 13 }}>
                                 执行成功{r.affected !== undefined ? `，影响 ${r.affected} 行` : '，无返回行'}
                               </div>
                             ) : (
                               <div>
-                                <div style={{ padding: '2px 2px', fontSize: 12, color: '#8c8c8c' }}>
+                                <div style={{ padding: '2px 2px', fontSize: 12, color: 'var(--faint)' }}>
                                   返回 {(r.rows || []).length} 行{r.truncated ? '（已截断）' : ''}
                                 </div>
                                 <ResultGrid columns={r.columns || []} rows={r.rows || []} />
@@ -1065,7 +1065,7 @@ export default function SqlTerminal() {
             <Space style={{ marginBottom: 6 }}>
               <Button onClick={() => fileInputRef.current?.click()}>选择文件</Button>
               {importText && <Button size="small" onClick={() => setImportText('')}>清空</Button>}
-              <span style={{ fontSize: 12, color: '#8c8c8c' }}>{importText ? `已载入 ${importText.length} 字符${importText.length > 5 * 1024 * 1024 ? '（超过 5MB，将自动分片上传）' : ''}` : '不限大小'}</span>
+              <span style={{ fontSize: 12, color: 'var(--faint)' }}>{importText ? `已载入 ${importText.length} 字符${importText.length > 5 * 1024 * 1024 ? '（超过 5MB，将自动分片上传）' : ''}` : '不限大小'}</span>
             </Space>
             <input
               ref={fileInputRef}
@@ -1088,7 +1088,7 @@ export default function SqlTerminal() {
             </div>
           )}
           {importResult && (
-            <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: 10 }}>
+            <div style={{ border: '1px solid var(--line)', borderRadius: 6, padding: 10 }}>
               <Space wrap>
                 <Tag color="green">执行 {importResult.executed} 条</Tag>
                 {importResult.failed != null && <Tag color="red">失败 {importResult.failed} 条</Tag>}
@@ -1246,7 +1246,7 @@ export default function SqlTerminal() {
         destroyOnClose
       >
         <Space direction="vertical" style={{ width: '100%' }} size={12}>
-          <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+          <div style={{ fontSize: 12, color: 'var(--faint)' }}>
             只改库默认字符集/排序规则，不改已有表和字段（已建对象需单独处理）。
           </div>
           <div>
@@ -1271,7 +1271,7 @@ export default function SqlTerminal() {
         width={760}
       >
         <pre style={{
-          margin: 0, maxHeight: '60vh', overflow: 'auto', background: '#fafafa',
+          margin: 0, maxHeight: '60vh', overflow: 'auto', background: 'var(--bg-soft)',
           padding: 12, borderRadius: 6, fontFamily: 'Menlo, Consolas, monospace', fontSize: 12, whiteSpace: 'pre-wrap',
         }}>{ddlText}</pre>
       </Modal>

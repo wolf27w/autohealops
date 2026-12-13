@@ -163,7 +163,7 @@ export default function SlowSqlDetailDrawer({ connId, row, onClose }: Props) {
       {loading && (
         <div style={{ textAlign: 'center', padding: '48px 0' }}>
           <Spin size="large" />
-          <div style={{ marginTop: 12, color: '#8c8c8c' }}>正在读取执行计划与索引…</div>
+          <div style={{ marginTop: 12, color: 'var(--faint)' }}>正在读取执行计划与索引…</div>
         </div>
       )}
       {!loading && <Tabs defaultActiveKey="overview" items={items} />}

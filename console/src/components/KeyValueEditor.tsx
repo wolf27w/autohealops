@@ -60,7 +60,7 @@ export function KeyValueList({ name, addLabel, keyPlaceholder = 'key', valuePlac
           <>
             {fields.map(({ key, name: n, ...rest }) => (
               textarea ? (
-                <div key={key} style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: 8, marginBottom: 8 }}>
+                <div key={key} style={{ border: '1px solid var(--line)', borderRadius: 6, padding: 8, marginBottom: 8 }}>
                   <Space align="baseline" style={{ display: 'flex', width: '100%' }}>
                     <Form.Item {...rest} name={[n, 'key']} rules={[{ required: true, message: 'key 必填' }]} style={{ marginBottom: 6, flex: '0 0 320px' }}>
                       <Input placeholder={keyPlaceholder} />
@@ -99,7 +99,7 @@ export function KeyValueList({ name, addLabel, keyPlaceholder = 'key', valuePlac
                 <Button key="replace" type="primary" onClick={() => applyBulk('replace')}>替换</Button>,
               ]}
             >
-              <div style={{ color: '#8c8c8c', fontSize: 13, marginBottom: 8 }}>
+              <div style={{ color: 'var(--faint)', fontSize: 13, marginBottom: 8 }}>
                 每行一个 <code>KEY=VALUE</code>；支持 <code>#</code> 注释行与空行；空 key 忽略，value 内允许 <code>=</code>。
               </div>
               <Input.TextArea

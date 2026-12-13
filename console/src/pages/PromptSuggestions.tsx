@@ -124,8 +124,8 @@ export default function PromptSuggestions() {
             </Descriptions>
             {detail.sample_logs && (
               <div style={{ marginBottom: 12 }}>
-                <div style={{ color: '#8c8c8c', fontSize: 12, marginBottom: 4 }}>样例日志（已脱敏）</div>
-                <pre style={{ maxHeight: 140, overflow: 'auto', background: '#fafafa', padding: 8, fontSize: 12, borderRadius: 4 }}>{detail.sample_logs}</pre>
+                <div style={{ color: 'var(--faint)', fontSize: 12, marginBottom: 4 }}>样例日志（已脱敏）</div>
+                <pre style={{ maxHeight: 140, overflow: 'auto', background: 'var(--bg-soft)', padding: 8, fontSize: 12, borderRadius: 4 }}>{detail.sample_logs}</pre>
               </div>
             )}
             <Form form={form} layout="vertical">

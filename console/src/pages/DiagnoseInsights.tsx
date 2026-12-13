@@ -52,7 +52,7 @@ export default function DiagnoseInsights() {
         <Typography.Title level={4} style={{ margin: 0 }}>
           诊断中心
         </Typography.Title>
-        <div style={{ marginTop: 4, color: '#8c8c8c', fontSize: 12 }}>
+        <div style={{ marginTop: 4, color: 'var(--faint)', fontSize: 12 }}>
           <b>实时诊断进度</b>=查看所有项目的诊断进度、结论与详情（支持手动发起）；
           <b>Agent 诊断轨迹</b>=工具调用链与耗时分析；
           <b>对象时间线</b>=告警→诊断→审批→执行的完整链路

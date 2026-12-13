@@ -109,7 +109,7 @@ function DbApprovalPolicyPanel({ connId }: { connId: number }) {
             />
             <div>
               <div>{row.title}</div>
-              <div style={{ color: '#8c8c8c', fontSize: 12 }}>{row.desc}</div>
+              <div style={{ color: 'var(--faint)', fontSize: 12 }}>{row.desc}</div>
             </div>
           </div>
         ))}
@@ -117,7 +117,7 @@ function DbApprovalPolicyPanel({ connId }: { connId: number }) {
       <div style={{ marginTop: 24 }}>
         <Can
           action="platform:*"
-          fallback={<span style={{ color: '#8c8c8c', fontSize: 12 }}>仅管理员/项目管理员可修改</span>}
+          fallback={<span style={{ color: 'var(--faint)', fontSize: 12 }}>仅管理员/项目管理员可修改</span>}
         >
           <Button type="primary" loading={saving} onClick={save}>保存</Button>
         </Can>
@@ -254,7 +254,7 @@ export default function DbDetail() {
         <b style={{ fontSize: 16 }}>{conn.name}</b>
         <Tag color={TYPE_COLOR[conn.db_type || ''] || 'default'}>{conn.db_type}</Tag>
         <Tag color={status.color}>{status.label}</Tag>
-        <span style={{ color: '#8c8c8c', fontSize: 12 }}>{conn.host}{conn.port ? `:${conn.port}` : ''}</span>
+        <span style={{ color: 'var(--faint)', fontSize: 12 }}>{conn.host}{conn.port ? `:${conn.port}` : ''}</span>
         <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
         {from !== 'conn' && conn.source !== 'agent' && (
           <Can action="platform:*">

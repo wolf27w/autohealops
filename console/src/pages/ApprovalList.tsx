@@ -148,7 +148,7 @@ export default function ApprovalList() {
           </Space>
         }>
         {current && (
-          <div style={{ marginBottom: 12, padding: 8, background: '#fafafa', borderRadius: 4 }}>
+          <div style={{ marginBottom: 12, padding: 8, background: 'var(--bg-soft)', borderRadius: 4 }}>
             <div style={{ marginBottom: 6 }}>
               <Tag color="blue">风险审批</Tag>
               <b>审批 #{current.id}</b>
@@ -443,7 +443,7 @@ function DbApprovalsTab() {
             <div>
               <div style={{ marginBottom: 4, fontWeight: 600 }}>SQL / 内容</div>
               <pre style={{
-                margin: 0, maxHeight: 220, overflow: 'auto', background: '#fafafa', padding: 10, borderRadius: 6,
+                margin: 0, maxHeight: 220, overflow: 'auto', background: 'var(--bg-soft)', padding: 10, borderRadius: 6,
                 fontFamily: 'Menlo, Consolas, monospace', fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-all',
               }}>{detail.sql || detail.payload || '-'}</pre>
             </div>
@@ -451,7 +451,7 @@ function DbApprovalsTab() {
               <div>
                 <div style={{ marginBottom: 4, fontWeight: 600 }}>结果摘要</div>
                 <pre style={{
-                  margin: 0, maxHeight: 160, overflow: 'auto', background: '#fafafa', padding: 10, borderRadius: 6,
+                  margin: 0, maxHeight: 160, overflow: 'auto', background: 'var(--bg-soft)', padding: 10, borderRadius: 6,
                   fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-all',
                 }}>{detail.result_summary}</pre>
               </div>

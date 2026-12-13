@@ -122,8 +122,8 @@ export default function ClusterLayout() {
   return (
     <Layout style={{ height: '100vh', background: '#fff' }}>
       <Header style={{ height: 52, lineHeight: '52px', padding: '0 18px', background: '#fff',
-                       borderBottom: '1px solid #f0f0f0', display: 'flex', alignItems: 'center', gap: 12 }}>
-        <Button type="text" size="small" onClick={() => navigate(viewMode === 'project' ? '/dashboard' : '/clusters')} style={{ color: '#8c8c8c' }}>
+                       borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 12 }}>
+        <Button type="text" size="small" onClick={() => navigate(viewMode === 'project' ? '/dashboard' : '/clusters')} style={{ color: 'var(--faint)' }}>
           {viewMode === 'project' ? '← 返回项目' : '← 返回平台'}
         </Button>
         <Typography.Text strong style={{ fontSize: 15 }}>
@@ -137,7 +137,7 @@ export default function ClusterLayout() {
       </Header>
       <Layout>
       <Sider width={200} theme="light" className="cluster-sider" collapsed={collapsed} collapsedWidth={200}
-        style={{ borderRight: '1px solid #f0f0f0', overflow: 'auto' }}>
+        style={{ borderRight: '1px solid var(--line)', overflow: 'auto' }}>
         <Menu
           mode="inline"
           selectedKeys={[selectedKey]}

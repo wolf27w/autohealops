@@ -151,7 +151,7 @@ export default function OracleClientsPanel() {
             onChange={(e) => setUploadName(e.target.value)} style={{ width: 260 }} />
           <input ref={fileRef} type="file" accept=".zip,.gz,.tgz,.dmg,.pkg" />
           <Button type="primary" icon={<UploadOutlined />} loading={busy === 'upload'} onClick={doUpload}>上传并安装</Button>
-          <span style={{ fontSize: 12, color: '#8c8c8c' }}>支持 zip / tar.gz / dmg / pkg（自动处理顶层目录），≤600MB</span>
+          <span style={{ fontSize: 12, color: 'var(--faint)' }}>支持 zip / tar.gz / dmg / pkg（自动处理顶层目录），≤600MB</span>
         </Space>
       </Card>
 
@@ -163,7 +163,7 @@ export default function OracleClientsPanel() {
           columns={catalogColumns}
           pagination={false}
         />
-        <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 8 }}>
+        <div style={{ fontSize: 12, color: 'var(--faint)', marginTop: 8 }}>
           11.2 / 12.2 需 Oracle 账号登录下载（官方限制），下载后在上一栏上传即可。
         </div>
       </Card>

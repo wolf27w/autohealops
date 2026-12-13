@@ -149,7 +149,7 @@ export function NsLevelGovernance({ clusters, clusterId }: {
           </Form.Item>
         </Form>
         {preview.length > 0 && preview.map((p) => (
-          <pre key={p.kind + p.name} style={{ background: '#fafafa', padding: 8, fontSize: 12, maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{p.yaml}</pre>
+          <pre key={p.kind + p.name} style={{ background: 'var(--bg-soft)', padding: 8, fontSize: 12, maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{p.yaml}</pre>
         ))}
       </Modal>
 

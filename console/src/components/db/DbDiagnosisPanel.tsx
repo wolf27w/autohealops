@@ -162,7 +162,7 @@ export default function DbDiagnosisPanel({ connId }: Props) {
               if (typeof s === 'string') return <div key={i} style={{ marginBottom: 6 }}>• {s}</div>
               const item = s as SuggestionItem
               return (
-                <div key={i} style={{ marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid #f0f0f0' }}>
+                <div key={i} style={{ marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid var(--line)' }}>
                   <div style={{ fontWeight: 600 }}>{i + 1}. {item.title || '优化项'}</div>
                   {item.detail && <Markdown text={item.detail} />}
                   {item.sql_before && (
@@ -265,7 +265,7 @@ export default function DbDiagnosisPanel({ connId }: Props) {
       >
         {detail && (
           <div>
-            <div style={{ marginBottom: 10, color: '#8c8c8c', fontSize: 12 }}>
+            <div style={{ marginBottom: 10, color: 'var(--faint)', fontSize: 12 }}>
               {detail.db_name || '-'}{detail.db_type ? ` · ${detail.db_type}` : ''}{detail.created_at ? ` · ${detail.created_at}` : ''}
             </div>
             <Collapse
@@ -278,7 +278,7 @@ export default function DbDiagnosisPanel({ connId }: Props) {
                   label: (
                     <span>
                       <b>结论</b>
-                      <span style={{ color: '#8c8c8c', marginLeft: 8, fontWeight: 400 }}>{preview(detail.conclusion)}</span>
+                      <span style={{ color: 'var(--faint)', marginLeft: 8, fontWeight: 400 }}>{preview(detail.conclusion)}</span>
                     </span>
                   ),
                   children: <ScrollBox>{detail.conclusion ? <Markdown text={detail.conclusion} /> : <div style={{ color: '#999' }}>-</div>}</ScrollBox>,
@@ -288,7 +288,7 @@ export default function DbDiagnosisPanel({ connId }: Props) {
                   label: (
                     <span>
                       <b>根因</b>
-                      <span style={{ color: '#8c8c8c', marginLeft: 8, fontWeight: 400 }}>{preview(detail.root_cause)}</span>
+                      <span style={{ color: 'var(--faint)', marginLeft: 8, fontWeight: 400 }}>{preview(detail.root_cause)}</span>
                     </span>
                   ),
                   children: <ScrollBox>{detail.root_cause ? <Markdown text={detail.root_cause} /> : <div style={{ color: '#999' }}>-</div>}</ScrollBox>,
@@ -298,7 +298,7 @@ export default function DbDiagnosisPanel({ connId }: Props) {
                   label: (
                     <span>
                       <b>优化建议</b>
-                      <span style={{ color: '#8c8c8c', marginLeft: 8, fontWeight: 400 }}>{preview(detail.suggestion)}</span>
+                      <span style={{ color: 'var(--faint)', marginLeft: 8, fontWeight: 400 }}>{preview(detail.suggestion)}</span>
                     </span>
                   ),
                   children: <ScrollBox>{renderSuggestion(detail.suggestion)}</ScrollBox>,

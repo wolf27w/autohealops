@@ -520,7 +520,7 @@ export default function HostManagement() {
             提供「查看主机 / 删除（清空该分类下主机）」 */}
         {ungroupedCount > 0 && (
           <List.Item
-            style={{ paddingLeft: 0, paddingRight: 0, borderBottom: '1px solid #f0f0f0' }}
+            style={{ paddingLeft: 0, paddingRight: 0, borderBottom: '1px solid var(--line)' }}
             actions={[
               <a key="v" onClick={() => { setGroupDrawer(false); setGroupFilter('ungrouped') }}>查看主机</a>,
               isAdmin && (

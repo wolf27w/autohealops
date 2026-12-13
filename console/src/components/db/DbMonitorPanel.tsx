@@ -244,8 +244,8 @@ export default function DbMonitorPanel({ connId, dbType }: Props) {
       style={{
         padding: '10px 12px',
         borderRadius: 6,
-        border: item.alert ? '1px solid #ffccc7' : '1px solid #f0f0f0',
-        background: item.alert ? '#fff2f0' : '#fafafa',
+        border: item.alert ? '1px solid #ffccc7' : '1px solid var(--line)',
+        background: item.alert ? '#fff2f0' : 'var(--bg-soft)',
         height: '100%',
       }}
     >
@@ -275,7 +275,7 @@ export default function DbMonitorPanel({ connId, dbType }: Props) {
         <div
           style={{
             fontSize: 11,
-            color: item.alert ? '#cf1322' : '#8c8c8c',
+            color: item.alert ? '#cf1322' : 'var(--faint)',
             marginTop: 2,
             whiteSpace: 'nowrap',
             overflow: 'hidden',
@@ -306,7 +306,7 @@ export default function DbMonitorPanel({ connId, dbType }: Props) {
 
   return (
     <div>
-      <div style={{ marginBottom: 12, fontSize: 12, color: '#8c8c8c', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+      <div style={{ marginBottom: 12, fontSize: 12, color: 'var(--faint)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div>
           {dbType && <Tag color="blue" style={{ marginRight: 8 }}>{dbType}</Tag>}
           采集时间：{sampledAt}（不同数据库类型采集项不同）
@@ -356,7 +356,7 @@ export default function DbMonitorPanel({ connId, dbType }: Props) {
         const items = metrics.filter((m) => m.metric_type === t)
         return (
           <Card key={t} size="small" style={{ marginBottom: 12 }}
-            title={<><Tag color={TYPE_COLOR[t] || 'default'}>{TYPE_LABEL[t] || t}</Tag><span style={{ fontSize: 13, color: '#8c8c8c' }}>{items.length} 项</span></>}>
+            title={<><Tag color={TYPE_COLOR[t] || 'default'}>{TYPE_LABEL[t] || t}</Tag><span style={{ fontSize: 13, color: 'var(--faint)' }}>{items.length} 项</span></>}>
             <Table rowKey="metric_name" size="small" dataSource={items} columns={metricCols} pagination={false} />
           </Card>
         )

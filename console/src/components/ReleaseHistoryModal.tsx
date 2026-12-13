@@ -61,7 +61,7 @@ export default function ReleaseHistoryModal({ open, clusterId, namespace, servic
               pagination={{ pageSize: 10, showTotal: (t) => `共 ${t} 条` }} />}
         {sel && (
           <div style={{ marginTop: 8 }}>
-            <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 4 }}>
+            <div style={{ fontSize: 12, color: 'var(--faint)', marginBottom: 4 }}>
               {sel.job_name} #{sel.build_number}（{stText(sel.status)}）
             </div>
             <PipelineView buildId={sel.id} jobName={sel.job_name} buildNumber={sel.build_number}

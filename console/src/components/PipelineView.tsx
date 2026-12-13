@@ -65,7 +65,7 @@ export default function PipelineView({ buildId, jobName, buildNumber, live }: Pr
     <div>
       <Space wrap style={{ marginBottom: 12 }}>
         <Tag color={stColor(status)}>{stText(status)}</Tag>
-        {jobName && <span style={{ color: '#8c8c8c', fontSize: 13 }}>{jobName} #{buildNumber}</span>}
+        {jobName && <span style={{ color: 'var(--faint)', fontSize: 13 }}>{jobName} #{buildNumber}</span>}
         <Button size="small" onClick={openFull}>全部控制台日志</Button>
       </Space>
 
@@ -82,7 +82,7 @@ export default function PipelineView({ buildId, jobName, buildNumber, live }: Pr
               }}>
               <div style={{ fontWeight: 600, fontSize: 13 }}>{st.name}</div>
               <Tag color={stColor(st.status)} style={{ marginTop: 4 }}>{stText(st.status)}</Tag>
-              {st.duration_ms ? <span style={{ fontSize: 11, color: '#8c8c8c' }}>{(st.duration_ms / 1000).toFixed(1)}s</span> : null}
+              {st.duration_ms ? <span style={{ fontSize: 11, color: 'var(--faint)' }}>{(st.duration_ms / 1000).toFixed(1)}s</span> : null}
             </div>
           ))}
         </div>
@@ -90,7 +90,7 @@ export default function PipelineView({ buildId, jobName, buildNumber, live }: Pr
 
       {(selStage || showFull) && (
         <div>
-          <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--faint)', marginBottom: 4 }}>
             {showFull ? '全部控制台日志' : `阶段日志：${selStage?.name}`}
           </div>
           {loadingLog ? <Spin size="small" /> : (
