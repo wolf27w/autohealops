@@ -130,6 +130,7 @@
 - [x] 后端 P0：db-sync 按库授权校验/列表过滤；custom-tasks toggle/run-now 补任务权限；alert-actions 补告警访问权限；资源治理批量扩缩/重启逐集群 operate 校验（force 仅 admin）
 - [x] 前端：补齐 `/resources/agents`、`/platform/audit`、`/code-security`、`/resources/db-sync`、`/resources/vm-apps` 路由守卫；全局搜索只搜当前角色可见菜单
 - [x] 集群页写权限：项目 read 隐藏编辑/删除/改副本/重启/发布/exec/隔离；operate 可日常操作；manager/admin 可删除/创建
+- [x] 补充：存储挂载/环境变量编辑、HPA 创建/编辑/删除也已按 canOperate/canManage 收紧；PodDetailDrawer/ClusterOverview 为纯只读无需改
 - [x] 验证：`tsc -b` 0；`npm run build` 4.51s；`make ci` ✅（1455 + 109 用例）
 
 

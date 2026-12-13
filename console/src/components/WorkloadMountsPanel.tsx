@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Space, Table, Tag, Modal, Form, Select, Input, Switch, Popconfirm, message, Empty, Spin, Typography, Alert, Tabs, Radio, Divider } from 'antd'
 import { PlusOutlined, ReloadOutlined, DeleteOutlined, EditOutlined, EyeOutlined } from '@ant-design/icons'
+import { useProject } from './ProjectContext'
+import { isAdmin } from '../utils/auth'
 import {
   getWorkloadMounts, addWorkloadMount, removeWorkloadMount, editWorkloadMount,
   replaceWorkloadEnv, deleteWorkloadEnv, getMiscResources, getObjectDetail, type AddMountPayload,
@@ -51,6 +53,11 @@ const emptyRow = (): EnvRow => ({ name: '', type: 'value', value: '', refName: '
 export default function WorkloadMountsPanel({ clusterId, kind, namespace, name, onlySection }: {
   clusterId: number; kind: string; namespace: string; name: string; onlySection?: 'storage' | 'env'
 }) {
+  const { activeProject } = useProject()
+  // 写权限口径：operate 及以上可改挂载/环境变量；移除/删除仅 manager/admin；项目 read 只读
+  const projectRole = activeProject?.my_role
+  const canOperate = isAdmin() || projectRole === 'manager' || projectRole === 'operate'
+  const canManage = isAdmin() || projectRole === 'manager'
   const [data, setData] = useState<WorkloadMounts | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadErr, setLoadErr] = useState('')
@@ -284,8 +291,9 @@ export default function WorkloadMountsPanel({ clusterId, kind, namespace, name, 
   const storagePane = (
     <div>
       <Space style={{ marginBottom: 10 }}>
-        <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openAddVol}>添加卷</Button>
+        {canOperate && <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openAddVol}>添加卷</Button>}
         <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
+        {!canOperate && <Typography.Text type="secondary" style={{ fontSize: 12 }}>当前项目只读，无法修改存储挂载</Typography.Text>}
       </Space>
       <Table rowKey="name" size="small" pagination={false} dataSource={data?.volumes || []}
         columns={[
@@ -305,14 +313,16 @@ export default function WorkloadMountsPanel({ clusterId, kind, namespace, name, 
               </Space>
             )
           } },
-          { title: '操作', width: 160, render: (_: unknown, r: VolumeInfo) => (
+          ...(canOperate ? [{ title: '操作', width: 160, render: (_: unknown, r: VolumeInfo) => (
             <Space size={0}>
               {btn('编辑', () => openEditVol(r))}
-              <Popconfirm title={`移除卷 ${r.name} 的全部挂载？`} description="会触发 Pod 滚动更新" okButtonProps={{ danger: true }} onConfirm={() => doRemoveVol(r.name)}>
-                {btn('移除', () => { /* confirm */ }, true, <DeleteOutlined />)}
-              </Popconfirm>
+              {canManage && (
+                <Popconfirm title={`移除卷 ${r.name} 的全部挂载？`} description="会触发 Pod 滚动更新" okButtonProps={{ danger: true }} onConfirm={() => doRemoveVol(r.name)}>
+                  {btn('移除', () => { /* confirm */ }, true, <DeleteOutlined />)}
+                </Popconfirm>
+              )}
             </Space>
-          ) },
+          ) }] : []),
         ]}
         locale={{ emptyText: '暂无卷' }} />
     </div>
@@ -321,10 +331,11 @@ export default function WorkloadMountsPanel({ clusterId, kind, namespace, name, 
   // ---------------- 环境变量 ----------------
   const envPane = (
     <div>
-      <Space style={{ marginBottom: 10 }}>
-        <Button size="small" type="primary" icon={<EditOutlined />} onClick={() => openEnvEdit()}>编辑环境变量</Button>
-        <Button size="small" icon={<PlusOutlined />} onClick={openAddEnvFrom}>注入配置字典/密钥（envFrom）</Button>
+      <Space style={{ marginBottom: 10 }} wrap>
+        {canOperate && <Button size="small" type="primary" icon={<EditOutlined />} onClick={() => openEnvEdit()}>编辑环境变量</Button>}
+        {canOperate && <Button size="small" icon={<PlusOutlined />} onClick={openAddEnvFrom}>注入配置字典/密钥（envFrom）</Button>}
         <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
+        {!canOperate && <Typography.Text type="secondary" style={{ fontSize: 12 }}>当前项目只读，无法修改环境变量</Typography.Text>}
       </Space>
       <Typography.Text strong>环境变量（env）</Typography.Text>
       <Table style={{ marginTop: 6 }} rowKey={(r) => `${r.container}-${r.name}`} size="small" pagination={false} dataSource={data?.envs || []}
@@ -333,14 +344,16 @@ export default function WorkloadMountsPanel({ clusterId, kind, namespace, name, 
           { title: '变量名', dataIndex: 'name', width: 200 },
           { title: '值', dataIndex: 'value', render: (v: string) => (v ? <Typography.Text code>{v}</Typography.Text> : '-') },
           { title: '来源（valueFrom）', dataIndex: 'value_from', render: (v: string) => v || '-' },
-          { title: '操作', width: 140, render: (_: unknown, r: EnvVar) => (
+          ...(canOperate ? [{ title: '操作', width: 140, render: (_: unknown, r: EnvVar) => (
             <Space size={0}>
               {btn('编辑', () => openEnvEdit(r.container))}
-              <Popconfirm title={`删除环境变量 ${r.name}？`} okButtonProps={{ danger: true }} onConfirm={() => doDeleteEnv(r)}>
-                {btn('删除', () => { /* confirm */ }, true, <DeleteOutlined />)}
-              </Popconfirm>
+              {canManage && (
+                <Popconfirm title={`删除环境变量 ${r.name}？`} okButtonProps={{ danger: true }} onConfirm={() => doDeleteEnv(r)}>
+                  {btn('删除', () => { /* confirm */ }, true, <DeleteOutlined />)}
+                </Popconfirm>
+              )}
             </Space>
-          ) },
+          ) }] : []),
         ]}
         locale={{ emptyText: '暂无环境变量（点「编辑环境变量」添加）' }} />
 
@@ -351,14 +364,16 @@ export default function WorkloadMountsPanel({ clusterId, kind, namespace, name, 
           { title: '类型', dataIndex: 'source_type', width: 110, render: (v: string) => <Tag color={v === 'configMap' ? 'blue' : 'purple'}>{v === 'configMap' ? '配置字典' : '密钥'}</Tag> },
           { title: '来源', dataIndex: 'source_name' },
           { title: '前缀', dataIndex: 'prefix', width: 150, render: (v: string) => v || '-' },
-          { title: '操作', width: 140, render: (_: unknown, r: EnvRef) => (
+          ...(canOperate ? [{ title: '操作', width: 140, render: (_: unknown, r: EnvRef) => (
             <Space size={0}>
               {btn('编辑', () => openEditEnvFrom(r))}
-              <Popconfirm title={`移除 ${r.source_name} 的环境变量注入？`} description="会触发 Pod 滚动更新" okButtonProps={{ danger: true }} onConfirm={() => doRemoveEnvFrom(r.source_name, r.container)}>
-                {btn('移除', () => { /* confirm */ }, true, <DeleteOutlined />)}
-              </Popconfirm>
+              {canManage && (
+                <Popconfirm title={`移除 ${r.source_name} 的环境变量注入？`} description="会触发 Pod 滚动更新" okButtonProps={{ danger: true }} onConfirm={() => doRemoveEnvFrom(r.source_name, r.container)}>
+                  {btn('移除', () => { /* confirm */ }, true, <DeleteOutlined />)}
+                </Popconfirm>
+              )}
             </Space>
-          ) },
+          ) }] : []),
         ]}
         locale={{ emptyText: '暂无 envFrom 注入' }} />
     </div>

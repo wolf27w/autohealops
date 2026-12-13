@@ -8,6 +8,8 @@ import {
   listWorkloadHpa, getHpa, deleteHpa, type HpaInfo, type HpaMetric,
 } from '../../services/api'
 import HpaFormModal from './HpaFormModal'
+import { useProject } from '../ProjectContext'
+import { isAdmin } from '../../utils/auth'
 
 const fmtTime = (v?: string) => (v ? String(v).slice(0, 19).replace('T', ' ') : '-')
 
@@ -48,6 +50,11 @@ function condColor(c: string): string {
 
 export default function HpaPanel(props: { clusterId: number; kind: string; namespace: string; name: string }) {
   const { clusterId, kind, namespace, name } = props
+  const { activeProject } = useProject()
+  // 写权限口径：operate 及以上可创建/编辑 HPA；删除仅 manager/admin；项目 read 只读
+  const projectRole = activeProject?.my_role
+  const canOperate = isAdmin() || projectRole === 'manager' || projectRole === 'operate'
+  const canManage = isAdmin() || projectRole === 'manager'
   const [items, setItems] = useState<HpaInfo[]>([])
   const [loading, setLoading] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
@@ -134,9 +141,10 @@ export default function HpaPanel(props: { clusterId: number; kind: string; names
           <span style={{ fontWeight: 600 }}>弹性伸缩（HPA）</span>
         </Space>
         <Space>
-          {scalable && (
+          {scalable && canOperate && (
             <Button type="primary" onClick={() => { setEditing(null); setFormOpen(true) }}>创建 HPA</Button>
           )}
+          {!canOperate && <Tag>只读</Tag>}
           <Button icon={<ReloadOutlined />} loading={loading} onClick={refresh}>刷新</Button>
         </Space>
       </div>
@@ -156,9 +164,9 @@ export default function HpaPanel(props: { clusterId: number; kind: string; names
             )}
             extra={(
               <Space>
-                <Button size="small" onClick={() => { setEditing(hpa); setFormOpen(true) }}>编辑</Button>
-                <Button size="small" onClick={() => setYamlTarget(hpa)}>编辑 YAML</Button>
-                <Button size="small" danger onClick={() => handleDelete(hpa)}>删除</Button>
+                {canOperate && <Button size="small" onClick={() => { setEditing(hpa); setFormOpen(true) }}>编辑</Button>}
+                <Button size="small" onClick={() => setYamlTarget(hpa)}>查看 YAML</Button>
+                {canManage && <Button size="small" danger onClick={() => handleDelete(hpa)}>删除</Button>}
               </Space>
             )}
           >
