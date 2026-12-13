@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ColumnsType } from 'antd/es/table'
 import {
-  Alert, Button, Card, Empty, Form, Modal, Popconfirm, Select, Space, Table, Tag, Typography,
-  message, theme,
+  Button, Form, Modal, Popconfirm, Select, Tag, Typography, message, theme,
 } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { DataTable, EmptyState, PageHeader } from '../components/ui'
 import { useProject } from '../components/ProjectContext'
 import { addProjectUser, deleteProjectUser, getProjectUsers, getUsers } from '../services/api'
 import type { User } from '../types'
@@ -160,63 +160,55 @@ export default function ProjectMembers() {
 
   if (activeProjectId == null) {
     return (
-      <Card>
-        <Empty description="请先在顶部选择一个项目" />
-      </Card>
+      <div>
+        <PageHeader
+          title="项目成员"
+          subtitle="成员变更后云原生 RBAC 自动同步到项目关联集群"
+        />
+        <EmptyState title="未选择项目" description="请先在顶部选择一个项目。" />
+      </div>
     )
   }
 
   return (
     <div>
-      <Card
+      <PageHeader
         title={activeProject ? `项目成员 · ${activeProject.name}` : '项目成员'}
-        extra={
-          <Space>
+        subtitle="成员变更后云原生 RBAC 自动同步到项目关联集群"
+        extra={(
+          <>
             <Button icon={<ReloadOutlined />} onClick={loadMembers}>刷新</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openModal}>添加成员</Button>
-          </Space>
-        }
+          </>
+        )}
+      />
+
+      <div
+        style={{
+          marginBottom: 12,
+          padding: '8px 12px',
+          borderRadius: 6,
+          border: `1px solid ${token.colorBorderSecondary}`,
+          background: token.colorFillAlter,
+          color: token.colorTextSecondary,
+          fontSize: 13,
+          lineHeight: 1.7,
+        }}
       >
-        <div
-          style={{
-            marginBottom: 12,
-            padding: '8px 12px',
-            borderRadius: 6,
-            border: `1px solid ${token.colorBorderSecondary}`,
-            background: token.colorFillAlter,
-            color: token.colorTextSecondary,
-            fontSize: 13,
-            lineHeight: 1.7,
-          }}
-        >
-          项目管理员可添加「只读 / 运维」成员；「项目管理员」角色由平台管理员授予。成员变更后云原生 RBAC 自动同步到项目关联集群。
-        </div>
+        项目管理员可添加「只读 / 运维」成员；「项目管理员」角色由平台管理员授予。成员变更后云原生 RBAC 自动同步到项目关联集群。
+      </div>
 
-        {error ? (
-          <Alert
-            type="error"
-            showIcon
-            message="加载成员失败"
-            description={error}
-            style={{ marginBottom: 12 }}
-            action={<Button size="small" onClick={loadMembers}>重试</Button>}
-          />
-        ) : null}
-
-        <Table
-          rowKey="id"
-          size="small"
-          loading={loading}
-          columns={columns}
-          dataSource={members}
-          pagination={false}
-          locale={{
-            emptyText: error ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据" /> : (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该项目还没有成员" />
-            ),
-          }}
-        />
-      </Card>
+      <DataTable
+        rowKey="id"
+        loading={loading}
+        columns={columns}
+        dataSource={members}
+        pagination={false}
+        errorText={error ? `加载成员失败：${error}` : undefined}
+        onRetry={loadMembers}
+        emptyTitle="该项目还没有成员"
+        emptyDescription="点击右上角「添加成员」把用户加入本项目。"
+      />
 
       <Modal
         title={activeProject ? `添加成员 · ${activeProject.name}` : '添加成员'}

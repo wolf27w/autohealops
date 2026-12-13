@@ -126,6 +126,13 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261213-13 批次 1+2 并发：告警项目隔离 + AI 用量项目汇总 + 页面模板迁移 ✅
+- [x] A2 告警合并：合并键加入项目归属（project_id + cluster + ns + fault_type + service），跨项目同名服务不再合并；6 个单测
+- [x] A3 AI 用量：`/ai-usage/summary?project_id=` 返回 `project_scope`（总/今日/成员 Top），read 成员不返回；前端概览新增本项目用量卡
+- [x] B1 页面迁移 9 个：用户管理/权限/项目成员、应用中心/日志查询/日志源、告警规则/排班/发布历史
+- [x] 验证：`make ci` ✅（1461 + 109）；`tsc -b` 0；`npm run build` 4.37s；admin 项目汇总冒烟 200
+
+
 ### T-20261213-12 服务层拆分 + 页面模板批次 2 ✅
 - [x] 新增 `console/src/services/http.ts`：axios 实例/401 提示/业务码解包集中管理；`api.ts` 只保留接口函数
 - [x] 工单列表：PageHeader + FilterBar + DataTable

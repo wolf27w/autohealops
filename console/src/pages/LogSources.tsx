@@ -1,10 +1,11 @@
 // 日志源管理：自定义 ES 多实例（列表 + 新增/编辑弹窗 + 测试连通性 + 删除）
 import { useEffect, useState } from 'react'
-import { Card, Table, Button, Modal, Form, Input, Switch, Space, Tag, Popconfirm, message, Drawer, Select } from 'antd'
+import { Button, Modal, Form, Input, Switch, Space, Tag, Popconfirm, message, Drawer, Select } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { getLogSources, createLogSource, updateLogSource, deleteLogSource, testLogSource, testLogSourceById, getClusters } from '../services/api'
 import type { LogSource, Cluster } from '../types'
 import LogAlertRulesPanel from '../components/LogAlertRulesPanel'
+import { DataTable, PageHeader } from '../components/ui'
 
 export default function LogSources() {
   const [data, setData] = useState<LogSource[]>([])
@@ -67,21 +68,30 @@ export default function LogSources() {
   }
 
   return (
-    <Card title="日志源管理">
-      <div style={{ marginBottom: 12, color: '#666' }}>
-        自定义 Elasticsearch 日志源，支持多实例并存、不强绑环境。日志告警规则可选指定日志源；
-        规则不选日志源时使用<b>默认源</b>（标记「默认」的源优先，否则回退全局系统设置里的 ES 配置）。
-        密码加密存储，仅回显「是否已配置」，留空表示不修改。
-      </div>
-      <div style={{ marginBottom: 12, color: 'var(--faint)', fontSize: 12 }}>
-        配好源后，点该行「<b>告警规则</b>」即可在本地配关键词 / 阈值 / 通知渠道（套用通知源）——不同源可发不同群；也可到「策略配置 → 日志告警规则」总览。
-        非 k8s 结构的 ES：按实际索引填「时间字段 / 搜索字段」（Pod、命名空间字段可留空）。
-      </div>
-      <Button type="primary" icon={<PlusOutlined />} style={{ marginBottom: 16 }}
-        onClick={() => { setEditing(null); form.resetFields(); form.setFieldsValue({ source: 'direct', cluster_id: undefined, index_pattern: 'k8s-*', is_default: false, enabled: true, time_field: '@timestamp', pod_field: 'kubernetes.pod_name', namespace_field: 'kubernetes.namespace_name', message_field: '' }); setOpen(true) }}>
-        新增日志源
-      </Button>
-      <Table rowKey="id" dataSource={data} columns={[
+    <div>
+      <PageHeader
+        title="日志源管理"
+        subtitle={(
+          <>
+            <div>
+              自定义 Elasticsearch 日志源，支持多实例并存、不强绑环境。日志告警规则可选指定日志源；
+              规则不选日志源时使用<b>默认源</b>（标记「默认」的源优先，否则回退全局系统设置里的 ES 配置）。
+              密码加密存储，仅回显「是否已配置」，留空表示不修改。
+            </div>
+            <div style={{ marginTop: 4, color: 'var(--faint)', fontSize: 12 }}>
+              配好源后，点该行「<b>告警规则</b>」即可在本地配关键词 / 阈值 / 通知渠道（套用通知源）——不同源可发不同群；也可到「策略配置 → 日志告警规则」总览。
+              非 k8s 结构的 ES：按实际索引填「时间字段 / 搜索字段」（Pod、命名空间字段可留空）。
+            </div>
+          </>
+        )}
+        extra={(
+          <Button type="primary" icon={<PlusOutlined />}
+            onClick={() => { setEditing(null); form.resetFields(); form.setFieldsValue({ source: 'direct', cluster_id: undefined, index_pattern: 'k8s-*', is_default: false, enabled: true, time_field: '@timestamp', pod_field: 'kubernetes.pod_name', namespace_field: 'kubernetes.namespace_name', message_field: '' }); setOpen(true) }}>
+            新增日志源
+          </Button>
+        )}
+      />
+      <DataTable<LogSource> rowKey="id" dataSource={data} emptyTitle="暂无日志源" emptyDescription="点击右上角「新增日志源」接入第一个 Elasticsearch" columns={[
         { title: '名称', dataIndex: 'name', width: 140 },
         { title: '接入方式', dataIndex: 'source', width: 170, render: (v, r) => (v === 'agent' ? <Tag color="purple">Agent · {clusterName(r.cluster_id)}</Tag> : <Tag>直连</Tag>) },
         { title: 'ES 地址', dataIndex: 'es_url', ellipsis: true },
@@ -147,6 +157,6 @@ export default function LogSources() {
       <Drawer title={`日志告警规则：${ruleDrawerFor?.name || ''}`} open={!!ruleDrawerFor} onClose={() => setRuleDrawerFor(null)} width={840} destroyOnClose>
         {ruleDrawerFor && <LogAlertRulesPanel logSourceId={ruleDrawerFor.id} />}
       </Drawer>
-    </Card>
+    </div>
   )
 }

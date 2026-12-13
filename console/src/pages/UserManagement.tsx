@@ -1,7 +1,8 @@
 // 用户管理页
 import { useEffect, useState } from 'react'
-import { Table, Button, Modal, Form, Input, Select, Space, Tag, Popconfirm, message } from 'antd'
+import { Button, Modal, Form, Input, Select, Space, Tag, Popconfirm, message } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
+import { DataTable, FilterBar } from '../components/ui'
 import { getUsers, createUser, updateUser, deleteUser, regenerateAPIKey } from '../services/api'
 import type { User } from '../types'
 
@@ -34,8 +35,16 @@ export default function UserManagement() {
 
   return (
     <div>
-      <Button type="primary" icon={<PlusOutlined />} style={{ marginBottom: 16 }} onClick={() => openModal()}>创建用户</Button>
-      <Table rowKey="id" dataSource={users}
+      <FilterBar
+        extra={(
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>创建用户</Button>
+        )}
+      />
+      <DataTable
+        rowKey="id"
+        dataSource={users}
+        emptyTitle="暂无用户"
+        emptyDescription="点击右上角「创建用户」添加平台账号。"
         columns={[
           { title: '用户名', dataIndex: 'username' },
           { title: '邮箱', dataIndex: 'email' },
@@ -54,7 +63,8 @@ export default function UserManagement() {
               </Popconfirm>
             </Space>
           )},
-        ]} />
+        ]}
+      />
       <Modal title={editing ? '编辑用户' : '创建用户'} open={modalOpen} onOk={handleSave} onCancel={() => setModalOpen(false)}>
         <Form form={form} layout="vertical">
           <Form.Item name="username" label="用户名" rules={[{ required: true }]}><Input disabled={!!editing} /></Form.Item>

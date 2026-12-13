@@ -16,7 +16,7 @@
 import time
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, case, or_, select
+from sqlalchemy import and_, case, func, or_, select
 
 from app.models import Alert
 from app.services.screen_bus import screen_bus
@@ -52,6 +52,82 @@ async def get_window_minutes() -> int:
 def is_resource_dimension(fault_type: str, resource_type: str) -> bool:
     """与 alerts.dedup_key 生成列的维度保持一致（TerminatingStuck/node/db/log 按资源名，其余按 Deployment）"""
     return fault_type == "TerminatingStuck" or resource_type in ("node", "db", "log")
+
+
+# ===== 项目隔离（批次 A2）=====
+# 列表合并（GET /alerts?group=true）的项目维度：同一集群同名服务可能分属不同项目
+# （DB 告警尤其明显：cluster_id 为空、按连接名聚合，两个项目的同名实例会撞在一起）。
+# 归属解析复用既有模型/口径：ProjectClusterNS（cluster+namespace）与
+# ProjectDBConnection（数据库连接名）；多项目绑同一资源时按绑定 id ASC 取最早一条，
+# 与 project_resolve_service.resolve_project_id 完全一致，不另造归属表。
+
+def merge_key(*, project_id: int | None = None, cluster_id: int | None = None,
+              namespace: str = "", fault_type: str = "", service: str = "") -> tuple:
+    """告警合并键（含项目归属）：项目 + 集群 + namespace + 故障类型 + 服务。
+
+    项目放首位：不同项目即使集群/namespace/服务名全同也**不合并**
+    （未归属任何项目的告警 project_id=None，自成一组，不会和项目内告警混在一起）。
+    """
+    return (
+        int(project_id) if project_id is not None else None,
+        int(cluster_id) if cluster_id is not None else None,
+        (namespace or "").strip(),
+        (fault_type or "").strip(),
+        (service or "").strip(),
+    )
+
+
+def project_scope(alert=Alert):
+    """构造「告警行 → 唯一主归属项目」的 SQL 片段（列表分组用，不把全表拉回 Python）。
+
+    返回 `(joins, project_col)`：
+    - `joins`：`[(subquery, onclause), ...]`，调用方对 Alert 逐个 `.outerjoin(...)`；
+    - `project_col`：项目 id 表达式——集群告警走 ProjectClusterNS(cluster_id+namespace)，
+      DB 告警（cluster_id 为 NULL/0）走 ProjectDBConnection→DBConnection.name=resource_name。
+    去重子查询保证 1:1，不会因多项目绑同一资源把告警行放大。
+    """
+    from app.models import DBConnection, ProjectClusterNS, ProjectDBConnection
+
+    # 同一 (cluster, namespace) 被多项目绑定时取最早绑定（id ASC）→ 唯一主归属
+    pns_primary = (
+        select(
+            ProjectClusterNS.cluster_id.label("cluster_id"),
+            ProjectClusterNS.namespace.label("namespace"),
+            func.min(ProjectClusterNS.id).label("bind_id"),
+        )
+        .group_by(ProjectClusterNS.cluster_id, ProjectClusterNS.namespace)
+        .subquery("pns_primary")
+    )
+    pns = (
+        select(pns_primary.c.cluster_id, pns_primary.c.namespace,
+               ProjectClusterNS.project_id.label("project_id"))
+        .join(ProjectClusterNS, ProjectClusterNS.id == pns_primary.c.bind_id)
+        .subquery("pns_project")
+    )
+    # DB 告警：同一连接名被多项目绑定时同样取最早绑定
+    db_primary = (
+        select(
+            DBConnection.name.label("db_name"),
+            func.min(ProjectDBConnection.id).label("bind_id"),
+        )
+        .join(ProjectDBConnection, ProjectDBConnection.db_connection_id == DBConnection.id)
+        .group_by(DBConnection.name)
+        .subquery("db_primary")
+    )
+    dbp = (
+        select(db_primary.c.db_name, ProjectDBConnection.project_id.label("project_id"))
+        .join(ProjectDBConnection, ProjectDBConnection.id == db_primary.c.bind_id)
+        .subquery("db_project")
+    )
+
+    joins = [
+        (pns, and_(pns.c.cluster_id == alert.cluster_id,
+                   pns.c.namespace == func.coalesce(alert.namespace, ""))),
+        (dbp, dbp.c.db_name == alert.resource_name),
+    ]
+    is_db = or_(alert.cluster_id.is_(None), alert.cluster_id == 0)
+    project_col = case((is_db, dbp.c.project_id), else_=pns.c.project_id)
+    return joins, project_col
 
 
 async def find_merge_target(session, *, cluster_id: int, resource_type: str, fault_type: str,

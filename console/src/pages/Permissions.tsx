@@ -2,9 +2,10 @@
 // 生效逻辑：直接授权（集群/数据库） ∪ 项目授权，取最高权限（见 user_permission_service）
 import { useEffect, useState } from 'react'
 import {
-  Tabs, Table, Button, Modal, Form, Input, Select, Space, Tag, message, Popconfirm, Switch, Empty,
+  Tabs, Button, Modal, Form, Input, Select, Tag, message, Popconfirm,
 } from 'antd'
 import { BellOutlined } from '@ant-design/icons'
+import { DataTable, EmptyState, FilterBar } from '../components/ui'
 import {
   getClusters, getProjects,
   getSubscriptions, addSubscription, deleteSubscription,
@@ -48,13 +49,13 @@ function ClusterPerms() {
       <div style={{ marginBottom: 12, color: '#666' }}>
         按项目授权集群：选择一个项目，为其关联集群 / namespace；项目内成员（只读/可操作/管理员）自动获得对应 namespace 的访问与操作权限。
       </div>
-      <Space style={{ marginBottom: 16 }}>
+      <FilterBar>
         <span>选择项目：</span>
         <Select style={{ width: 240 }} placeholder="选择项目" value={projectId} onChange={setProjectId} showSearch optionFilterProp="label"
           options={projects.map((p) => ({ label: p.name, value: p.id }))} />
-      </Space>
+      </FilterBar>
       {!projectId ? (
-        <Empty description="请先选择一个项目，为其授权集群 / namespace" />
+        <EmptyState title="请先选择一个项目" description="选择后可为其授权集群 / namespace。" />
       ) : (
         <ClusterNSTab projectId={projectId} />
       )}
@@ -76,13 +77,13 @@ function DBPerms() {
       <div style={{ marginBottom: 12, color: '#666' }}>
         按项目授权数据库：选择一个项目，为其关联数据库实例；项目内成员自动获得对应数据库的访问与诊断权限。
       </div>
-      <Space style={{ marginBottom: 16 }}>
+      <FilterBar>
         <span>选择项目：</span>
         <Select style={{ width: 240 }} placeholder="选择项目" value={projectId} onChange={setProjectId} showSearch optionFilterProp="label"
           options={projects.map((p) => ({ label: p.name, value: p.id }))} />
-      </Space>
+      </FilterBar>
       {!projectId ? (
-        <Empty description="请先选择一个项目，为其授权数据库实例" />
+        <EmptyState title="请先选择一个项目" description="选择后可为其关联数据库实例。" />
       ) : (
         <DBTab projectId={projectId} />
       )}
@@ -113,10 +114,19 @@ function MySubscriptions() {
 
   return (
     <div>
-      <Button type="primary" icon={<BellOutlined />} style={{ marginBottom: 16 }} onClick={() => { form.resetFields(); form.setFieldsValue({ subscribe_type: 'both' }); setModalOpen(true) }}>
-        添加订阅
-      </Button>
-      <Table rowKey="id" dataSource={subs} pagination={false}
+      <FilterBar
+        extra={(
+          <Button type="primary" icon={<BellOutlined />} onClick={() => { form.resetFields(); form.setFieldsValue({ subscribe_type: 'both' }); setModalOpen(true) }}>
+            添加订阅
+          </Button>
+        )}
+      />
+      <DataTable
+        rowKey="id"
+        dataSource={subs}
+        pagination={false}
+        emptyTitle="暂无告警订阅"
+        emptyDescription="点击右上角「添加订阅」按集群 / 命名空间订阅告警。"
         columns={[
           { title: '集群', dataIndex: 'cluster_id', render: (id) => clusters.find((c) => c.id === id)?.name || id },
           { title: '命名空间', dataIndex: 'namespace', render: (n) => n || '全部' },
@@ -127,7 +137,8 @@ function MySubscriptions() {
               <Button size="small" danger>取消</Button>
             </Popconfirm>
           ) },
-        ]} />
+        ]}
+      />
 
       <Modal title="添加告警订阅" open={modalOpen} onOk={handleAdd} onCancel={() => setModalOpen(false)}>
         <Form form={form} layout="vertical">

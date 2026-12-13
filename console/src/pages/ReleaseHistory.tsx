@@ -1,6 +1,8 @@
 // 发布历史（R19）：构建记录列表 → 点开看 Blue Ocean 式阶段/日志
 import { useEffect, useState } from 'react'
-import { Card, Table, Tag, Button, Space, Select, Modal, Popconfirm, message } from 'antd'
+import { Tag, Button, Space, Select, Modal, Popconfirm, message } from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import { DataTable, FilterBar, PageHeader } from '../components/ui'
 import { getReleaseBuilds, getClusters, rollbackRelease, rollbackWorkloadImage } from '../services/api'
 import type { ReleaseBuild } from '../services/api'
 import type { Cluster } from '../types'
@@ -67,7 +69,7 @@ export default function ReleaseHistory() {
 
   const clusterName = (id: number) => clusters.find((c) => c.id === id)?.name || id
 
-  const cols = [
+  const cols: ColumnsType<ReleaseBuild> = [
     { title: '时间', dataIndex: 'created_at', width: 170, render: (v: string) => (v || '').slice(0, 19).replace('T', ' ') },
     { title: '集群', dataIndex: 'cluster_id', width: 110, render: (v: number) => clusterName(v) },
     { title: 'namespace', dataIndex: 'namespace', width: 130 },
@@ -106,21 +108,35 @@ export default function ReleaseHistory() {
   ]
 
   return (
-    <Card size="small" title="发布历史"
-      extra={<Space>
+    <div>
+      <PageHeader
+        title="发布历史"
+        subtitle="构建记录列表；点「查看」可看阶段/日志，「重发」走 Jenkins 重新构建，「回滚镜像」直接切回上一个 revision"
+      />
+
+      <FilterBar
+        extra={<Button onClick={load}>刷新</Button>}
+      >
         <Select allowClear placeholder="集群" style={{ width: 160 }} value={clusterId} onChange={setClusterId}
           options={clusters.map((c) => ({ value: c.id, label: c.name }))} />
         <Select allowClear placeholder="namespace" style={{ width: 160 }} value={ns || undefined} onChange={(v) => setNs(v || '')}
           options={Array.from(new Set(builds.map((b) => b.namespace))).map((n) => ({ value: n, label: n }))} />
-        <Button onClick={load}>刷新</Button>
-      </Space>}>
-      <Table rowKey="id" size="small" loading={loading} dataSource={builds} columns={cols}
-        pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }} />
+      </FilterBar>
+
+      <DataTable
+        rowKey="id"
+        loading={loading}
+        dataSource={builds}
+        columns={cols}
+        pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
+        emptyTitle="暂无发布记录"
+        emptyDescription="按集群 / namespace 筛选，或先在发布页触发一次构建"
+      />
 
       <Modal open={!!sel} onCancel={() => setSel(null)} footer={null} width={860}
         title={sel ? `${sel.service_name} · ${sel.job_name} #${sel.build_number}` : ''} destroyOnClose>
         {sel && <PipelineView buildId={sel.id} jobName={sel.job_name} buildNumber={sel.build_number} live={sel.status === 'running' || sel.status === 'queued'} />}
       </Modal>
-    </Card>
+    </div>
   )
 }

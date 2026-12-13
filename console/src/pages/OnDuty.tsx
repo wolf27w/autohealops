@@ -1,8 +1,9 @@
 // 值班排班：排班规则 + 值班日历 + 换班/代班与节假日
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Button, Calendar, Card, DatePicker, Empty, Form, Input, Modal, Popconfirm, Select, Space, Spin, Switch, Table, Tabs, Tag, Typography, message,
+  Button, Calendar, Card, DatePicker, Form, Input, Modal, Popconfirm, Select, Space, Spin, Switch, Tabs, Tag, Typography, message,
 } from 'antd'
+import type { ColumnsType } from 'antd/es/table'
 import { PlusOutlined, SwapOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import { canWrite, isAdmin } from '../utils/auth'
@@ -14,6 +15,7 @@ import api, {
   getProjectUsers, getUsers,
 } from '../services/api'
 import type { DutyCalendarData, DutyCalendarDay, DutyOverrideItem, Holiday, OnDutySchedule, User } from '../types'
+import { DataTable, FilterBar, PageHeader } from '../components/ui'
 
 // ============ 常量（与后端口径一致） ============
 const DAY_TYPE_LABEL: Record<string, string> = { weekday: '工作日', weekend: '周末', holiday: '节假日' }
@@ -87,43 +89,46 @@ function ScheduleTab({ users, writable }: { users: User[]; writable: boolean }) 
     try { await deleteOnDuty(id); message.success('已删除'); load() } catch { /* 拦截器已提示 */ }
   }
 
+  const columns: ColumnsType<OnDutySchedule> = [
+    { title: '名称', dataIndex: 'name', ellipsis: true },
+    { title: '日期类型', dataIndex: 'day_type', width: 100, render: (v: string) => <Tag color={DAY_TYPE_COLOR[v]}>{DAY_TYPE_LABEL[v] ?? v}</Tag> },
+    { title: '班次', dataIndex: 'shift_type', width: 80, render: (v: string) => SHIFT_LABEL[v] ?? v },
+    { title: '时间段', width: 140, render: (_, r) => `${r.start_time} - ${r.end_time}` },
+    {
+      title: '值班人', dataIndex: 'user_ids',
+      render: (ids: string) => (ids ? ids.split(',').filter(Boolean).map((u) => <Tag key={u} color="blue" style={{ marginBottom: 2 }}>{u}</Tag>) : '-'),
+    },
+    {
+      title: '启用', dataIndex: 'enabled', width: 70,
+      render: (v: boolean) => (v ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>),
+    },
+    ...(writable ? [{
+      title: '操作', width: 120,
+      render: (_: unknown, r: OnDutySchedule) => (
+        <Space>
+          <Button size="small" onClick={() => openEdit(r)}>编辑</Button>
+          <Popconfirm title="确认删除该排班规则？" onConfirm={() => remove(r.id)}>
+            <Button size="small" danger>删除</Button>
+          </Popconfirm>
+        </Space>
+      ),
+    }] : []),
+  ]
+
   return (
     <Card>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
         值班排班规则：按「日期类型 + 班次」组合匹配，系统据此自动算出每天的值班人。同一日类型可配置多班次。
       </Typography.Paragraph>
-      {writable && (
-        <Button type="primary" icon={<PlusOutlined />} style={{ marginBottom: 16 }} onClick={openCreate}>新增排班</Button>
-      )}
-      <Table
+      <FilterBar
+        extra={writable ? <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新增排班</Button> : undefined}
+      />
+      <DataTable
         rowKey="id" loading={loading} dataSource={data}
         pagination={false}
-        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无排班规则" /> }}
-        columns={[
-          { title: '名称', dataIndex: 'name', ellipsis: true },
-          { title: '日期类型', dataIndex: 'day_type', width: 100, render: (v: string) => <Tag color={DAY_TYPE_COLOR[v]}>{DAY_TYPE_LABEL[v] ?? v}</Tag> },
-          { title: '班次', dataIndex: 'shift_type', width: 80, render: (v: string) => SHIFT_LABEL[v] ?? v },
-          { title: '时间段', width: 140, render: (_, r) => `${r.start_time} - ${r.end_time}` },
-          {
-            title: '值班人', dataIndex: 'user_ids',
-            render: (ids: string) => (ids ? ids.split(',').filter(Boolean).map((u) => <Tag key={u} color="blue" style={{ marginBottom: 2 }}>{u}</Tag>) : '-'),
-          },
-          {
-            title: '启用', dataIndex: 'enabled', width: 70,
-            render: (v: boolean) => (v ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>),
-          },
-          ...(writable ? [{
-            title: '操作', width: 120,
-            render: (_: unknown, r: OnDutySchedule) => (
-              <Space>
-                <Button size="small" onClick={() => openEdit(r)}>编辑</Button>
-                <Popconfirm title="确认删除该排班规则？" onConfirm={() => remove(r.id)}>
-                  <Button size="small" danger>删除</Button>
-                </Popconfirm>
-              </Space>
-            ),
-          }] : []),
-        ]}
+        emptyTitle="暂无排班规则"
+        emptyDescription="新增一条「日期类型 + 班次」规则后，系统会自动算出每天值班人"
+        columns={columns}
       />
       <Modal
         title={editing ? '编辑排班规则' : '新增排班规则'}
@@ -295,32 +300,48 @@ function OverridesTab({ users, writable, holidayWritable, projectId, prefillDate
     try { await deleteHoliday(id); message.success('已删除'); loadHolidays() } catch { /* 拦截器已提示 */ }
   }
 
+  const overrideColumns: ColumnsType<DutyOverrideItem> = [
+    { title: '日期', dataIndex: 'date', width: 120 },
+    { title: '类型', dataIndex: 'type', width: 80, render: (v: string) => <Tag color={v === 'swap' ? 'orange' : 'cyan'}>{OVERRIDE_TYPE_LABEL[v] ?? v}</Tag> },
+    { title: '原值班人', dataIndex: 'original_username', width: 120, render: (v: string) => v || <span style={{ color: '#bbb' }}>整班代</span> },
+    { title: '替班人', dataIndex: 'substitute_username', width: 120, render: (v: string) => <Tag color="orange">{v}</Tag> },
+    { title: '备注', dataIndex: 'note', ellipsis: true, render: (v: string) => v || '-' },
+    { title: '登记人', dataIndex: 'created_by', width: 110, render: (v: string) => v || '-' },
+    ...(writable ? [{
+      title: '操作', width: 70,
+      render: (_: unknown, r: DutyOverrideItem) => (
+        <Popconfirm title="确认删除该记录？" onConfirm={() => removeOverride(r.id)}>
+          <Button size="small" danger>删除</Button>
+        </Popconfirm>
+      ),
+    }] : []),
+  ]
+
+  const holidayColumns: ColumnsType<Holiday> = [
+    { title: '日期', dataIndex: 'date', width: 160 },
+    { title: '名称', dataIndex: 'name' },
+    ...(holidayWritable ? [{
+      title: '操作', width: 70,
+      render: (_: unknown, r: Holiday) => (
+        <Popconfirm title="确认删除该节假日？" onConfirm={() => removeHoliday(r.id)}>
+          <Button size="small" danger>删除</Button>
+        </Popconfirm>
+      ),
+    }] : []),
+  ]
+
   return (
     <Space direction="vertical" style={{ width: '100%' }} size={16}>
       <Card
         title="换班 / 代班"
         extra={writable ? <Button type="primary" icon={<SwapOutlined />} onClick={() => openOverride()}>新增换班/代班</Button> : null}
       >
-        <Table
+        <DataTable
           rowKey="id" loading={loading} dataSource={overrides} size="small"
           pagination={false}
-          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无换班/代班记录" /> }}
-          columns={[
-            { title: '日期', dataIndex: 'date', width: 120 },
-            { title: '类型', dataIndex: 'type', width: 80, render: (v: string) => <Tag color={v === 'swap' ? 'orange' : 'cyan'}>{OVERRIDE_TYPE_LABEL[v] ?? v}</Tag> },
-            { title: '原值班人', dataIndex: 'original_username', width: 120, render: (v: string) => v || <span style={{ color: '#bbb' }}>整班代</span> },
-            { title: '替班人', dataIndex: 'substitute_username', width: 120, render: (v: string) => <Tag color="orange">{v}</Tag> },
-            { title: '备注', dataIndex: 'note', ellipsis: true, render: (v: string) => v || '-' },
-            { title: '登记人', dataIndex: 'created_by', width: 110, render: (v: string) => v || '-' },
-            ...(writable ? [{
-              title: '操作', width: 70,
-              render: (_: unknown, r: DutyOverrideItem) => (
-                <Popconfirm title="确认删除该记录？" onConfirm={() => removeOverride(r.id)}>
-                  <Button size="small" danger>删除</Button>
-                </Popconfirm>
-              ),
-            }] : []),
-          ]}
+          emptyTitle="暂无换班/代班记录"
+          emptyDescription="点击值班日历上的日期，或右上角新增一条换班/代班"
+          columns={overrideColumns}
         />
       </Card>
 
@@ -328,22 +349,12 @@ function OverridesTab({ users, writable, holidayWritable, projectId, prefillDate
         title="节假日"
         extra={holidayWritable ? <Button type="primary" icon={<PlusOutlined />} onClick={() => { holidayForm.resetFields(); setHolidayOpen(true) }}>新增节假日</Button> : null}
       >
-        <Table
+        <DataTable
           rowKey="id" loading={holidayLoading} dataSource={holidays} size="small"
           pagination={false}
-          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无节假日" /> }}
-          columns={[
-            { title: '日期', dataIndex: 'date', width: 160 },
-            { title: '名称', dataIndex: 'name' },
-            ...(holidayWritable ? [{
-              title: '操作', width: 70,
-              render: (_: unknown, r: Holiday) => (
-                <Popconfirm title="确认删除该节假日？" onConfirm={() => removeHoliday(r.id)}>
-                  <Button size="small" danger>删除</Button>
-                </Popconfirm>
-              ),
-            }] : []),
-          ]}
+          emptyTitle="暂无节假日"
+          emptyDescription="添加节假日后，排班规则会按「节假日」类型匹配值班人"
+          columns={holidayColumns}
         />
       </Card>
 
@@ -425,14 +436,20 @@ export default function OnDuty() {
   }
 
   return (
-    <Tabs
-      activeKey={activeTab}
-      onChange={setActiveTab}
-      items={[
-        ...(isProjectView ? [] : [{ key: 'schedule', label: '排班规则', children: <ScheduleTab users={users} writable={writable} /> }]),
-        { key: 'calendar', label: '值班日历', children: <CalendarTab writable={writable} onNewOverride={handleNewOverride} /> },
-        { key: 'overrides', label: '换班/代班 + 节假日', children: <OverridesTab users={users} writable={writable} holidayWritable={platformAdmin} projectId={isProjectView ? activeProjectId : null} prefillDate={overrideDate} onPrefillConsumed={() => setOverrideDate(undefined)} /> },
-      ]}
-    />
+    <div>
+      <PageHeader
+        title="值班排班"
+        subtitle="按日期类型 + 班次维护排班规则，自动生成值班日历；可登记换班/代班与节假日"
+      />
+      <Tabs
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        items={[
+          ...(isProjectView ? [] : [{ key: 'schedule', label: '排班规则', children: <ScheduleTab users={users} writable={writable} /> }]),
+          { key: 'calendar', label: '值班日历', children: <CalendarTab writable={writable} onNewOverride={handleNewOverride} /> },
+          { key: 'overrides', label: '换班/代班 + 节假日', children: <OverridesTab users={users} writable={writable} holidayWritable={platformAdmin} projectId={isProjectView ? activeProjectId : null} prefillDate={overrideDate} onPrefillConsumed={() => setOverrideDate(undefined)} /> },
+        ]}
+      />
+    </div>
   )
 }

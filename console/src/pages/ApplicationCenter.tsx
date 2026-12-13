@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ColumnsType } from 'antd/es/table'
 import {
-  Button, Card, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, message,
+  Button, Card, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tag, message,
 } from 'antd'
 import { PlusOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons'
 import type { Application, ApplicationPayload, ApplicationRuntimeType, ApplicationStatus, ApplicationTarget } from '../types'
@@ -17,6 +17,7 @@ import { getProjectResources } from '../services/api'
 import type { ProjectResources } from '../types'
 import { useProject } from '../components/ProjectContext'
 import Timeline from '../components/Timeline'
+import { DataTable, FilterBar, PageHeader } from '../components/ui'
 
 const RUNTIME_META: Record<ApplicationRuntimeType, { label: string; color: string }> = {
   k8s: { label: 'K8s', color: 'blue' },
@@ -349,6 +350,17 @@ export default function ApplicationCenter() {
 
   return (
     <div>
+      <PageHeader
+        title="应用中心"
+        subtitle="登记 K8s / Docker / Swarm / JAR 四种运行时的应用，支持筛选、编辑与健康刷新"
+        extra={(
+          <>
+            <Button icon={<ReloadOutlined />} onClick={load}>刷新</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建应用</Button>
+          </>
+        )}
+      />
+
       {viewMode === 'project' && projRes && (
         <Card size="small" title="本项目已划分资源" style={{ marginBottom: 12 }}>
           <Space direction="vertical" size={8} style={{ width: '100%' }}>
@@ -399,16 +411,8 @@ export default function ApplicationCenter() {
           </Space>
         </Card>
       )}
-      <Card
-        title="应用中心"
-        extra={
-          <Space>
-            <Button icon={<ReloadOutlined />} onClick={load}>刷新</Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建应用</Button>
-          </Space>
-        }
-      >
-        <Space wrap style={{ marginBottom: 16 }}>
+      <>
+        <FilterBar>
           {viewMode !== 'project' && (
             <Select
               allowClear
@@ -444,14 +448,15 @@ export default function ApplicationCenter() {
             options={(Object.keys(STATUS_META) as ApplicationStatus[]).map((s) => ({ value: s, label: STATUS_META[s].label }))}
           />
           <Button onClick={resetFilters}>重置</Button>
-        </Space>
+        </FilterBar>
 
-        <Table<Application>
+        <DataTable<Application>
           rowKey="id"
-          size="small"
           loading={loading}
           columns={columns}
           dataSource={rows}
+          emptyTitle="暂无应用"
+          emptyDescription="点击右上角「新建应用」登记第一个应用"
           pagination={{
             current: page,
             pageSize,
@@ -461,7 +466,7 @@ export default function ApplicationCenter() {
             onChange: (p, ps) => { setPage(p); setPageSize(ps) },
           }}
         />
-      </Card>
+      </>
 
       <Modal
         title={editing ? '编辑应用' : '新建应用'}

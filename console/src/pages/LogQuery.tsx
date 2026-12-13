@@ -6,6 +6,7 @@ import {
 import { CopyOutlined, DownloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { getLogSources, searchLogs } from '../services/api'
 import type { LogSource } from '../types'
+import { FilterBar, PageHeader } from '../components/ui'
 
 /** /logs/search 返回体（拦截器已解包 data） */
 interface LogSearchResult {
@@ -109,15 +110,12 @@ export default function LogQuery() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 16, fontWeight: 600 }}>日志查询</span>
-        <span style={{ fontSize: 12, color: token.colorTextTertiary }}>
-          Elasticsearch 数据源 · 按日志源 / 命名空间 / Pod 检索
-        </span>
-      </div>
+      <PageHeader
+        title="日志查询"
+        subtitle="Elasticsearch 数据源 · 按日志源 / 命名空间 / Pod 检索"
+      />
 
-      <Card size="small">
-        <Space wrap size={8}>
+      <FilterBar>
           <span style={{ fontSize: 13, color: token.colorTextSecondary }}>日志源</span>
           <Select
             value={sourceId}
@@ -171,8 +169,7 @@ export default function LogQuery() {
           <Button type="primary" icon={<SearchOutlined />} loading={loading} onClick={runSearch}>
             查询
           </Button>
-        </Space>
-      </Card>
+      </FilterBar>
 
       {error && (
         <Alert

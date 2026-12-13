@@ -33,7 +33,8 @@ async def usage_summary(days: int = 7, project_id: int | None = None,
                         user=Depends(require_any_user)):
     if await _project_forbidden(user, project_id):
         return {"code": 403, "message": "无权限访问该项目", "data": None}
-    return {"code": 200, "message": "success", "data": await ai_usage_report.summary(user, days)}
+    return {"code": 200, "message": "success",
+            "data": await ai_usage_report.summary(user, days, project_id=project_id)}
 
 
 @router.get("/logs")

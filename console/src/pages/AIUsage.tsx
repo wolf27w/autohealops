@@ -2,7 +2,20 @@
 import { useEffect, useState } from 'react'
 import { Card, Col, Progress, Row, Select, Space, Statistic, Table, Tabs, Tag, theme } from 'antd'
 import AICallLogs from './AICallLogs'
-import { getAIUsageLogs, getAIUsageSummary, type AIUsageSummary } from '../services/api'
+import apiClient from '../services/http'
+import { getAIUsageLogs, type AIUsageSummary } from '../services/api'
+import { useProject } from '../components/ProjectContext'
+
+interface UsageBucket { calls: number; tokens: number; cost: number }
+interface ProjectMemberUsage { user_id: number | null; username: string; calls: number; tokens: number; cost: number }
+interface ProjectScope {
+  project_id: number
+  name: string
+  total: UsageBucket
+  today: UsageBucket
+  by_member: ProjectMemberUsage[]
+}
+type UsageSummaryWithProject = AIUsageSummary & { project_scope?: ProjectScope | null }
 
 interface UsageLog {
   id: number
@@ -17,15 +30,22 @@ interface UsageLog {
 
 function Overview({ days }: { days: number }) {
   const { token } = theme.useToken()
-  const [data, setData] = useState<AIUsageSummary | null>(null)
+  const { activeProjectId } = useProject()
+  const [data, setData] = useState<UsageSummaryWithProject | null>(null)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     setLoading(true)
-    getAIUsageSummary(days).then((d) => setData(d)).catch(() => {}).finally(() => setLoading(false))
-  }, [days])
+    // 项目内查看时带 project_id：后端仅对 manager/operate 返回 project_scope
+    apiClient
+      .get('/ai-usage/summary', { params: { days, ...(activeProjectId ? { project_id: activeProjectId } : {}) } })
+      .then((d) => setData(d as unknown as UsageSummaryWithProject))
+      .catch(() => {})
+      .finally(() => setLoading(false))
+  }, [days, activeProjectId])
 
   const q = data?.quota
+  const ps = data?.project_scope
   const userPct = q?.user_daily_limit ? Math.min(100, Math.round((q.user_used_today / q.user_daily_limit) * 100)) : 0
 
   return (
@@ -45,6 +65,29 @@ function Overview({ days }: { days: number }) {
           </Card>
         </Col>
       </Row>
+
+      {ps && (
+        <Card
+          size="small"
+          style={{ marginBottom: 12 }}
+          loading={loading}
+          title={`本项目用量（${ps.name || `#${ps.project_id}`}，近 ${days} 天）`}
+        >
+          <Row gutter={12} style={{ marginBottom: 12 }}>
+            <Col xs={8}><Statistic title="总调用" value={ps.total.calls} /></Col>
+            <Col xs={8}><Statistic title="总 Tokens" value={ps.total.tokens} /></Col>
+            <Col xs={8}><Statistic title="总成本" value={ps.total.cost} precision={4} prefix="¥" /></Col>
+          </Row>
+          <Table size="small" pagination={false} rowKey={(r) => String(r.user_id ?? 'unknown')}
+            dataSource={ps.by_member.slice(0, 5)} locale={{ emptyText: '窗口内没有用量' }}
+            columns={[
+              { title: '成员', dataIndex: 'username', render: (v: string) => v || '未知用户' },
+              { title: '调用', dataIndex: 'calls', width: 90 },
+              { title: 'Tokens', dataIndex: 'tokens', width: 120 },
+              { title: '成本', dataIndex: 'cost', width: 110, render: (v: number) => `¥${v}` },
+            ]} />
+        </Card>
+      )}
 
       <Row gutter={12} style={{ marginBottom: 12 }}>
         <Col xs={24} md={12}>

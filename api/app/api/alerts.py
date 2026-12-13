@@ -30,29 +30,38 @@ async def _page_group_ids(session, page_rows, limit: int = 20000) -> dict[int, l
 
     只查这一页涉及的分组键，并限制总条数（超限只保留已取到的），
     避免历史上的超大分组把内存打满。返回 {最新告警 id: [组内 id desc...]}。
+
+    分组键与列表分组同口径（含**项目归属**，批次 A2）：集群/namespace/故障/服务全同
+    但项目不同的告警不会出现在同一个 group_ids 里。
     """
     from sqlalchemy import and_, func, or_
+
+    from app.services.alert_merge import project_scope
 
     if not page_rows:
         return {}
     svc = func.coalesce(func.nullif(Alert.deployment_name, ""), Alert.resource_name, "")
     ns = func.coalesce(Alert.namespace, "")
+    joins, proj = project_scope()
     conds = []
     key_to_max: dict[tuple, int] = {}
     for r in page_rows:
-        max_id, _cnt, cid, nsv, ft, sv = int(r[0]), r[1], r[2], r[3], r[4], r[5]
+        max_id, _cnt, cid, nsv, ft, sv, pid = int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6]
         parts = [svc == sv, ns == nsv]
         parts.append(Alert.cluster_id.is_(None) if cid is None else Alert.cluster_id == cid)
         parts.append(Alert.fault_type.is_(None) if ft is None else Alert.fault_type == ft)
+        parts.append(proj.is_(None) if pid is None else proj == pid)
         conds.append(and_(*parts))
-        key_to_max[(cid, nsv, ft, sv)] = max_id
+        key_to_max[(cid, nsv, ft, sv, pid)] = max_id
+    gid_q = select(Alert.id, Alert.cluster_id, ns, Alert.fault_type, svc, proj.label("pid")).select_from(Alert)
+    for sub, onclause in joins:
+        gid_q = gid_q.outerjoin(sub, onclause)
     rows = (await session.execute(
-        select(Alert.id, Alert.cluster_id, ns, Alert.fault_type, svc)
-        .where(or_(*conds)).order_by(Alert.id.desc()).limit(limit)
+        gid_q.where(or_(*conds)).order_by(Alert.id.desc()).limit(limit)
     )).all()
     out: dict[int, list[int]] = {}
-    for aid, cid, nsv, ft, sv in rows:
-        mid = key_to_max.get((cid, nsv, ft, sv))
+    for aid, cid, nsv, ft, sv, pid in rows:
+        mid = key_to_max.get((cid, nsv, ft, sv, pid))
         if mid is not None:
             out.setdefault(mid, []).append(int(aid))
     return out
@@ -72,7 +81,8 @@ async def list_alerts(cluster_id: int | None = None, severity: str | None = None
     with_total=true 时返回 `{items, total, page, page_size}`（服务端分页：告警列表/故障诊断台账用）；
     默认仍返回数组（兼容旧前端）。
 
-    group=true（默认）时按「同 cluster + namespace + fault_type + 服务」合并同类型告警：
+    group=true（默认）时按「同 **项目** + cluster + namespace + fault_type + 服务」合并同类型告警
+    （项目归属由 ProjectClusterNS / ProjectDBConnection 解析，跨项目的同名服务不会被并组）：
     每组只保留最新一条，total 为分组数（而非原始行数）；group=false 保留逐条行为。
     """
     from sqlalchemy import and_, func, or_
@@ -170,18 +180,26 @@ async def list_alerts(cluster_id: int | None = None, severity: str | None = None
             # pending 62 万行时单次 1s+；改为 GROUP BY 取每组 MAX(id)+COUNT(*)，只回一页的完整行。
             svc = func.coalesce(func.nullif(Alert.deployment_name, ""), Alert.resource_name, "")
             ns = func.coalesce(Alert.namespace, "")
+            # 项目维度（批次 A2）：同集群同 namespace 的服务可能分属不同项目，
+            # 合并键必须带上项目归属，否则两个项目的同名服务会被并成一组。
+            from app.services.alert_merge import project_scope
+            proj_joins, proj_col = project_scope()
             gq = select(
                 Alert.cluster_id.label("cid"), ns.label("ns"), Alert.fault_type.label("ft"),
-                svc.label("svc"), func.max(Alert.id).label("max_id"), func.count().label("cnt"),
-            )
+                svc.label("svc"), proj_col.label("pid"),
+                func.max(Alert.id).label("max_id"), func.count().label("cnt"),
+            ).select_from(Alert)
+            for sub, onclause in proj_joins:
+                gq = gq.outerjoin(sub, onclause)
             if conditions:
                 gq = gq.where(and_(*conditions))
-            gsub = gq.group_by(Alert.cluster_id, ns, Alert.fault_type, svc).subquery()
+            gsub = gq.group_by(Alert.cluster_id, ns, Alert.fault_type, svc, proj_col).subquery()
             if with_total:
                 total = int((await session.execute(
                     select(func.count()).select_from(gsub))).scalar() or 0)
             page_rows = (await session.execute(
-                select(gsub.c.max_id, gsub.c.cnt, gsub.c.cid, gsub.c.ns, gsub.c.ft, gsub.c.svc)
+                select(gsub.c.max_id, gsub.c.cnt, gsub.c.cid, gsub.c.ns,
+                       gsub.c.ft, gsub.c.svc, gsub.c.pid)
                 .order_by(gsub.c.max_id.desc())
                 .offset((page - 1) * page_size).limit(page_size)
             )).all()
