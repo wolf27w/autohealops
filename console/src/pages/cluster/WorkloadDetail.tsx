@@ -2,8 +2,9 @@
 // 路由形态：/clusters/:id/workloads/:kind/:namespace/:name（路由由父会话接线，此处用 useParams）
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Breadcrumb, Card, Descriptions, Button, Space, Table, Tag, Modal, InputNumber, Input, Empty, Dropdown, Tabs, Select, message,
+  Breadcrumb, Card, Descriptions, Button, Space, Table, Tag, Modal, InputNumber, Input, Empty, Dropdown, Tabs, Select, message, Grid,
 } from 'antd'
+import type { TableColumnsType } from 'antd'
 import { ReloadOutlined, MoreOutlined, DownOutlined } from '@ant-design/icons'
 import { useNavigate, useParams } from 'react-router-dom'
 import WorkloadYamlModal, { type WorkloadTarget } from '../../components/WorkloadYamlModal'
@@ -67,6 +68,9 @@ export default function WorkloadDetail() {
   const { viewMode } = useProject()
   const navigate = useNavigate()
   const clusterId = Number(id)
+  // 移动端（<768px）：头部按钮换行、次要列/字段收敛
+  const screens = Grid.useBreakpoint()
+  const isMobile = screens.md === false
 
   const [clusterName, setClusterName] = useState('')
   const [workload, setWorkload] = useState<Workload | null>(null)
@@ -288,13 +292,13 @@ export default function WorkloadDetail() {
 
   const kvRows = (m: Record<string, string>) => Object.entries(m).map(([k, v]) => ({ k, v }))
 
-  const podColumns = [
-    { title: '名称', dataIndex: 'name', render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span> },
+  const podColumns: TableColumnsType<ClusterPod> = [
+    { title: '名称', dataIndex: 'name', ellipsis: true, render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span> },
     { title: '状态', dataIndex: 'status', width: 150, render: (_: unknown, r: ClusterPod) => <Tag color={podStatusColor(r.status || r.phase)}>{r.status || r.phase || '-'}</Tag> },
     { title: '就绪', key: 'ready', width: 70, render: (_: unknown, r: ClusterPod) => podReadyText(r.ready_containers, r.total_containers) },
-    { title: '重启', dataIndex: 'restart_count', width: 70, render: (v: unknown) => (v == null ? '-' : String(v)) },
-    { title: '节点', dataIndex: 'node_name', width: 160, render: (v: unknown) => (v ? String(v) : '-') },
-    { title: '创建时间', dataIndex: 'created_at', width: 165, render: (v: unknown) => fmtTime(v as string) },
+    { title: '重启', dataIndex: 'restart_count', width: 70, responsive: ['sm'], render: (v: unknown) => (v == null ? '-' : String(v)) },
+    { title: '节点', dataIndex: 'node_name', width: 160, responsive: ['md'], render: (v: unknown) => (v ? String(v) : '-') },
+    { title: '创建时间', dataIndex: 'created_at', width: 165, responsive: ['lg'], render: (v: unknown) => fmtTime(v as string) },
     {
       title: '操作', width: 100, render: (_: unknown, r: ClusterPod) => {
         const key = `${r.namespace}-${r.name}`
@@ -336,10 +340,10 @@ export default function WorkloadDetail() {
 
   const overviewTab = (
     <div>
-      <Descriptions size="small" column={2} bordered style={{ marginBottom: 16 }}>
+      <Descriptions size="small" column={isMobile ? 1 : 2} bordered style={{ marginBottom: 16 }}>
         <Descriptions.Item label="命名空间">{namespace}</Descriptions.Item>
         <Descriptions.Item label="副本">期望 {desired} · 就绪 {readyReplicas} · 可用 {meta.available == null ? '-' : meta.available} · 已更新 {meta.updated == null ? '-' : meta.updated}</Descriptions.Item>
-        <Descriptions.Item label="镜像" span={2}>
+        <Descriptions.Item label="镜像" span={isMobile ? 1 : 2}>
           {containers.length
             ? containers.map((c) => `${c.name}: ${c.image}`).join(' ｜ ') || (meta.images.join(' ｜ '))
             : meta.images.join(' ｜ ') || '-'}
@@ -401,15 +405,15 @@ export default function WorkloadDetail() {
       <div style={{ fontWeight: 600, marginBottom: 8 }}>Labels</div>
       <Table rowKey="k" size="small" pagination={false} dataSource={kvRows(meta.labels)}
         columns={[
-          { title: 'Key', dataIndex: 'k', width: 300, render: (v: string) => <code>{v}</code> },
-          { title: 'Value', dataIndex: 'v' },
+          { title: 'Key', dataIndex: 'k', width: isMobile ? 140 : 300, render: (v: string) => <code style={{ wordBreak: 'break-all' }}>{v}</code> },
+          { title: 'Value', dataIndex: 'v', render: (v: string) => <span style={{ wordBreak: 'break-all' }}>{v}</span> },
         ]}
         locale={{ emptyText: '无 Labels' }} style={{ marginBottom: 16 }} />
       <div style={{ fontWeight: 600, marginBottom: 8 }}>Annotations</div>
       <Table rowKey="k" size="small" pagination={false}
         dataSource={kvRows(meta.annotations).filter((r) => !r.k.startsWith('kubectl.kubernetes.io/'))}
         columns={[
-          { title: 'Key', dataIndex: 'k', width: 300, render: (v: string) => <code>{v}</code> },
+          { title: 'Key', dataIndex: 'k', width: isMobile ? 140 : 300, render: (v: string) => <code style={{ wordBreak: 'break-all' }}>{v}</code> },
           { title: 'Value', dataIndex: 'v', render: (v: string) => <span style={{ wordBreak: 'break-all' }}>{v}</span> },
         ]}
         locale={{ emptyText: '无 Annotations' }} />
@@ -426,10 +430,10 @@ export default function WorkloadDetail() {
         columns={[
           { title: '类型', dataIndex: 'type', width: 90, render: (v: string) => <Tag color={v === 'Warning' ? 'red' : 'default'}>{v}</Tag> },
           { title: '原因', dataIndex: 'reason', width: 160 },
-          { title: '对象', dataIndex: 'pods', width: 220, ellipsis: true, render: (v: string[]) => <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{(v || []).join('、') || '-'}</span> },
+          { title: '对象', dataIndex: 'pods', width: 220, ellipsis: true, responsive: ['md'], render: (v: string[]) => <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{(v || []).join('、') || '-'}</span> },
           { title: '消息', dataIndex: 'message', ellipsis: true },
-          { title: '次数', dataIndex: 'count', width: 60, render: (v: number) => (v == null ? '-' : String(v)) },
-          { title: '最近时间', dataIndex: 'last_timestamp', width: 160, render: (v: string) => fmtTime(v) },
+          { title: '次数', dataIndex: 'count', width: 60, responsive: ['md'], render: (v: number) => (v == null ? '-' : String(v)) },
+          { title: '最近时间', dataIndex: 'last_timestamp', width: 160, responsive: ['lg'], render: (v: string) => fmtTime(v) },
         ]}
         locale={{ emptyText: <Empty description="暂无实时事件" /> }} />
     </div>
@@ -459,17 +463,17 @@ export default function WorkloadDetail() {
           { title: '类型', dataIndex: 'type', width: 90, render: (v: string) => <Tag color={v === 'Warning' ? 'red' : 'blue'}>{v}</Tag> },
           { title: '原因', dataIndex: 'reason', width: 160 },
           { title: '消息', dataIndex: 'message', ellipsis: true },
-          { title: '次数', dataIndex: 'count', width: 60 },
-          { title: '资源', dataIndex: 'resource_kind', width: 130, render: (v: string, r: WorkloadEventRow) => (v ? `${v}/${r.resource_name}` : r.resource_name || '-') },
-          { title: '首次', dataIndex: 'first_timestamp', width: 160, render: (v: string) => fmtTime(v) },
-          { title: '最后', dataIndex: 'last_timestamp', width: 160, render: (v: string) => fmtTime(v) },
+          { title: '次数', dataIndex: 'count', width: 60, responsive: ['md'] },
+          { title: '资源', dataIndex: 'resource_kind', width: 130, responsive: ['md'], render: (v: string, r: WorkloadEventRow) => (v ? `${v}/${r.resource_name}` : r.resource_name || '-') },
+          { title: '首次', dataIndex: 'first_timestamp', width: 160, responsive: ['lg'], render: (v: string) => fmtTime(v) },
+          { title: '最后', dataIndex: 'last_timestamp', width: 160, responsive: ['lg'], render: (v: string) => fmtTime(v) },
         ]}
         locale={{ emptyText: <Empty description="暂无事件" /> }} />
     </div>
   )
 
   return (
-    <div>
+    <div style={{ minWidth: 0 }}>
       <Breadcrumb style={{ marginBottom: 12 }} items={[
         { title: <a onClick={() => navigate('/clusters')}>集群管理</a> },
         { title: <a onClick={() => navigate(`/clusters/${id}`)}>应用负载</a> },
@@ -478,14 +482,21 @@ export default function WorkloadDetail() {
       ]} />
 
       <Card size="small" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-          <Space size={12} wrap>
-            <span style={{ fontSize: 18, fontWeight: 700 }}>{name}</span>
+        <div style={{
+          display: 'flex',
+          flexDirection: isMobile ? 'column' : 'row',
+          alignItems: isMobile ? 'stretch' : 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 8,
+        }}>
+          <Space size={12} wrap style={{ minWidth: 0, flex: '1 1 auto' }}>
+            <span title={name} style={{ fontSize: 18, fontWeight: 700, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
             <Tag color={statusColor}>{status}</Tag>
             <Tag>{KIND_SHORT[kind] || kind}</Tag>
-            <span style={{ fontSize: 12, color: '#999' }}>{clusterName ? `${clusterName} / ` : ''}{namespace}</span>
+            <span style={{ fontSize: 12, color: '#999', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{clusterName ? `${clusterName} / ` : ''}{namespace}</span>
           </Space>
-          <Space>
+          <Space wrap style={{ width: isMobile ? '100%' : undefined }}>
             <Button onClick={() => setAggLogsOpen(true)}>聚合日志</Button>
             <Button onClick={() => setWlEdit({ clusterId, kind, namespace, name, create: false, initialValues: editValues, existingYaml: yaml })}>编辑设置</Button>
             <Dropdown trigger={['click']} menu={{
@@ -513,8 +524,8 @@ export default function WorkloadDetail() {
         </div>
       </Card>
 
-      <Card size="small">
-        <Tabs defaultActiveKey="overview" onChange={(key) => { if (key === 'events-realtime') loadRealtimeEvents() }} items={[
+      <Card size="small" style={{ minWidth: 0 }}>
+        <Tabs defaultActiveKey="overview" tabBarGutter={isMobile ? 12 : undefined} onChange={(key) => { if (key === 'events-realtime') loadRealtimeEvents() }} items={[
           { key: 'overview', label: '概览', children: overviewTab },
           { key: 'metadata', label: '元数据', children: metadataTab },
           { key: 'storage', label: '存储与配置', children: (
@@ -527,7 +538,7 @@ export default function WorkloadDetail() {
               <Table rowKey={(r) => `${r.type}-${r.name}`} size="small" pagination={false} dataSource={storageInfo.refs}
                 columns={[
                   { title: '类型', dataIndex: 'type', width: 140, render: (v: string) => <Tag color={VOL_TYPE_COLOR[v] || 'default'}>{v}</Tag> },
-                  { title: '名称', dataIndex: 'name', width: 300, render: (v: string) => <code>{v}</code> },
+                  { title: '名称', dataIndex: 'name', width: isMobile ? 160 : 300, render: (v: string) => <code style={{ wordBreak: 'break-all' }}>{v}</code> },
                   { title: '被哪些容器挂载', dataIndex: 'containers', render: (v: string[]) => (v.length ? v.join('、') : '-') },
                   {
                     title: '操作', width: 140,

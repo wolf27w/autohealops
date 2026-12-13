@@ -4,7 +4,7 @@
 //  增加 Y 轴 nice 刻度 + 横向网格线 + 可点击图例，以及「合计」开关（回到求和视图）。
 // 数据获取/轮询逻辑保持不变，只改数据整形与渲染。不引图表库，手写 SVG。
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Segmented, Button, Empty, Spin, Space, Switch, Select } from 'antd'
+import { Segmented, Button, Empty, Spin, Space, Switch, Select, Grid } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import { getWorkloadMetrics } from '../../services/api'
 import MonitorChart, { ChartSeries, PALETTE } from './MonitorChart'
@@ -80,6 +80,10 @@ export default function MonitorPanel({ clusterId, kind, namespace, name }: {
   // 2026-11-23 R66：「合计」开关，false=按容器拆分（默认），true=求和单线
   const [totalOn, setTotalOn] = useState(false)
 
+  // 移动端（<768px）：图高降低，控件换行/占满宽度
+  const screens = Grid.useBreakpoint()
+  const isMobile = screens.md === false
+
   // 图宽自适应：ResizeObserver 实测容器宽度，兜底 720
   const wrapRef = useRef<HTMLDivElement>(null)
   const [wrapWidth, setWrapWidth] = useState(720)
@@ -135,16 +139,18 @@ export default function MonitorPanel({ clusterId, kind, namespace, name }: {
   const hasAny = cpuB.has || memB.has || netRxB.has || netTxB.has
 
   return (
-    <div ref={wrapRef}>
+    <div ref={wrapRef} style={{ minWidth: 0 }}>
       <Space style={{ marginBottom: 12 }} wrap>
-        <Segmented value={range} onChange={(v) => setRange(v as string)} options={RANGES} />
+        <Segmented size={isMobile ? 'small' : 'middle'} value={range} onChange={(v) => setRange(v as string)} options={RANGES} />
         <Button size="small" icon={<ReloadOutlined />} onClick={() => load(range)} loading={loading}>刷新</Button>
         <Switch size="small" checked={totalOn} onChange={setTotalOn} checkedChildren="合计" unCheckedChildren="按容器" />
         <Select
           mode="multiple"
           allowClear
           size="small"
-          style={{ minWidth: 200, maxWidth: 380 }}
+          style={isMobile
+            ? { width: '100%', minWidth: 0 }
+            : { minWidth: 200, maxWidth: 380 }}
           placeholder="容器（默认排除 filebeat 等日志容器）"
           value={activeContainers}
           onChange={(v: string[]) => setPickedContainers(v)}
@@ -164,19 +170,19 @@ export default function MonitorPanel({ clusterId, kind, namespace, name }: {
         <div>
           <div style={{ marginBottom: 16 }}>
             <b>CPU（{cpuB.unit}，按容器实例 Pod / 容器）</b>
-            <MonitorChart series={cpuB.series} unit={cpuB.unit} totalOn={totalOn} width={wrapWidth} />
+            <MonitorChart series={cpuB.series} unit={cpuB.unit} totalOn={totalOn} width={wrapWidth} height={isMobile ? 110 : 150} />
           </div>
           <div style={{ marginBottom: 16 }}>
             <b>内存（{memB.unit}，按容器实例 Pod / 容器）</b>
-            <MonitorChart series={memB.series} unit={memB.unit} totalOn={totalOn} width={wrapWidth} />
+            <MonitorChart series={memB.series} unit={memB.unit} totalOn={totalOn} width={wrapWidth} height={isMobile ? 110 : 150} />
           </div>
           <div style={{ marginBottom: 16 }}>
             <b>网络接收（{netRxB.unit}，按 Pod）</b>
-            <MonitorChart series={netRxB.series} unit={netRxB.unit} totalOn={totalOn} width={wrapWidth} />
+            <MonitorChart series={netRxB.series} unit={netRxB.unit} totalOn={totalOn} width={wrapWidth} height={isMobile ? 110 : 150} />
           </div>
           <div style={{ marginBottom: 8 }}>
             <b>网络发送（{netTxB.unit}，按 Pod）</b>
-            <MonitorChart series={netTxB.series} unit={netTxB.unit} totalOn={totalOn} width={wrapWidth} />
+            <MonitorChart series={netTxB.series} unit={netTxB.unit} totalOn={totalOn} width={wrapWidth} height={isMobile ? 110 : 150} />
           </div>
           <div style={{ fontSize: 12, color: 'var(--faint)' }}>
             数据源：集群 Prometheus（保留 7 天）；采样间隔随范围自动调整；平台不存储这些指标。
