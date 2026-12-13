@@ -126,6 +126,15 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261213-05 统一角色页面（管理员/项目管理/项目用户同一套 UI）✅
+- [x] 导航统一：所有角色使用同一 `NAV`（分组结构一致），平台设置组仅 admin 可见；项目管理/项目用户不再使用另一套 PROJECT_NAV
+- [x] 去掉「平台管理 / 项目工作台」切换；顶部只保留项目选择器（admin 多「全部项目（平台总览）」）
+- [x] `/dashboard` 同一入口：admin 未选项目 = 平台总览，选中项目 = 项目工作台；普通用户恒为项目工作台
+- [x] 项目角色门槛对 admin 放行；项目页仍按 manager/operate/read 配模块
+- [x] CDP 实测：admin 菜单 6 组（含平台设置）、默认平台首页；viewer 菜单 5 组、无平台设置、落到项目页
+- [x] tsc/build 通过
+
+
 ### T-20261213-04 R17 数据库同步 + R41 虚拟机应用（MVP）✅
 - [x] R17：新增 `db_sync_tasks` 表/迁移 `p16dbsync001`；MySQL 系 → MySQL 系单向同步，同名主键源库覆盖；显式表清单、无主键表跳过、分批 upsert、状态/结果落库
 - [x] R17 API：`GET/POST/PUT/DELETE /db-sync/tasks` + `POST /{id}/run`；前端 `/resources/db-sync`
