@@ -13,3 +13,9 @@ export type { PermissionButtonProps } from './PermissionButton'
 
 export { default as EmptyState } from './EmptyState'
 export type { EmptyStateProps } from './EmptyState'
+
+export { default as DetailPage } from './DetailPage'
+export type { DetailPageProps, DetailPageTab } from './DetailPage'
+
+export { default as SettingsPage } from './SettingsPage'
+export type { SettingsPageProps, SettingsSection } from './SettingsPage'

@@ -126,6 +126,14 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261213-14 A1 SSE/WS ticket + B3 项目集群 URL + B6 详情/设置模板 ✅
+- [x] A1：新增 `POST /auth/ws-ticket`（Redis 一次性 ticket，60s）；dashboard/screen/workload SSE 与 Pod 日志 WS 全部改 `?ticket=`，`?token=` 返回 401/close 4001
+- [x] 前端：Dashboard、WorkloadLogsModal、PodLogStreamModal 全部先换票再建连；重连自动换新票
+- [x] B3：新增 `/p/:projectId/clusters/:id/*`，项目内集群链接带项目前缀；旧 `/clusters/:id` 保留
+- [x] B6：新增 `DetailPage` / `SettingsPage` 模板并导出
+- [x] 验证：ticket 实测 `ticket=` SSE 200、`token=` 401；`make ci` ✅（1461+109）；`tsc`/build 4.24s；routes 475
+
+
 ### T-20261213-13 批次 1+2 并发：告警项目隔离 + AI 用量项目汇总 + 页面模板迁移 ✅
 - [x] A2 告警合并：合并键加入项目归属（project_id + cluster + ns + fault_type + service），跨项目同名服务不再合并；6 个单测
 - [x] A3 AI 用量：`/ai-usage/summary?project_id=` 返回 `project_scope`（总/今日/成员 Top），read 成员不返回；前端概览新增本项目用量卡
