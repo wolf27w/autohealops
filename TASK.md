@@ -126,6 +126,13 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261213-03 A6 部署前置包 + 前端错误边界 + Jenkins 代理集成测试 ✅
+- [x] A6：新增 `scripts/preflight_prod.sh`（9 组只读检查、强制显式 context、生产 context 默认拒绝、dry-run）与 `docs/RUNBOOK-A6-PRODUCTION-DEPLOY.md`
+- [x] 前端：新增全局 `ErrorBoundary` + `NotFound` 404 页；未知路由不再白屏
+- [x] Jenkins：新增 `jenkinsproxy` HTTP 集成测试（GET/POST 转发、URL 前缀/方法拒绝、空 token），`go test` + `go build` 通过
+- [x] 验证：`bash -n` 0、preflight dry-run 9 组全跳过且不访问集群；`tsc -b` 0；`npm run build` 4.18s；`make ci` ✅（1413 + 109 用例）
+
+
 ### T-20261213-01 第 1 批：可配置 + 可见（B4/F1/F2）✅
 - [x] B4：诊断配额 / 工单 SLA / 质量预警阈值存入 system_settings，空值回退 .env，改完即生效
 - [x] F1：系统设置新增「系统参数」页签（8 个参数，留空跟随 env、0=关闭/不限）
