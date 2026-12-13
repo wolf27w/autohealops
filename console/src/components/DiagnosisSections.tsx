@@ -31,7 +31,7 @@ const VERDICT_MAP: Record<string, { text: string; color: string }> = {
 }
 
 const sectionTitle = (t: string) => (
-  <div style={{ fontWeight: 600, margin: '10px 0 4px', fontSize: 14, color: '#1f1f1f' }}>{t}</div>
+  <div style={{ fontWeight: 600, margin: '10px 0 4px', fontSize: 14, color: 'var(--ink)' }}>{t}</div>
 )
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

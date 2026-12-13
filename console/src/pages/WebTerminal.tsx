@@ -568,7 +568,7 @@ function FileManagerSidebar({ host, onClose }: { host: HostItem; onClose: () => 
   })
 
   return (
-    <div style={{ width: 320, minWidth: 320, borderLeft: '1px solid var(--line)', display: 'flex', flexDirection: 'column', background: '#fff' }}>
+    <div style={{ width: 320, minWidth: 320, borderLeft: '1px solid var(--line)', display: 'flex', flexDirection: 'column', background: 'var(--surface)' }}>
       <div style={{ padding: '6px 10px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center' }}>
         <FolderViewOutlined />
         <Typography.Text strong style={{ marginLeft: 6 }}>文件管理</Typography.Text>
@@ -814,7 +814,7 @@ export default function WebTerminal({ standalone = false }: { standalone?: boole
   }
 
   return (
-    <div style={{ display: 'flex', height: standalone ? '100vh' : 'calc(100vh - 112px)', background: '#fff', borderRadius: 8, overflow: 'hidden' }}>
+    <div style={{ display: 'flex', height: standalone ? '100vh' : 'calc(100vh - 112px)', background: 'var(--surface)', borderRadius: 8, overflow: 'hidden' }}>
       {/* 左栏 */}
       <div style={{ width: 280, borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: 8 }}>

@@ -270,7 +270,7 @@ export default function DbResourceList() {
           <Dropdown
             trigger={['click']}
             dropdownRender={() => (
-              <div style={{ background: '#fff', borderRadius: 8, boxShadow: '0 3px 6px -4px rgba(0,0,0,.12),0 6px 16px 0 rgba(0,0,0,.08)', padding: '4px 0', minWidth: 120 }}>
+              <div style={{ background: 'var(--surface)', borderRadius: 8, boxShadow: '0 3px 6px -4px rgba(0,0,0,.12),0 6px 16px 0 rgba(0,0,0,.08)', padding: '4px 0', minWidth: 120 }}>
                 <MenuItem onClick={() => navigate(`/resources/databases/${r.id}?from=list`)}>连接（概览）</MenuItem>
                 <MenuItem onClick={() => navigate(`/resources/databases/${r.id}?from=list&tab=monitor`)}>监控</MenuItem>
                 <MenuItem onClick={() => navigate(`/resources/databases/${r.id}?from=list&tab=slow-sql`)}>慢 SQL</MenuItem>

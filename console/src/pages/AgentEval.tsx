@@ -187,7 +187,7 @@ export default function AgentEval() {
       <div style={{ display: 'grid', gridTemplateColumns: '430px 1fr', gap: 16, alignItems: 'start' }}>
         {/* 左：评估集 + 候选列表 */}
         <div>
-          <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden', marginBottom: 12 }}>
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden', marginBottom: 12 }}>
             <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--line)', fontWeight: 600, fontSize: 13 }}>
               评估集 <span style={{ color: 'var(--faint)', fontWeight: 400, fontSize: 12 }}>共 {sets.length} 个</span>
             </div>
@@ -210,7 +210,7 @@ export default function AgentEval() {
             ))}
           </div>
 
-          <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
             <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--line)', fontWeight: 600, fontSize: 13 }}>
               候选轨迹 <span style={{ color: 'var(--faint)', fontWeight: 400, fontSize: 12 }}>共 {candTotal} 条</span>
             </div>
@@ -245,7 +245,7 @@ export default function AgentEval() {
         <div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 12 }}>
             {metricCards.map((m) => (
-              <div key={m.k} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
+              <div key={m.k} style={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
                 <div style={{ color: 'var(--faint)', fontSize: 12 }}>{m.k}</div>
                 <div style={{ fontSize: 22, fontWeight: 600, color: m.color || '#1f2328' }}>{m.v}</div>
                 <div style={{ color: 'var(--faint)', fontSize: 11, marginTop: 2 }}>{m.sub}</div>
@@ -253,7 +253,7 @@ export default function AgentEval() {
             ))}
           </div>
 
-          <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
             <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--line)', fontWeight: 600, fontSize: 13 }}>
               逐条结果 <span style={{ color: 'var(--faint)', fontWeight: 400, fontSize: 12 }}>
                 {summary ? `${summary.scored} / ${summary.total} 条已标注` : '运行评估后展示'}

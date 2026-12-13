@@ -316,7 +316,7 @@ export default function AgentChat() {
     }
     if (m.role === 'tool') {
       return (
-        <Collapse size="small" ghost style={{ background: '#fff' }}>
+        <Collapse size="small" ghost style={{ background: 'var(--surface)' }}>
           <Collapse.Panel
             header={<Space size={4}><ToolOutlined style={{ color: '#722ed1' }} /><Tag color="purple">{m.tool_name || '工具'}</Tag><Text type="secondary" style={{ fontSize: 13 }}>{m.tool_args}</Text></Space>}
             key="1"
@@ -345,7 +345,7 @@ export default function AgentChat() {
           </div>
         )}
         {fa.handling_advice && (
-          <Paragraph style={{ margin: '6px 0 0', background: '#fff', color: '#1f1f1f', border: '1px solid var(--line)', padding: 8, borderRadius: 4 }}>
+          <Paragraph style={{ margin: '6px 0 0', background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)', padding: 8, borderRadius: 4 }}>
             {fa.handling_advice}
           </Paragraph>
         )}
@@ -366,7 +366,7 @@ export default function AgentChat() {
   return (
     // 本页为浅色设计：固定浅色主题，避免深色模式下白底白字看不见
     <ConfigProvider theme={buildTheme('light')}>
-    <Layout style={{ height: 'calc(100vh - 120px)', background: '#fff' }}>
+    <Layout style={{ height: 'calc(100vh - 120px)', background: 'var(--surface)' }}>
       <Sider width={320} theme="light" className="agentchat-sider" style={{ borderRight: '1px solid var(--line)', padding: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         <Button type="primary" block icon={<PlusOutlined />} onClick={() => {
           setModalOpen(true)
@@ -405,7 +405,7 @@ export default function AgentChat() {
                     {s.shared && (
                       <Tag color="green" style={{ marginInlineEnd: 0 }}>共享</Tag>
                     )}
-                    <Text ellipsis style={{ fontSize: 14.5, flex: 1, color: '#1f1f1f' }} title={sessionName(s)}>{sessionName(s)}</Text>
+                    <Text ellipsis style={{ fontSize: 14.5, flex: 1, color: 'var(--ink)' }} title={sessionName(s)}>{sessionName(s)}</Text>
                     <Popconfirm title="删除该会话？" onConfirm={(e) => { e?.stopPropagation(); handleDeleteSession(s.id) }} onCancel={(e) => e?.stopPropagation()}>
                       <DeleteOutlined style={{ color: '#ccc', fontSize: 12 }} onClick={(e) => e.stopPropagation()} />
                     </Popconfirm>
@@ -475,7 +475,7 @@ export default function AgentChat() {
                     )}
                     <div style={{
                       maxWidth: '78%', padding: '10px 14px', borderRadius: 8,
-                      background: '#fff', color: '#1f1f1f', border: '1px solid var(--line)',
+                      background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)',
                       fontSize: 15, lineHeight: 1.7,
                     }}>
                       {renderContent(m)}

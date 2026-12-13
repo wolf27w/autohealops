@@ -88,7 +88,7 @@ export default function ResultGrid({ columns, rows }: ResultGridProps) {
       filteredValue: curFilter ? [curFilter.value] : null,
       filterDropdown: () => (
         <div
-          style={{ padding: 8, background: '#fff', borderRadius: 6, boxShadow: '0 3px 6px -4px rgba(0,0,0,.12)', minWidth: 200 }}
+          style={{ padding: 8, background: 'var(--surface)', borderRadius: 6, boxShadow: '0 3px 6px -4px rgba(0,0,0,.12)', minWidth: 200 }}
           onClick={(e) => e.stopPropagation()}
         >
           {lowCard ? (

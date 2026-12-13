@@ -656,7 +656,7 @@ export default function DbWorkbench({
               {suggest.sugg && (
                 <div style={{
                   position: 'absolute', top: suggest.caretPos.top, left: suggest.caretPos.left, zIndex: 20, width: 320,
-                  background: '#fff', border: '1px solid #d9d9d9', borderRadius: 6,
+                  background: 'var(--surface)', border: '1px solid #d9d9d9', borderRadius: 6,
                   boxShadow: '0 6px 16px rgba(0,0,0,.12)', maxHeight: 220, overflow: 'auto',
                 }}>
                   {suggest.sugg.items.map((it, i) => (

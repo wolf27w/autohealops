@@ -128,7 +128,7 @@ export default function AgentTrace() {
           { k: '平均轮数 / 耗时', v: stats ? String(stats.avg_rounds) : '—', suffix: `轮 · ${stats?.avg_duration_text ?? '—'}`, color: '' },
           { k: '转人工工单', v: stats ? String(stats.ticketed) : '—', suffix: '单', color: '#d46b08' },
         ].map((s) => (
-          <div key={s.k} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
+          <div key={s.k} style={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, padding: '12px 14px' }}>
             <div style={{ color: 'var(--faint)', fontSize: 12 }}>{s.k}</div>
             <div style={{ fontSize: 22, fontWeight: 600, color: s.color || '#1f2328' }}>
               {s.v}<small style={{ fontSize: 12, fontWeight: 400, color: 'var(--faint)', marginLeft: 4 }}>{s.suffix}</small>
@@ -170,7 +170,7 @@ export default function AgentTrace() {
 
       {/* 列表 + 详情 */}
       <div style={{ display: 'grid', gridTemplateColumns: '430px 1fr', gap: 16, alignItems: 'start' }}>
-        <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
+        <div style={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
           <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--line)', fontWeight: 600, fontSize: 13 }}>
             轨迹列表 <span style={{ color: 'var(--faint)', fontWeight: 400, fontSize: 12 }}>共 {total} 条</span>
           </div>
@@ -214,7 +214,7 @@ export default function AgentTrace() {
         </div>
 
         {/* 详情 */}
-        <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 8, minHeight: 640 }}>
+        <div style={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, minHeight: 640 }}>
           {!detail && (
             <Empty style={{ paddingTop: 200 }} description={detailLoading ? '加载中…' : '点击左侧轨迹查看调用链'} />
           )}

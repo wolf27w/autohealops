@@ -120,8 +120,8 @@ export default function ClusterLayout() {
   }
 
   return (
-    <Layout style={{ height: '100vh', background: '#fff' }}>
-      <Header style={{ height: 52, lineHeight: '52px', padding: '0 18px', background: '#fff',
+    <Layout style={{ height: '100vh', background: 'var(--surface)' }}>
+      <Header style={{ height: 52, lineHeight: '52px', padding: '0 18px', background: 'var(--surface)',
                        borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 12 }}>
         <Button type="text" size="small" onClick={() => navigate(viewMode === 'project' ? '/dashboard' : '/clusters')} style={{ color: 'var(--faint)' }}>
           {viewMode === 'project' ? '← 返回项目' : '← 返回平台'}
@@ -147,7 +147,7 @@ export default function ClusterLayout() {
           style={{ borderRight: 'none' }}
         />
       </Sider>
-      <Content style={{ padding: 16, overflow: 'auto', background: '#fff' }}>
+      <Content style={{ padding: 16, overflow: 'auto', background: 'var(--surface)' }}>
         {/* 命名空间选择跨页联动：默认 default，切一次全站跟着切 */}
         <ClusterNamespaceProvider clusterId={clusterId}>
           <Outlet />
