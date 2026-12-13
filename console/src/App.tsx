@@ -82,9 +82,42 @@ const UserAccessMatrix = lazy(() => import('./pages/UserAccessMatrix'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 
+// 项目上下文访问旧扁平集群地址（/clusters/:id/*）时，自动补上 /p/:projectId 前缀
+// —— 集群子页（工作负载详情、返回集群等）里可能仍写死扁平地址，此守卫保证项目内始终带前缀
+function ProjectClusterRedirect({ children }: { children: JSX.Element }) {
+  const { viewMode, activeProjectId } = useProject()
+  const location = useLocation()
+  if (viewMode === 'project' && activeProjectId && !location.pathname.startsWith('/p/')) {
+    return <Navigate to={`/p/${activeProjectId}${location.pathname}${location.search}${location.hash}`} replace />
+  }
+  return children
+}
+
 function DashboardEntry() {
   const { viewMode } = useProject()
   return viewMode === 'project' ? <ProjectWorkspace /> : <Dashboard />
+}
+
+// 集群详情子路由：平台 /clusters/:id 与项目 /p/:projectId/clusters/:id 共用同一套
+function clusterChildRoutes() {
+  return [
+    <Route key="overview" index element={<ClusterOverviewRoute />} />,
+    <Route key="status" path="status" element={<ClusterStatus />} />,
+    <Route key="nodes" path="nodes" element={<NodesRoute />} />,
+    <Route key="workloads" path="workloads/:kind" element={<WorkloadsRoute />} />,
+    <Route key="workload-detail" path="workloads/:kind/:namespace/:name" element={<WorkloadDetail />} />,
+    <Route key="pods" path="pods" element={<PodsRoute />} />,
+    <Route key="services" path="services" element={<ServicesRoute />} />,
+    <Route key="ingresses" path="ingresses" element={<IngressListRoute />} />,
+    <Route key="storage" path="storage" element={<StorageRoute />} />,
+    <Route key="storageclasses" path="storageclasses" element={<StorageClassesRoute />} />,
+    <Route key="configs" path="configs" element={<ConfigsRoute />} />,
+    <Route key="governance" path="governance" element={<GovernanceRoute />} />,
+    <Route key="configmaps" path="configmaps" element={<ConfigMapsRoute />} />,
+    <Route key="secrets" path="secrets" element={<SecretsRoute />} />,
+    <Route key="serviceaccounts" path="serviceaccounts" element={<ServiceAccountsRoute />} />,
+    <Route key="inspection" path="inspection" element={<InspectionRoute />} />,
+  ]
 }
 
 function RequireAuth({ children }: { children: JSX.Element }) {
@@ -367,26 +400,27 @@ export default function App() {
         path="/clusters/:id"
         element={
           <RequireAuth>
-            <ClusterLayout />
+            <ProjectClusterRedirect>
+              <ClusterLayout />
+            </ProjectClusterRedirect>
           </RequireAuth>
         }
       >
-        <Route index element={<ClusterOverviewRoute />} />
-        <Route path="status" element={<ClusterStatus />} />
-        <Route path="nodes" element={<NodesRoute />} />
-        <Route path="workloads/:kind" element={<WorkloadsRoute />} />
-        <Route path="workloads/:kind/:namespace/:name" element={<WorkloadDetail />} />
-        <Route path="pods" element={<PodsRoute />} />
-        <Route path="services" element={<ServicesRoute />} />
-        <Route path="ingresses" element={<IngressListRoute />} />
-        <Route path="storage" element={<StorageRoute />} />
-        <Route path="storageclasses" element={<StorageClassesRoute />} />
-        <Route path="configs" element={<ConfigsRoute />} />
-        <Route path="governance" element={<GovernanceRoute />} />
-        <Route path="configmaps" element={<ConfigMapsRoute />} />
-        <Route path="secrets" element={<SecretsRoute />} />
-        <Route path="serviceaccounts" element={<ServiceAccountsRoute />} />
-        <Route path="inspection" element={<InspectionRoute />} />
+        {clusterChildRoutes()}
+      </Route>
+
+      {/* B3：项目内集群详情 /p/:projectId/clusters/:id/*（ProjectScope 校验 + 同 ClusterLayout + 同一套子路由） */}
+      <Route
+        path="/p/:projectId/clusters/:id"
+        element={
+          <RequireAuth>
+            <ProjectScope />
+          </RequireAuth>
+        }
+      >
+        <Route element={<ClusterLayout />}>
+          {clusterChildRoutes()}
+        </Route>
       </Route>
     </Routes>
     </Suspense>

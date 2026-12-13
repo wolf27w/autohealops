@@ -1,4 +1,4 @@
-import { useProject } from '../../components/ProjectContext'
+import { useProject, clusterBasePath, projectPathPrefix } from '../../components/ProjectContext'
 // 集群内布局（R32-P1）：左侧集群导航（两级）+ 右上内容区（子路由出口）
 // 老板 2026-11-11 口径：进集群后左栏整条换成集群导航，顶部「← 返回平台」；
 // 工作负载类型（部署/有状态/守护/定时）用左栏底部下拉切换，不占导航层级。
@@ -19,9 +19,12 @@ export default function ClusterLayout() {
   const { id } = useParams()
   const clusterId = Number(id)
   const navigate = useNavigate()
-  const { viewMode } = useProject()
+  const { viewMode, activeProjectId } = useProject()
   const admin = isAdmin()
   const location = useLocation()
+  // B3：项目内集群详情走 /p/{projectId}/clusters/{id}，平台上下文保持 /clusters/{id}
+  const scopedProjectId = viewMode === 'project' ? activeProjectId : null
+  const base = clusterBasePath(clusterId, scopedProjectId)
   const [cluster, setCluster] = useState<ClusterInfo | null>(null)
   const [loading, setLoading] = useState(true)
   const [collapsed] = useState(false)
@@ -67,15 +70,15 @@ export default function ClusterLayout() {
   useEffect(() => {
     const projectBlockedPaths = ['/nodes', '/storageclasses', '/governance', '/inspection']
     if (viewMode === 'project' && projectBlockedPaths.some((p) => location.pathname.includes(p))) {
-      navigate(`/clusters/${clusterId}/workloads/deployments`, { replace: true })
+      navigate(`${base}/workloads/deployments`, { replace: true })
       return
     }
     if (!admin && location.pathname.includes('/storage')) {
-      navigate(`/clusters/${clusterId}/workloads/deployments`, { replace: true })
+      navigate(`${base}/workloads/deployments`, { replace: true })
     }
-  }, [viewMode, admin, location.pathname, clusterId, navigate])
+  }, [viewMode, admin, location.pathname, base, navigate])
 
-  const base = `/clusters/${clusterId}`
+  const backPath = scopedProjectId ? `${projectPathPrefix(scopedProjectId)}/dashboard` : '/clusters'
   // 左栏结构按 R35 §2.1（2026-11-13 定稿）：概览 / K8s 节点 / 应用负载 / 配置 / 存储 / 资源治理 / 巡检与诊断
   const items = [
     { key: 'overview', label: '概览', onClick: () => navigate(base) },
@@ -123,7 +126,7 @@ export default function ClusterLayout() {
     <Layout style={{ height: '100vh', background: 'var(--surface)' }}>
       <Header style={{ height: 52, lineHeight: '52px', padding: '0 18px', background: 'var(--surface)',
                        borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 12 }}>
-        <Button type="text" size="small" onClick={() => navigate(viewMode === 'project' ? '/dashboard' : '/clusters')} style={{ color: 'var(--faint)' }}>
+        <Button type="text" size="small" onClick={() => navigate(backPath)} style={{ color: 'var(--faint)' }}>
           {viewMode === 'project' ? '← 返回项目' : '← 返回平台'}
         </Button>
         <Typography.Text strong style={{ fontSize: 15 }}>

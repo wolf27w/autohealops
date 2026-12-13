@@ -24,6 +24,19 @@ export function projectIdFromPath(pathname: string): number | null {
   return Number.isFinite(id) && id > 0 ? id : null
 }
 
+/** 项目上下文路径前缀：有项目 → /p/{id}；无项目（平台）→ 空串 */
+export function projectPathPrefix(projectId: number | null | undefined): string {
+  return projectId ? `/p/${projectId}` : ''
+}
+
+/**
+ * 集群详情基路径。项目上下文 → /p/{projectId}/clusters/{clusterId}；平台 → /clusters/{clusterId}。
+ * 传 null/undefined 的 projectId 表示平台上下文（保持旧地址兼容）。
+ */
+export function clusterBasePath(clusterId: number | string, projectId: number | null | undefined): string {
+  return `${projectPathPrefix(projectId)}/clusters/${clusterId}`
+}
+
 function readStoredProjectId(): number | null {
   try {
     const raw = localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY)

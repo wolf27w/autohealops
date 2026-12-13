@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, Card, Col, Empty, Row, Space, Spin, Statistic, Table, Tag, Typography, theme } from 'antd'
 import { useNavigate } from 'react-router-dom'
-import { useProject } from '../components/ProjectContext'
+import { useProject, projectPathPrefix } from '../components/ProjectContext'
 import { EmptyState, PageHeader } from '../components/ui'
 import {
   getAlertsPaged, getApprovalSummary, getProjectApps, getProjectHosts, getProjectResources, getTickets, listApprovalCenter,
@@ -235,7 +235,8 @@ export default function ProjectWorkspace() {
   }
 
   const coverageItems = [
-    { key: 'cluster', title: '授权集群', value: clusterCount, path: '/clusters' },
+    // B3：项目内集群入口带 /p/:id 前缀，刷新/分享不丢项目上下文
+    { key: 'cluster', title: '授权集群', value: clusterCount, path: `${projectPathPrefix(activeProjectId)}/clusters` },
     { key: 'db', title: '授权数据库', value: dbCount, path: '/resources/databases' },
     { key: 'host', title: '授权虚拟机', value: hostCount, path: '/resources/hosts' },
     { key: 'app', title: '授权应用', value: appCount, path: '/resources/applications' },

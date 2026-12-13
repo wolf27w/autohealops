@@ -4,7 +4,7 @@ import { Table, Button, Modal, Form, Input, Upload, Space, message, Select, Tag,
 import { PlusOutlined, ReloadOutlined, MoreOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { getClusters, createCluster, updateCluster, deleteCluster, healthCheckCluster, replaceClusterKubeconfig, parseClusterKubeconfig, importMultiClusters, agentOnboardCluster, getAgentImage, agentUpgrade, agentsBatchUpgrade, setClusterAutoHeal, regenerateClusterAgentToken, getProjectResources } from '../services/api'
-import { useProject } from '../components/ProjectContext'
+import { useProject, clusterBasePath } from '../components/ProjectContext'
 import StatusTag from '../components/StatusTag'
 import { ENV_OPTIONS } from '../utils/env'
 import type { Cluster } from '../types'
@@ -125,6 +125,8 @@ export default function ClusterList() {
   }, [load])
 
   const openClusterDetail = (clusterId: number) => {
+    // B3：项目上下文优先 /p/{activeProjectId}/clusters/{id}；平台上下文 /clusters/{id}
+    const detailBase = clusterBasePath(clusterId, isProjectView ? activeProjectId : null)
     if (viewMode === 'project' && activeProjectId) {
       const allowedNs = projectNsMap[Number(clusterId)] || []
       if (allowedNs.length > 0) {
@@ -132,11 +134,11 @@ export default function ClusterList() {
           ns: allowedNs[0],
           allowed_ns: allowedNs.join(','),
         })
-        navigate(`/clusters/${clusterId}?${params.toString()}`)
+        navigate(`${detailBase}?${params.toString()}`)
         return
       }
     }
-    navigate(`/clusters/${clusterId}`)
+    navigate(detailBase)
   }
 
   const openCreate = () => {
