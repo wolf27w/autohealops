@@ -5,6 +5,10 @@ import unittest
 from app.services.scope_service import (
     Scope,
     allowed_namespaces,
+    cluster_ids_of,
+    db_ids_of,
+    ns_map_of,
+    project_ids_of,
     scope_alert_conds,
     scope_cluster_conds,
     scope_db_conds,
@@ -65,6 +69,19 @@ class TestScopeConds(unittest.TestCase):
         self.assertIsNone(allowed_namespaces(s, 1))
         self.assertEqual(allowed_namespaces(s, 2), {"a", "b"})
         self.assertEqual(allowed_namespaces(s, 9), set())
+
+    def test_scope_helpers_admin_none(self):
+        s = _scope(is_admin=True, cluster_ids=None, ns_by_cluster=None, db_ids=None, project_ids=None)
+        self.assertIsNone(cluster_ids_of(s))
+        self.assertIsNone(project_ids_of(s))
+        self.assertIsNone(db_ids_of(s))
+        self.assertIsNone(ns_map_of(s))
+
+    def test_scope_helpers_sorted(self):
+        s = _scope(cluster_ids={3, 1}, project_ids={9, 2}, db_ids={7, 5})
+        self.assertEqual(cluster_ids_of(s), [1, 3])
+        self.assertEqual(project_ids_of(s), [2, 9])
+        self.assertEqual(db_ids_of(s), [5, 7])
 
 
 if __name__ == "__main__":
