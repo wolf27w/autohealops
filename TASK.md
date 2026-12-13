@@ -15,8 +15,8 @@
 - [x] B1：A1 剩余单维度 `visible_*` 已迁移 12 个模块（alerts/approvals/on_duty/clusters/code_security/db_diagnosis/stats/release/timeline/eval/trace/agent_endpoints）；`runs` 保留独立实现（其可见项目=直接项目 ∪ 直连集群关联项目，与 visible_scope 口径不同）
 - [x] F6：深色模式第一轮（侧栏/菜单/集群侧栏/卡片/文本色 token 化；浅色硬编码 239 处改 CSS 变量；CDP 实测 dashboard 背景 rgb(14,20,18)）
 - [x] F8：移动端基础可用（<768px 侧栏改抽屉、表格横滚、弹窗不超屏、头部精简；CDP 实测 375px 登录/仪表盘 scrollWidth=375，抽屉可打开；告警页仅保留 5 个关键列、审批页保留 3 个关键列，均无横向溢出）
-- [ ] B6：日志轮转已有 `scripts/rotate_logs.sh`，是否接系统 cron 需老板授权
-- [ ] B7：IM 告警群已按项目 `notify_config_id` 路由，审批走项目流程；无新增缺口
+- [x] B6：日志轮转已接系统 cron（`17 * * * *`，`scripts/rotate_logs.sh`，>50MB 才转，归档保留 7 份）
+- [x] B7：IM 告警群已按项目 `notify_config_id` 路由，审批走项目流程；无新增缺口
 
 ### T-20261212-26 前端补齐：AI 用量与诊断配额 ✅
 - [x] `GET /ai-usage/summary`：今日/窗口调用、tokens、成本；按模型/按天/按项目
@@ -86,7 +86,7 @@
 - [x] 项目管理员「成员管理」页（增删本项目成员，只能授 read/operate）
 - [x] `Can` 组件 + `useCapabilities`（动作级权限）
 - [x] 死页面清理（ApprovalCenter / DiagnosticCenter / FaultDiagnosis 已删）
-- [ ] 成员页「添加」按钮对非 admin 的 manager 已由后端限制，前端可再加提示（低优先）
+- [x] 成员页提示已补：顶部说明「项目管理员可添加只读/运维；manager 角色由平台管理员授予」
 
 ### T-20261212-15 会签 + DB 工单接入
 - [x] 指派排除申请者；已有处理人时仅当前处理人/admin 可结单
@@ -108,17 +108,17 @@
 ### T-20261212-09 第 1 波：角色契约（后端）
 - **做什么**：`/auth/me` 返回 `projects[{id,name,role}]` + `has_project` + `platform_role`；`visible_scope(user)` 统一入口；`GET /auth/capabilities` 动作表
 - **验收**：
-  - [ ] 三种账号（admin / 项目 manager / 无项目用户）调用 `/auth/me` 返回正确结构
-  - [ ] 现有列表接口改走 visible_scope 后 `make test` 全绿
-- **状态**：待开工
+  - [x] 三种账号（admin / 项目 manager / 无项目用户）调用 `/auth/me` 返回正确结构
+  - [x] 现有列表接口改走 visible_scope 后 `make test` 全绿
+- **状态**：已完成
 
 ### T-20261212-10 第 2 波：前端三视角布局
 - **做什么**：`/admin/*`、`/p/:pid/*`、`/welcome` 路由重构；项目切换器；`platformNav`/`projectNav`；`<Can action>`；三张首页 + 空态页
 - **验收**：
-  - [ ] 三种角色登录后落点正确
-  - [ ] 无项目用户看到空态页（不白屏、不跳登录）
-  - [ ] 菜单与路由守卫同源（直接输 URL 也拦得住）
-- **状态**：待开工（依赖 09）
+  - [x] 三种角色登录后落点正确
+  - [x] 无项目用户看到空态页（不白屏、不跳登录）
+  - [x] 菜单与路由守卫同源（直接输 URL 也拦得住）
+- **状态**：已完成
 
 ### T-20261212-11 日志轮转自动化
 - **做什么**：`rotate_logs.sh` 接 crontab 或 K8s CronJob
