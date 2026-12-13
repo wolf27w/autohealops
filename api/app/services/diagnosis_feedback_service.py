@@ -323,14 +323,23 @@ async def submit_feedback_and_learn(
     return {"ok": True, "learned": True, "knowledge_id": knowledge_id}
 
 
-async def check_low_quality_and_alert(days: int = 7, min_judged: int = 5,
-                                      threshold: float = 50.0) -> dict:
-    """诊断质量预警：某故障类型有用率低于阈值且样本足够 → 站内通知管理员（每日去重）。"""
+async def check_low_quality_and_alert(days: int = 7, min_judged: int | None = None,
+                                      threshold: float | None = None) -> dict:
+    """诊断质量预警：某故障类型有用率低于阈值且样本足够 → 站内通知管理员（每日去重）。
+
+    阈值/样本下限优先读系统设置（quality_alert_threshold / quality_alert_min_judged），
+    显式传参时以传参为准（接口调试用）。
+    """
     from datetime import datetime as _dt
 
     from app.core.redis_client import redis_pool
     from app.models import User
-    from app.services import notification_service
+    from app.services import notification_service, system_setting_service as _sys_settings
+
+    if min_judged is None:
+        min_judged = await _sys_settings.get_int("quality_alert_min_judged", 5)
+    if threshold is None:
+        threshold = await _sys_settings.get_float("quality_alert_threshold", 50.0)
 
     stats = await quality_stats(days)
     bad = [x for x in stats.get("by_fault_type", [])

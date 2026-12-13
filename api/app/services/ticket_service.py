@@ -1242,9 +1242,12 @@ async def sweep_unattended_auto_tickets() -> dict:
     from app.core.config import settings
     from app.core.redis_client import redis_pool
     from app.models.project import ProjectClusterNS, UserProjectPermission
+    from app.services import system_setting_service as _sys_settings
 
-    remind_h = int(getattr(settings, "TICKET_SLA_REMIND_HOURS", 2) or 0)
-    escalate_h = int(getattr(settings, "TICKET_SLA_ESCALATE_HOURS", 24) or 0)
+    remind_h = await _sys_settings.get_int(
+        "ticket_sla_remind_hours", int(getattr(settings, "TICKET_SLA_REMIND_HOURS", 2) or 0))
+    escalate_h = await _sys_settings.get_int(
+        "ticket_sla_escalate_hours", int(getattr(settings, "TICKET_SLA_ESCALATE_HOURS", 24) or 0))
     now = datetime.now()
     reminded = escalated = 0
 

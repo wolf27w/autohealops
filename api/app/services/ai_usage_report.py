@@ -25,9 +25,13 @@ def _today() -> str:
 
 async def _quota(user) -> dict:
     """今日诊断额度（读 Redis，与配额检查同键）。"""
+    from app.services import system_setting_service as _sys_settings
+
     day = _today()
-    user_limit = int(getattr(settings, "DIAG_QUOTA_USER_DAILY", 10) or 0)
-    proj_limit = int(getattr(settings, "DIAG_QUOTA_PROJECT_DAILY", 20) or 0)
+    user_limit = await _sys_settings.get_int(
+        "diag_quota_user_daily", int(getattr(settings, "DIAG_QUOTA_USER_DAILY", 10) or 0))
+    proj_limit = await _sys_settings.get_int(
+        "diag_quota_project_daily", int(getattr(settings, "DIAG_QUOTA_PROJECT_DAILY", 20) or 0))
     used_user = 0
     used_projects: dict[int, int] = {}
     try:

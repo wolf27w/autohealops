@@ -2665,6 +2665,12 @@
       "methods": [
         "GET"
       ],
+      "path": "/api/v1/stats/dashboard-extras"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
       "path": "/api/v1/stats/dashboard/stream"
     },
     {

@@ -2,7 +2,7 @@
 """状态机表驱动单测（纯逻辑，不连库）。"""
 import unittest
 
-from app.services.state_machines import MACHINES, TICKET, get_machine
+from app.services.state_machines import APPROVAL, DB_APPROVAL, MACHINES, TICKET, get_machine
 
 
 class TestTicketStateMachine(unittest.TestCase):
@@ -53,8 +53,40 @@ class TestTicketStateMachine(unittest.TestCase):
 
     def test_registry(self):
         self.assertIs(get_machine("ticket"), TICKET)
+        self.assertIs(get_machine("approval"), APPROVAL)
+        self.assertIs(get_machine("db_approval"), DB_APPROVAL)
         self.assertIsNone(get_machine("nope"))
-        self.assertEqual(set(MACHINES), {"ticket"})
+        self.assertEqual(set(MACHINES), {"ticket", "approval", "db_approval"})
+
+
+class TestApprovalStateMachines(unittest.TestCase):
+    def test_approval_flow(self):
+        for frm, to in [
+            ("pending", "approved"),
+            ("pending", "rejected"),
+            ("pending", "partially_approved"),
+            ("partially_approved", "approved"),
+            ("approved", "executing"),
+            ("executing", "executed"),
+            ("executing", "failed"),
+        ]:
+            self.assertTrue(APPROVAL.can(frm, to), f"{frm}->{to} 应允许")
+        for frm, to in [("executed", "pending"), ("rejected", "approved"), ("pending", "executed")]:
+            self.assertFalse(APPROVAL.can(frm, to), f"{frm}->{to} 应禁止")
+        self.assertEqual(APPROVAL.labels["pending"], "待审批")
+
+    def test_db_approval_flow(self):
+        for frm, to in [
+            ("pending", "approved"),
+            ("pending", "rejected"),
+            ("approved", "executed"),
+            ("approved", "failed"),
+            ("failed", "executed"),
+        ]:
+            self.assertTrue(DB_APPROVAL.can(frm, to), f"{frm}->{to} 应允许")
+        for frm, to in [("pending", "executed"), ("rejected", "approved"), ("executed", "pending")]:
+            self.assertFalse(DB_APPROVAL.can(frm, to), f"{frm}->{to} 应禁止")
+        self.assertEqual(DB_APPROVAL.labels["executed"], "已执行")
 
 
 if __name__ == "__main__":

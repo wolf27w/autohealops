@@ -73,7 +73,65 @@ TICKET = StateMachine(
     labels=TICKET_LABELS,
 )
 
-MACHINES: dict[str, StateMachine] = {m.name: m for m in (TICKET,)}
+# ---------------- 审批单（A2 统一审批引擎）----------------
+APPROVAL_LABELS = {
+    "pending": "待审批",
+    "partially_approved": "部分通过",
+    "approved": "已通过",
+    "rejected": "已拒绝",
+    "timeout": "超时",
+    "executing": "执行中",
+    "executed": "已执行",
+    "failed": "执行失败",
+    "cancelled": "已取消",
+}
+
+APPROVAL = StateMachine(
+    name="approval",
+    initial="pending",
+    states=frozenset(APPROVAL_LABELS),
+    transitions={
+        "pending": frozenset({"approved", "rejected", "partially_approved", "timeout", "cancelled"}),
+        "partially_approved": frozenset({"approved", "rejected", "cancelled", "timeout"}),
+        "approved": frozenset({"executing", "executed", "failed", "cancelled"}),
+        "executing": frozenset({"executed", "failed"}),
+        "failed": frozenset({"executing", "cancelled"}),
+        "rejected": frozenset(),
+        "timeout": frozenset({"pending", "cancelled"}),
+        "executed": frozenset(),
+        "cancelled": frozenset(),
+    },
+    terminal=frozenset({"executed", "rejected", "cancelled"}),
+    labels=APPROVAL_LABELS,
+)
+
+# ---------------- 数据库审核单 ----------------
+DB_APPROVAL_LABELS = {
+    "pending": "待审批",
+    "approved": "已通过",
+    "rejected": "已驳回",
+    "executed": "已执行",
+    "failed": "执行失败",
+    "cancelled": "已取消",
+}
+
+DB_APPROVAL = StateMachine(
+    name="db_approval",
+    initial="pending",
+    states=frozenset(DB_APPROVAL_LABELS),
+    transitions={
+        "pending": frozenset({"approved", "rejected", "cancelled"}),
+        "approved": frozenset({"executed", "failed", "cancelled"}),
+        "failed": frozenset({"executed", "cancelled"}),
+        "executed": frozenset(),
+        "rejected": frozenset(),
+        "cancelled": frozenset(),
+    },
+    terminal=frozenset({"executed", "rejected", "cancelled"}),
+    labels=DB_APPROVAL_LABELS,
+)
+
+MACHINES: dict[str, StateMachine] = {m.name: m for m in (TICKET, APPROVAL, DB_APPROVAL)}
 
 
 def get_machine(name: str) -> StateMachine | None:

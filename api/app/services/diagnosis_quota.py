@@ -92,9 +92,14 @@ async def check_and_consume(user, *, project_id: int | None = None,
     if kind != "manual":
         return True, ""
     try:
+        from app.services import system_setting_service as _sys_settings
+
         interval_key = None
         # 1) 同一告警的最小间隔（防连点）
-        interval = int(getattr(settings, "DIAG_QUOTA_ALERT_INTERVAL_SECONDS", 600) or 0)
+        interval = await _sys_settings.get_int(
+            "diag_quota_alert_interval_seconds",
+            int(getattr(settings, "DIAG_QUOTA_ALERT_INTERVAL_SECONDS", 600) or 0),
+        )
         if alert_id and interval > 0:
             interval_key = f"quota:diag:alertint:{int(alert_id)}"
             ok = await redis_pool.set(interval_key, "1", nx=True, ex=interval)
@@ -103,9 +108,12 @@ async def check_and_consume(user, *, project_id: int | None = None,
 
         checks: list[tuple[str, int, str]] = []
         is_admin = getattr(user, "role", None) == "admin"
-        user_limit = int(getattr(settings, "DIAG_QUOTA_USER_DAILY", 10) or 0)
-        proj_limit = int(getattr(settings, "DIAG_QUOTA_PROJECT_DAILY", 20) or 0)
-        alert_limit = int(getattr(settings, "DIAG_QUOTA_ALERT_DAILY", 3) or 0)
+        user_limit = await _sys_settings.get_int(
+            "diag_quota_user_daily", int(getattr(settings, "DIAG_QUOTA_USER_DAILY", 10) or 0))
+        proj_limit = await _sys_settings.get_int(
+            "diag_quota_project_daily", int(getattr(settings, "DIAG_QUOTA_PROJECT_DAILY", 20) or 0))
+        alert_limit = await _sys_settings.get_int(
+            "diag_quota_alert_daily", int(getattr(settings, "DIAG_QUOTA_ALERT_DAILY", 3) or 0))
 
         if not is_admin and user_limit > 0:
             checks.append((f"quota:diag:user:{user.id}:{_today()}", user_limit, "个人"))

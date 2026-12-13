@@ -27112,6 +27112,50 @@
         "summary": "Dashboard"
       }
     },
+    "/api/v1/stats/dashboard-extras": {
+      "get": {
+        "description": "诊断质量 + AI 成本 + 待认领工单（可见范围收敛）。",
+        "operationId": "get_api_v1_stats_dashboard_extras",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "default": "24h",
+              "title": "Range",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dashboard Extras"
+      }
+    },
     "/api/v1/stats/dashboard/stream": {
       "get": {
         "description": "仪表盘实时推送（SSE）：缓存代次一变即下发事件，前端收到即刷新（<1s）。\n\n鉴权：EventSource 无法带 Authorization 头 → 用 ?token=；也兼容 Bearer 头。\n实现：本端点仅每秒 GET 一次 Redis 里的「缓存代次」（极轻），代次变化\n（告警/工单/审批/任务任一写入触发，见 app/core/orm_hooks.py）便推送一次 →\n前端 invalidate 仪表盘查询。前端保留 5s 轮询作兜底。",

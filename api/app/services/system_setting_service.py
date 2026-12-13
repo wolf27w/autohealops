@@ -97,6 +97,16 @@ DEFAULT_SETTINGS = {
     # 告警复发合并窗口：同资源同故障在窗口内复发 → 复用原告警（不新建），0 = 关闭
     "alert_merge_window_minutes": ("30", "告警复发合并窗口（分钟，同资源同故障复用原告警；0=不复用）"),
     "alert_manual_timeout_minutes": ("5", "修复超时转人工：pending 告警超过 N 分钟未恢复自动建工单（0=关闭）"),
+    # ---- 诊断配额 / 工单 SLA / 质量预警（2026-12-13 存入系统设置，改完即生效）----
+    # 未配置时回退 .env 的 DIAG_QUOTA_* / TICKET_SLA_* 默认值
+    "diag_quota_user_daily": ("", "单用户每日人工诊断次数（0=不限；留空跟随环境变量）"),
+    "diag_quota_project_daily": ("", "单项目每日诊断次数（0=不限；留空跟随环境变量）"),
+    "diag_quota_alert_daily": ("", "单告警 24h 内最多重诊次数（0=不限；留空跟随环境变量）"),
+    "diag_quota_alert_interval_seconds": ("", "同一告警两次诊断最小间隔秒数（0=不限；留空跟随环境变量）"),
+    "ticket_sla_remind_hours": ("", "自动转人工工单超时提醒小时数（0=关闭；留空跟随环境变量）"),
+    "ticket_sla_escalate_hours": ("", "自动转人工工单超时升级小时数（0=关闭；留空跟随环境变量）"),
+    "quality_alert_threshold": ("", "诊断质量预警：有用率低于该百分比时通知管理员（留空=50）"),
+    "quality_alert_min_judged": ("", "诊断质量预警：评价样本数下限（留空=5）"),
     # 历史数据保留期（资源/配额快照 + Pod 指标 + 慢SQL）
     "snapshot_retention_days": ("7", "快照/指标/慢SQL 历史保留天数（默认 7，超期每日清理）"),
     "inspection_retention_days": ("30", "巡检/诊断报告保留天数（默认 30，超期每日清理）"),
@@ -187,17 +197,19 @@ async def get_setting(key: str, default: str = "") -> str:
 
 
 async def get_int(key: str, default: int) -> int:
-    """读取整型设置（失败/缺省回退默认值）。"""
+    """读取整型设置（失败/缺省回退默认值）。空字符串视为未配置。"""
     try:
-        return int((await get_setting(key, str(default))).strip())
+        raw = (await get_setting(key, str(default))).strip()
+        return default if raw == "" else int(raw)
     except Exception:  # noqa: BLE001
         return default
 
 
 async def get_float(key: str, default: float) -> float:
-    """读取浮点设置（失败/缺省回退默认值）。"""
+    """读取浮点设置（失败/缺省回退默认值）。空字符串视为未配置。"""
     try:
-        return float((await get_setting(key, str(default))).strip())
+        raw = (await get_setting(key, str(default))).strip()
+        return default if raw == "" else float(raw)
     except Exception:  # noqa: BLE001
         return default
 

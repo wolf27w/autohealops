@@ -19,6 +19,7 @@ from app.api import hosts, host_groups, jvm, host_terminal, host_audits, host_se
 from app.api import alert_actions, code_security, web_proxy, meta
 from app.api import requests as requests_api
 from app.api import ai_usage
+from app.api import dashboard_extras
 from app.api import settings as settings_api
 from app.core.config import settings
 from app.core.database import async_session
@@ -886,6 +887,7 @@ app.include_router(resource_governance_ctl.router)
 app.include_router(knowledge.router)
 app.include_router(audit.router)
 app.include_router(stats.router)
+app.include_router(dashboard_extras.router)
 app.include_router(screens.router)
 app.include_router(report_schedules.router)
 app.include_router(users.router)
