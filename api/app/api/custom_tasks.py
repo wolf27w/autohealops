@@ -95,15 +95,30 @@ async def toggle_task(task_id: int, user=Depends(require_operator)):
         t = await session.get(CustomTask, task_id)
         if not t:
             return {"code": 404, "message": "任务不存在", "data": None}
+        # 权限校验：按任务所属集群与任务类型（脚本任务仅 admin）
+        ok, msg = await _validate_task_perm(user, t.cluster_id, t.task_type)
+        if not ok:
+            return {"code": 403, "message": msg, "data": None}
         t.is_enabled = not t.is_enabled
         await session.commit()
+        is_enabled = t.is_enabled
     await scheduler_service.refresh_task(task_id)
-    return {"code": 200, "message": "success", "data": {"is_enabled": t.is_enabled}}
+    return {"code": 200, "message": "success", "data": {"is_enabled": is_enabled}}
 
 
 @router.post("/{task_id}/run-now")
 async def run_now(task_id: int, user=Depends(require_operator)):
     import asyncio
+    async with async_session() as session:
+        t = await session.get(CustomTask, task_id)
+        if not t:
+            return {"code": 404, "message": "任务不存在", "data": None}
+        cluster_id, task_type = t.cluster_id, t.task_type
+
+    ok, msg = await _validate_task_perm(user, cluster_id, task_type)
+    if not ok:
+        return {"code": 403, "message": msg, "data": None}
+
     asyncio.create_task(scheduler_service.execute_task(task_id))
     return {"code": 200, "message": "success", "data": {"status": "running"}}
 

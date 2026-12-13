@@ -21,6 +21,7 @@ from app.core.database import async_session
 from app.core.logging import get_logger
 from app.middleware.permission import require_any_user, require_operator
 from app.models import ResourceGovernance
+from app.services.user_permission_service import check_cluster_permission
 
 logger = get_logger("api-server.resource_governance_ctl")
 
@@ -229,8 +230,9 @@ async def batch_scale(payload: dict, user=Depends(require_operator)):
     """按管控表批量扩缩容：把工作负载副本调至需求副本数，超限时收敛到限制副本数。
 
     body: { cluster_id?, namespace?, workload_ids?: [int], force?: bool }
-    - 命中豁免窗口（exempt_start~exempt_end）或 force=true 时，允许突破 limit_replicas
+    - 命中豁免窗口（exempt_start~exempt_end）或 force=true（仅 admin）时，允许突破 limit_replicas
     - demand_replicas < 0（不管控）的条目跳过
+    - 逐行校验集群/namespace operate 权限，无权限的行记录失败并跳过
     """
     ids = [int(i) for i in (payload.get("workload_ids") or [])] if payload.get("workload_ids") else None
     rows = await _query_entries(
@@ -240,10 +242,19 @@ async def batch_scale(payload: dict, user=Depends(require_operator)):
     )
     if not rows:
         return {"code": 404, "message": "没有匹配的管控条目", "data": None}
-    force = bool(payload.get("force"))
+    # force 仅 admin 生效：非 admin 一律按 force=False 处理
+    is_admin = getattr(user, "role", None) == "admin"
+    force = bool(payload.get("force")) and is_admin
     now = datetime.now()
     results = []
     for r in rows:
+        if not await check_cluster_permission(user, r.cluster_id, r.namespace, "operate"):
+            results.append({
+                "id": r.id, "cluster_id": r.cluster_id, "namespace": r.namespace,
+                "kind": r.workload_kind, "name": r.workload_name,
+                "success": False, "message": "无权操作该工作负载（集群/命名空间无 operate 权限）",
+            })
+            continue
         if r.demand_replicas < 0:
             results.append({"id": r.id, "namespace": r.namespace, "name": r.workload_name,
                             "success": False, "message": "demand_replicas 未设置（不管控）"})
@@ -285,6 +296,13 @@ async def batch_restart(payload: dict, user=Depends(require_operator)):
         return {"code": 404, "message": "没有匹配的管控条目", "data": None}
     results = []
     for r in rows:
+        if not await check_cluster_permission(user, r.cluster_id, r.namespace, "operate"):
+            results.append({
+                "id": r.id, "cluster_id": r.cluster_id, "namespace": r.namespace,
+                "kind": r.workload_kind, "name": r.workload_name,
+                "success": False, "message": "无权操作该工作负载（集群/命名空间无 operate 权限）",
+            })
+            continue
         if r.workload_kind not in _RESTARTABLE_KINDS:
             results.append({"id": r.id, "namespace": r.namespace, "name": r.workload_name,
                             "success": False, "message": f"{r.workload_kind} 不支持重启"})

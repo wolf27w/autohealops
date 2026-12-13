@@ -19945,7 +19945,7 @@
     },
     "/api/v1/resource-governance/ctl/batch-scale": {
       "post": {
-        "description": "按管控表批量扩缩容：把工作负载副本调至需求副本数，超限时收敛到限制副本数。\n\nbody: { cluster_id?, namespace?, workload_ids?: [int], force?: bool }\n- 命中豁免窗口（exempt_start~exempt_end）或 force=true 时，允许突破 limit_replicas\n- demand_replicas < 0（不管控）的条目跳过",
+        "description": "按管控表批量扩缩容：把工作负载副本调至需求副本数，超限时收敛到限制副本数。\n\nbody: { cluster_id?, namespace?, workload_ids?: [int], force?: bool }\n- 命中豁免窗口（exempt_start~exempt_end）或 force=true（仅 admin）时，允许突破 limit_replicas\n- demand_replicas < 0（不管控）的条目跳过\n- 逐行校验集群/namespace operate 权限，无权限的行记录失败并跳过",
         "operationId": "post_api_v1_resource_governance_ctl_batch_scale",
         "requestBody": {
           "content": {

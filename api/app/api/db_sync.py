@@ -23,6 +23,7 @@ from app.core.database import async_session
 from app.middleware.permission import require_operator
 from app.models import DBConnection, DBSyncTask
 from app.services import db_sync_service
+from app.services.user_permission_service import check_db_permission, visible_db_ids
 
 router = APIRouter(prefix="/api/v1/db-sync")
 logger = logging.getLogger(__name__)
@@ -104,6 +105,15 @@ async def _validate(session, name: str, source_conn_id: int, target_conn_id: int
     return _check_conn(conns, target_conn_id, "目标库")
 
 
+async def _check_db_perms(user, source_conn_id: int, target_conn_id: int) -> str | None:
+    """源库需 read、目标库需 manage（admin 全量）；返回错误信息，None 表示通过。"""
+    if not await check_db_permission(user, source_conn_id, "read"):
+        return "无权访问该源库连接"
+    if not await check_db_permission(user, target_conn_id, "manage"):
+        return "无权操作该目标库连接"
+    return None
+
+
 @router.get("/tasks")
 async def list_tasks(user=Depends(require_operator)):
     """同步任务列表（按创建时间倒序）"""
@@ -111,6 +121,11 @@ async def list_tasks(user=Depends(require_operator)):
         rows = (await session.execute(
             select(DBSyncTask).order_by(DBSyncTask.id.desc())
         )).scalars().all()
+    scope = await visible_db_ids(user)
+    if scope is not None:
+        allowed = set(scope)
+        rows = [t for t in rows
+                if t.source_conn_id in allowed and t.target_conn_id in allowed]
     return {"code": 200, "message": "success", "data": [_serialize(t) for t in rows]}
 
 
@@ -127,6 +142,10 @@ async def create_task(payload: dict, user=Depends(require_operator)):
         tables = _clean_tables(payload.get("tables"))
     except ValueError as e:
         return {"code": 400, "message": str(e), "data": None}
+
+    perm_err = await _check_db_perms(user, source_conn_id, target_conn_id)
+    if perm_err:
+        return {"code": 403, "message": perm_err, "data": None}
 
     async with async_session() as session:
         err = await _validate(session, name, source_conn_id, target_conn_id, tables)
@@ -169,6 +188,10 @@ async def update_task(task_id: int, payload: dict, user=Depends(require_operator
         else:
             tables = _parse_tables(t.tables)
 
+        perm_err = await _check_db_perms(user, source_conn_id, target_conn_id)
+        if perm_err:
+            return {"code": 403, "message": perm_err, "data": None}
+
         err = await _validate(session, name, source_conn_id, target_conn_id, tables)
         if err:
             return {"code": 400, "message": err, "data": None}
@@ -201,6 +224,13 @@ async def run_task(task_id: int, user=Depends(require_operator)):
         exists = await session.get(DBSyncTask, task_id)
         if exists is None:
             return {"code": 404, "message": "任务不存在", "data": None}
+        source_conn_id = exists.source_conn_id
+        target_conn_id = exists.target_conn_id
+
+    # 运行前重新校验（授权可能已回收）
+    perm_err = await _check_db_perms(user, source_conn_id, target_conn_id)
+    if perm_err:
+        return {"code": 403, "message": perm_err, "data": None}
 
     try:
         # 服务层自管会话与状态落库：run_task(task_id) -> {status, tables, error}
