@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Alert, Button, Card, Drawer, Form, Input, InputNumber, List, Menu, Modal, Popconfirm,
+  Alert, Button, Card, Drawer, Form, Input, InputNumber, List, Modal, Popconfirm,
   Select, Space, Switch, Table, Tabs, Tag, Tooltip, Upload, message,
 } from 'antd'
 import { CodeOutlined, DownloadOutlined, ImportOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SyncOutlined, TeamOutlined, UploadOutlined } from '@ant-design/icons'
@@ -17,6 +17,7 @@ import {
 import type { HostItem, HostCheckResult, HostGroup, HostGroupMember, HostImportResult, HostCredentialItem } from '../services/api'
 import type { User } from '../types'
 import HostSessionListPanel from '../components/host/HostSessionListPanel'
+import { DataTable, EmptyState, FilterBar, PageHeader } from '../components/ui'
 import { useProject } from '../components/ProjectContext'
 
 const STATUS: Record<string, { color: string; label: string }> = {
@@ -269,15 +270,19 @@ export default function HostManagement() {
   const noPerm = !isAdmin && groups.length === 0
 
   return (
-    <Card size="small" title="主机与虚拟机"
-      extra={<Space>
-        {!noPerm && <Button icon={<CodeOutlined />} onClick={() => window.open('/terminal', '_blank', 'noopener')}>Web 终端</Button>}
-        <Button icon={<ReloadOutlined />} onClick={() => { load(); loadGroups() }}>刷新</Button>
-        {canManageHosts && <Button onClick={() => { setCredOpen(true); credForm.resetFields() }}>凭据管理</Button>}
-        {canManageHosts && <Button icon={<TeamOutlined />} onClick={() => setGroupDrawer(true)}>分组管理</Button>}
-        {canManageHosts && <Button icon={<ImportOutlined />} onClick={openImport}>批量导入</Button>}
-        {canManageHosts && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>添加主机</Button>}
-      </Space>}>
+    <div>
+      <PageHeader
+        title="主机与虚拟机"
+        subtitle="SSH 采集与进程监控；按分组隔离权限"
+        extra={<>
+          {!noPerm && <Button icon={<CodeOutlined />} onClick={() => window.open('/terminal', '_blank', 'noopener')}>Web 终端</Button>}
+          <Button icon={<ReloadOutlined />} onClick={() => { load(); loadGroups() }}>刷新</Button>
+          {canManageHosts && <Button onClick={() => { setCredOpen(true); credForm.resetFields() }}>凭据管理</Button>}
+          {canManageHosts && <Button icon={<TeamOutlined />} onClick={() => setGroupDrawer(true)}>分组管理</Button>}
+          {canManageHosts && <Button icon={<ImportOutlined />} onClick={openImport}>批量导入</Button>}
+          {canManageHosts && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>添加主机</Button>}
+        </>}
+      />
       <Tabs
         activeKey={tab}
         onChange={(k) => setTab(k as 'list' | 'audit' | 'sessions')}
@@ -287,37 +292,45 @@ export default function HostManagement() {
             label: '主机列表',
             children: (
               <>
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-        {/* 左侧：分组树 + 类型 + 搜索 */}
-        <div style={{ width: 200, flex: '0 0 200px' }}>
-          <Input
-            placeholder="搜索名称 / 地址 / 分组" allowClear prefix={<SearchOutlined />}
-            value={kwInput}
-            onChange={(e) => setKwInput(e.target.value)}
-            style={{ marginBottom: 8 }}
-          />
-          {canManageHosts && (
-            <Button size="small" block icon={<PlusOutlined />} style={{ marginBottom: 8 }}
-              onClick={() => { setGroupEdit(null); groupForm.resetFields(); setGroupModalOpen(true) }}>新建分组</Button>
-          )}
-          <Menu
-            mode="inline" style={{ border: 'none' }}
-            selectedKeys={[groupFilter]}
-            items={menuItems}
-            onClick={({ key }) => setGroupFilter(key)}
-          />
-          <Select placeholder="来源" allowClear style={{ width: '100%', marginTop: 8, marginBottom: 0 }} value={sourceFilter || undefined} onChange={(v) => setSourceFilter(v || '')} options={[{ value: 'direct', label: '直连' }, { value: 'agent', label: 'agent 代采' }]} />
-        </div>
+      <FilterBar
+        extra={canManageHosts ? (
+          <Button size="small" icon={<PlusOutlined />}
+            onClick={() => { setGroupEdit(null); groupForm.resetFields(); setGroupModalOpen(true) }}>新建分组</Button>
+        ) : undefined}
+      >
+        <Input
+          placeholder="搜索名称 / 地址 / 分组" allowClear prefix={<SearchOutlined />}
+          value={kwInput}
+          onChange={(e) => setKwInput(e.target.value)}
+          style={{ width: 240 }}
+        />
+        <Select
+          style={{ width: 200 }}
+          value={groupFilter}
+          onChange={(v) => setGroupFilter(v)}
+          options={menuItems.map((m) => ({ value: m.key, label: m.label }))}
+        />
+        <Select placeholder="来源" allowClear style={{ width: 140 }} value={sourceFilter || undefined}
+          onChange={(v) => setSourceFilter(v || '')}
+          options={[{ value: 'direct', label: '直连' }, { value: 'agent', label: 'agent 代采' }]} />
+      </FilterBar>
 
-        {/* 右侧：列表 */}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          {noPerm ? (
-            <Alert type="info" showIcon message="暂无可用主机" description="请联系管理员为你分配主机组权限（组角色：只读 / 操作 / 组管理）。" />
-          ) : (
-            <Table rowKey="id" size="small" loading={loading} dataSource={hosts} pagination={false} columns={columns} />
-          )}
-        </div>
-      </div>
+      {noPerm ? (
+        <EmptyState
+          title="暂无可用主机"
+          description="请联系管理员为你分配主机组权限（组角色：只读 / 操作 / 组管理）。"
+        />
+      ) : (
+        <DataTable<HostItem>
+          rowKey="id"
+          loading={loading}
+          dataSource={hosts}
+          pagination={false}
+          columns={columns}
+          emptyTitle="暂无主机"
+          emptyDescription="点击右上角「添加主机」或「批量导入」接入。"
+        />
+      )}
 
       {checkResult && (
         <Card size="small" style={{ marginTop: 12 }} title={`检测结果${checkResult.online ? '' : '（SSH 失败）'}`}>
@@ -574,7 +587,7 @@ export default function HostManagement() {
 
       {/* 成员管理 */}
       <MemberModal group={memberModal} onClose={() => { setMemberModal(null); loadGroups() }} />
-    </Card>
+    </div>
   )
 }
 

@@ -1,7 +1,7 @@
 // 工单列表 + 详情抽屉 + 新建工单（N1 平台内部工单）
 import { envLabel, envColor, ENV_OPTIONS } from '../utils/env'
 import { useEffect, useState } from 'react'
-import { Button, Card, Col, Drawer, Empty, Form, Input, List, Modal, Popconfirm, Row, Select, Space, Statistic, Table, Tag, Typography, DatePicker, message } from 'antd'
+import { Button, Card, Col, Drawer, Empty, Form, Input, List, Modal, Popconfirm, Row, Select, Space, Statistic, Tag, Typography, DatePicker, message } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { PlusOutlined, UserOutlined, CommentOutlined, DeleteOutlined, ClockCircleOutlined, SyncOutlined, CheckCircleOutlined, CloseCircleOutlined, InboxOutlined } from '@ant-design/icons'
 import {
@@ -9,6 +9,7 @@ import {
   getTickets, getTicket, createTicket, updateTicket, assignTicket, addTicketComment, deleteTicket, getTicketStats, getStateMachine,
 } from '../services/api'
 import type { Cluster, User, Ticket, TicketDetail, TicketComment, TicketStats } from '../types'
+import { DataTable, FilterBar, PageHeader } from '../components/ui'
 
 // ============ 本地类型（不修改 api.ts/types.ts，避免与并行任务冲突） ============
 // ============ 常量（与后端口径一致） ============
@@ -204,6 +205,11 @@ export default function Tickets() {
 
   return (
     <div>
+      <PageHeader
+        title="工单列表"
+        subtitle={`共 ${total} 条工单 · 告警/审批/手动来源统一在这里认领、流转与留痕`}
+      />
+
       <Card size="small" style={{ marginBottom: 12 }}
         title={`${stats?.scope === 'all' ? '全部工单' : '我参与的工单'} · ${statYear} 年`}
         extra={<Select size="small" style={{ width: 110 }} value={statYear} onChange={setStatYear}
@@ -232,7 +238,9 @@ export default function Tickets() {
         </Row>
       </Card>
 
-      <Space style={{ marginBottom: 12 }} wrap>
+      <FilterBar
+        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>新建工单</Button>}
+      >
         <Button type={unassignedOnly ? 'primary' : 'default'} danger={unassignedOnly}
           onClick={() => { setUnassignedOnly((v) => !v); setPage(1) }}>
           待认领
@@ -255,14 +263,21 @@ export default function Tickets() {
           options={ENV_OPTIONS.map((e) => ({ value: e.value, label: e.label }))} />
         <Select allowClear showSearch optionFilterProp="label" placeholder="集群" style={{ width: 180 }}
           value={clusterId} onChange={(v) => { setClusterId(v); setPage(1) }} options={clusterOptions} />
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>新建工单</Button>
-      </Space>
+      </FilterBar>
 
-      <Table rowKey="id" loading={loading} dataSource={items} columns={columns} scroll={{ x: 1340 }}
+      <DataTable
+        rowKey="id"
+        loading={loading}
+        dataSource={items}
+        columns={columns}
+        scroll={{ x: 1340 }}
+        emptyTitle="暂无工单"
+        emptyDescription="调整筛选条件，或点击右上角「新建工单」"
         pagination={{
           current: page, pageSize, total, showSizeChanger: false,
           showTotal: (t) => `共 ${t} 条`, onChange: setPage,
-        }} />
+        }}
+      />
 
       {/* 详情抽屉 */}
       <Drawer width={560} title={current ? `${current.ticket_no} · ${current.title}` : '工单详情'}

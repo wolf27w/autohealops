@@ -126,6 +126,14 @@
 
 ## 已完成（最近 10 条）
 
+### T-20261213-12 服务层拆分 + 页面模板批次 2 ✅
+- [x] 新增 `console/src/services/http.ts`：axios 实例/401 提示/业务码解包集中管理；`api.ts` 只保留接口函数
+- [x] 工单列表：PageHeader + FilterBar + DataTable
+- [x] 主机管理：PageHeader + FilterBar + DataTable + EmptyState；分组选择保留原行为
+- [x] 用户与权限：壳层页头改 PageHeader；UserManagement/Permissions 子页待下一批迁
+- [x] 验证：`tsc -b` 0；`npm run build` 4.27s
+
+
 ### T-20261213-11 项目 ID 进 URL（架构第 3 步）✅
 - [x] 新增 `/p/:projectId/*` 嵌套路由（dashboard/clusters/resources/alerts/logs/diagnose/ai-usage/approvals/code-security/members/my/runs）
 - [x] `ProjectScope`：URL 项目校验 + Context 同步；非成员回 `/welcome`
