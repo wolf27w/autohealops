@@ -1,6 +1,7 @@
 // 统一 HTTP 客户端：axios 实例 + token 注入 + 业务码解包 + 登录失效提示
 // 所有 domain service / api.ts 都从这里取实例，避免每个模块重复配置拦截器。
 import axios from 'axios'
+import type { AxiosRequestConfig } from 'axios'
 import { message, Modal } from 'antd'
 
 const api = axios.create({
@@ -63,5 +64,15 @@ api.interceptors.response.use(
     return Promise.reject(error)
   },
 )
+
+// 统一的类型化请求封装：泛型返回 + 透传 axios 配置，domain service 从这里取用
+// （避免每个模块各自手写 Promise<T> 断言）
+export const http = {
+  get: <T = unknown>(url: string, config?: AxiosRequestConfig) => api.get(url, config) as Promise<T>,
+  post: <T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig) => api.post(url, data, config) as Promise<T>,
+  put: <T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig) => api.put(url, data, config) as Promise<T>,
+  patch: <T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig) => api.patch(url, data, config) as Promise<T>,
+  delete: <T = unknown>(url: string, config?: AxiosRequestConfig) => api.delete(url, config) as Promise<T>,
+}
 
 export default api
