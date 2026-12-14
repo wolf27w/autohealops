@@ -240,6 +240,7 @@ const REGISTERED_NAV_PATHS = new Set([
   '/diagnose/release',
   '/code-security',
   '/diagnose/insights',
+  '/runs',
   '/platform/projects',
   '/platform/users',
   '/platform/access-matrix',

@@ -51,6 +51,7 @@ export const ROUTES: RouteMeta[] = [
 
   // 诊断与自愈
   { path: '/diagnose/insights', label: '诊断中心', icon: 'NodeIndexOutlined', group: 'g-diagnose' },
+  { path: '/runs', label: '诊断记录', icon: 'HistoryOutlined', group: 'g-diagnose' },
   { path: '/diagnose/quality', label: '诊断质量', icon: 'LineChartOutlined', group: 'g-diagnose' },
   { path: '/ai-usage', label: 'AI 用量', icon: 'BarChartOutlined', group: 'g-diagnose' },
   { path: '/diagnose/automation', label: '自愈策略', icon: 'ControlOutlined', group: 'g-diagnose', minRole: 'admin' },

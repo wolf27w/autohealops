@@ -395,7 +395,7 @@ export default function Dashboard() {
               size="small"
               extra={
                 <Space size={16}>
-                  <span style={{ fontSize: 12.5, color: linkColor, cursor: 'pointer' }} onClick={() => navigate('/alerts/tickets')}>
+                  <span style={{ fontSize: 12.5, color: linkColor, cursor: 'pointer' }} onClick={() => navigate('/approvals')}>
                     待办工单 {kpi?.manual_pending ?? 0} ›
                   </span>
                   <span style={{ fontSize: 12.5, color: linkColor, cursor: 'pointer' }} onClick={() => navigate('/alerts/handling')}>
