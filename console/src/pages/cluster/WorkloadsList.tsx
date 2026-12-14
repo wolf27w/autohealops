@@ -4,7 +4,7 @@ import { isAdmin } from '../../utils/auth'
 // 数据来源：getClusterDetail（NamespaceDetail[]，按 kind 聚合），不请求新接口
 import { useEffect, useMemo, useState, type Key } from 'react'
 import { Table, Tag, Button, Space, Select, Input, Dropdown, Modal, InputNumber, message, Empty, Card, Tabs, Form } from 'antd'
-import { MoreOutlined, SearchOutlined } from '@ant-design/icons'
+import { MoreOutlined, SearchOutlined, DownOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useClusterNamespace, NS_ALL } from './NamespaceContext'
 import {
@@ -501,38 +501,30 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
     {
       title: '操作', key: 'actions', width: 140,
       render: (_: unknown, r: ResourceItem) => (
-        <Space size="small">
-          {kind === 'deployment' && r.publish_enabled && canOperate && (
-            <Button size="small" type="primary" onClick={() => setReleaseTarget(tgt(r))}>发布</Button>
-          )}
-          <Dropdown
-            trigger={['click']}
-            disabled={!canOperate && !canManage && kind !== 'deployment'}
-            menu={{
-              items: [
-                // 2026-11-23 R63：列表页只留低风险/唯一的动作；
-                // 编辑设置、编辑 YAML、伸缩副本、滚动重启 统一收敛到详情页（原与详情页 5 项全重复）
-                ...(canOperate ? [{ key: 'info', label: '编辑信息' }] : []),
-                ...(canManage ? [{ key: 'recreate', label: '重新创建' }] : []),
-                ...(canManage ? [
-                  { type: 'divider' as const },
-                  { key: 'delete', label: '删除', danger: true },
-                ] : []),
-              ],
-              onClick: ({ key: k }) => {
-                if (k === 'info') setEditInfoTarget(tgt(r))
-                else if (k === 'yaml') setWlYaml(tgt(r))
-                else if (k === 'recreate') handleRecreate(r)
-                else if (k === 'edit') openEdit(r)
-                else if (k === 'scale') openScale(r)
-                else if (k === 'rollout') handleRollout(r)
-                else if (k === 'delete') confirmDelete(r)
-              },
-            }}
-          >
-            <Button size="small" type="link"><MoreOutlined /></Button>
-          </Dropdown>
-        </Space>
+        <Dropdown
+          trigger={['click']}
+          disabled={!canOperate && !canManage && kind !== 'deployment'}
+          menu={{
+            items: [
+              // KubeSphere 风格：所有操作收敛到「更多」下拉，不单独放按钮
+              ...(kind === 'deployment' && r.publish_enabled && canOperate ? [{ key: 'release', label: '发布' }] : []),
+              ...(canOperate ? [{ key: 'info', label: '编辑信息' }] : []),
+              ...(canManage ? [{ key: 'recreate', label: '重新创建' }] : []),
+              ...(canManage ? [
+                { type: 'divider' as const },
+                { key: 'delete', label: '删除', danger: true },
+              ] : []),
+            ],
+            onClick: ({ key: k }) => {
+              if (k === 'release') setReleaseTarget(tgt(r))
+              else if (k === 'info') setEditInfoTarget(tgt(r))
+              else if (k === 'recreate') handleRecreate(r)
+              else if (k === 'delete') confirmDelete(r)
+            },
+          }}
+        >
+          <Button size="small" type="link"><MoreOutlined /></Button>
+        </Dropdown>
       ),
     },
   ]
@@ -540,12 +532,25 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
   const batchBar = batchable && canOperate && wlSel.length > 0 ? (
     <Space size={8} wrap style={{ marginBottom: 12 }}>
       <span>已选 <b>{wlSel.length}</b> 个{kindLabel}</span>
-      {scaleable && <Button size="small" onClick={openBatchScale}>批量改副本</Button>}
-      <Button size="small" type="primary" onClick={openBatchRelease}>批量发布</Button>
-      <Button size="small" onClick={() => runBatch('restart')}>批量重启</Button>
       {canManage && <Button size="small" danger onClick={confirmBatchDelete}>批量删除</Button>}
+      <Dropdown
+        trigger={['click']}
+        menu={{
+          items: [
+            ...(scaleable ? [{ key: 'scale', label: '批量改副本' }] : []),
+            { key: 'release', label: '批量发布' },
+            { key: 'restart', label: '批量重启' },
+          ],
+          onClick: ({ key: k }) => {
+            if (k === 'scale') openBatchScale()
+            else if (k === 'release') openBatchRelease()
+            else if (k === 'restart') runBatch('restart')
+          },
+        }}
+      >
+        <Button size="small">更多操作 <DownOutlined /></Button>
+      </Dropdown>
       <Button size="small" type="link" onClick={() => setWlSel([])}>清除选择</Button>
-      <span style={{ fontSize: 12, color: '#999' }}>（改副本填 0 = 停止）</span>
     </Space>
   ) : null
 
