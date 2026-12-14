@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """AI-Service 入口"""
+import hmac
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -52,7 +53,7 @@ async def internal_auth_middleware(request: Request, call_next):
     if request.url.path in ("/health", "/live", "/ready"):
         return await call_next(request)
     token = request.headers.get("X-Internal-Token", "")
-    if not token or token != settings.internal_token:
+    if not token or not hmac.compare_digest(token, settings.internal_token or ""):
         return JSONResponse(status_code=401, content={"code": 401, "message": "未认证", "data": None})
     return await call_next(request)
 

@@ -37,14 +37,21 @@ async def login(payload: dict):
     password = payload.get("password", "")
     auth_type = payload.get("auth_type", "local")
 
-    if auth_type == "ldap":
-        return await _ldap_login(username, password)
-
-    # 登录防爆破：同一用户名窗口内失败次数超限则拒绝
+    # 登录防爆破：同一用户名窗口内失败次数超限则拒绝（local 与 ldap 统一，2026-12-14 补 LDAP）
     fail_key = f"login_fail:{username}"
     fail_count = await redis_pool.get(fail_key)
     if fail_count and int(fail_count) >= _LOGIN_FAIL_LIMIT:
         return {"code": 429, "message": "登录失败次数过多，请稍后再试", "data": None}
+
+    if auth_type == "ldap":
+        resp = await _ldap_login(username, password)
+        if resp.get("code") in (401, 403):
+            count = await redis_pool.incr(fail_key)
+            if count == 1:
+                await redis_pool.expire(fail_key, _LOGIN_FAIL_WINDOW_SECONDS)
+        else:
+            await redis_pool.delete(fail_key)  # 登录成功清零
+        return resp
 
     async with async_session() as session:
         result = await session.execute(select(User).where(User.username == username))

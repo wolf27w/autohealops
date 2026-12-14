@@ -555,6 +555,13 @@ async def get_object_ddl(conn_id: int, kind: str, name: str, db: str = "",
         return {"code": 404, "message": "连接不存在", "data": None}
     if user.role != "admin" and not await user_permission_service.check_db_permission(user, conn_id):
         return {"code": 403, "message": "无权限访问该数据库", "data": None}
+    # 标识符白名单校验：防反引号注入（与 table_schema/DDL 其它操作口径一致，2026-12-14 补漏）
+    try:
+        name = _check_ident(name, "对象名")
+        if db:
+            db = _check_ident(db, "库名")
+    except ValueError as e:
+        return {"code": 400, "message": str(e), "data": None}
     ok, why = _db_ready(c)
     if not ok:
         return {"code": 400, "message": why, "data": None}

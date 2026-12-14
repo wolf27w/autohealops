@@ -6,6 +6,7 @@ api-server 通过本 servicer 实现，把请求包装转发到同进程内的�
 - hub（反向隧道：call / stream_call / is_connected）
 - agent_pki（CA 私钥只在网关侧：issue_client_cert）
 """
+import hmac
 from concurrent.futures import ThreadPoolExecutor
 
 import grpc
@@ -23,7 +24,7 @@ logger = get_logger("api-server.hub_service")
 def _require_internal_token(context) -> None:
     """内部 gRPC 鉴权：仅接受带正确 x-internal-token 的调用（防止 9096 裸奔）。"""
     md = dict(context.invocation_metadata() or ())
-    if md.get("x-internal-token", "") != settings.internal_token:
+    if not hmac.compare_digest(md.get("x-internal-token", ""), settings.internal_token or ""):
         context.abort(grpc.StatusCode.UNAUTHENTICATED, "internal token required")
 
 
