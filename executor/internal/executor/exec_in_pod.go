@@ -22,6 +22,13 @@ var blockedShellVerbs = map[string]bool{
 	"php": true, "node": true, "lua": true, "pwsh": true, "powershell": true,
 }
 
+// commandWrapperVerbs 拦截「能间接执行任意命令/开 shell」的命令包装器：
+// 防止 env sh -c "..." / busybox sh -c "..." / xargs sh -c 等绕过上面的解释器拦截。
+var commandWrapperVerbs = map[string]bool{
+	"env": true, "busybox": true, "xargs": true,
+	"su": true, "sudo": true, "doas": true, "setsid": true, "nohup": true,
+}
+
 // interpreterLike 判断第一个词是否是解释器类命令（含带版本号的情况）：
 // python3.11 / python2.7 / nodejs 这类 basename 不在 blockedShellVerbs 里，需要前缀识别。
 func interpreterLike(base string) bool {
@@ -49,6 +56,9 @@ func checkCommand(command string) error {
 	verb := path.Base(fields[0])
 	if blockedShellVerbs[verb] {
 		return fmt.Errorf("命令 %q 被拦截（不允许 shell/脚本解释器）", verb)
+	}
+	if commandWrapperVerbs[verb] {
+		return fmt.Errorf("命令 %q 被拦截（命令包装器可绕过解释器拦截）", verb)
 	}
 	// 解释器 + 内联执行参数（-c / -e）：python3.11 -c、node -e、perl -e 任意代码执行
 	if interpreterLike(verb) {

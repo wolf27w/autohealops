@@ -107,6 +107,8 @@ ensure_env() {
       die "缺 .env 且无 .env.example"
     fi
   fi
+  # 收紧 .env 权限：密钥文件仅 owner 可读写，防止同机其它用户读取（2026-12-14）
+  chmod 600 "$ROOT/.env" || warn "无法收紧 .env 权限（chmod 600 失败）"
 }
 
 # 生成随机密钥：JWT_SECRET_KEY / ENCRYPTION_KEY / INTERNAL_TOKEN
