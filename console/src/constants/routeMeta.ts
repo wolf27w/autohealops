@@ -7,7 +7,7 @@ export type Role = 'admin' | 'operator' | 'viewer'
 export type ProjectRole = 'read' | 'operate' | 'manager'
 
 /** 分组 key：仅分组标识，不是路由 */
-export type NavGroupKey = 'g-alert' | 'g-diagnose' | 'g-ops' | 'g-resource' | 'g-platform'
+export type NavGroupKey = 'g-alert' | 'g-diagnose' | 'g-ops' | 'g-resource' | 'g-security' | 'g-platform'
 
 export interface NavGroupMeta {
   key: NavGroupKey
@@ -35,6 +35,7 @@ export const NAV_GROUPS: NavGroupMeta[] = [
   { key: 'g-diagnose', label: '诊断与自愈', icon: 'MedicineBoxOutlined' },
   { key: 'g-ops', label: '运维协同', icon: 'ThunderboltOutlined' },
   { key: 'g-resource', label: '资源池', icon: 'ClusterOutlined' },
+  { key: 'g-security', label: '安全与审计', icon: 'SafetyOutlined' },
   { key: 'g-platform', label: '平台设置', icon: 'SettingOutlined' },
 ]
 
@@ -57,10 +58,10 @@ export const ROUTES: RouteMeta[] = [
   // 运维协同
   { path: '/approvals', label: '工单与审批', icon: 'AuditOutlined', group: 'g-ops' },
   { path: '/alerts/on-duty', label: '排班管理', icon: 'CalendarOutlined', group: 'g-ops' },
-  { path: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined', group: 'g-ops' },
+  { path: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined', group: 'g-platform' },
   { path: '/platform/reports', label: '报表', icon: 'BarChartOutlined', group: 'g-ops' },
   { path: '/projects/members', label: '成员管理', icon: 'TeamOutlined', group: 'g-ops', minProjectRole: 'manager' },
-  { path: '/code-security', label: '代码与安全', icon: 'CodeOutlined', group: 'g-ops', minProjectRole: 'manager' },
+  { path: '/code-security', label: '代码与安全', icon: 'CodeOutlined', group: 'g-security', minProjectRole: 'manager' },
   { path: '/diagnose/tasks', label: '定时与批量任务', icon: 'ClockCircleOutlined', group: 'g-ops', minRole: 'admin' },
 
   // 资源池
@@ -78,7 +79,7 @@ export const ROUTES: RouteMeta[] = [
   { path: '/platform/access-matrix', label: '权限矩阵', icon: 'TeamOutlined', group: 'g-platform', minRole: 'admin' },
   { path: '/platform/ai', label: 'AI 配置与知识库', icon: 'RobotOutlined', group: 'g-diagnose', minRole: 'admin' },
   { path: '/platform/notifications', label: '通知配置', icon: 'NotificationOutlined', group: 'g-platform', minRole: 'admin' },
-  { path: '/platform/audit', label: '审计日志', icon: 'AuditOutlined', group: 'g-platform', minRole: 'admin' },
+  { path: '/platform/audit', label: '审计日志', icon: 'AuditOutlined', group: 'g-security', minRole: 'admin' },
   { path: '/platform/settings', label: '系统设置', icon: 'SettingOutlined', group: 'g-platform', minRole: 'admin' },
 ]
 
