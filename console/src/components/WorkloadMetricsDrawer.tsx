@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Drawer, Segmented, Empty, Space, Tag, Spin } from 'antd'
 import { Line } from '@ant-design/charts'
 import { getWorkloadMetrics } from '../services/api'
+import { usePolling } from '../hooks/usePolling'
 
 type Series = { name: string; values: [number, string][] }
 
@@ -89,21 +90,15 @@ export default function WorkloadMetricsDrawer({ target, onClose }: Props) {
   }, [target?.clusterId, target?.kind, target?.namespace, target?.name, range])
 
   // 自动刷新：静默更新（不 loading、不重建图表 → 不闪）；短范围(5m/10m) 每 5s，其余 15s
-  useEffect(() => {
-    if (!target) return
-    let cancelled = false
-    const iv = (range === '5m' || range === '10m') ? 5000 : 15000
-    const t = setInterval(() => {
-      if (inFlight.current) return
-      inFlight.current = true
-      getWorkloadMetrics(target.clusterId, target.kind, target.namespace, target.name, range)
-        .then((raw) => { if (!cancelled) applyData(raw) })
-        .catch(() => { /* 静默失败，保留旧数据 */ })
-        .finally(() => { inFlight.current = false })
-    }, iv)
-    return () => { cancelled = true; clearInterval(t) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target?.clusterId, target?.kind, target?.namespace, target?.name, range])
+  const autoRefreshMs = (range === '5m' || range === '10m') ? 5000 : 15000
+  usePolling(() => {
+    if (!target || inFlight.current) return
+    inFlight.current = true
+    getWorkloadMetrics(target.clusterId, target.kind, target.namespace, target.name, range)
+      .then((raw) => applyData(raw))
+      .catch(() => { /* 静默失败，保留旧数据 */ })
+      .finally(() => { inFlight.current = false })
+  }, autoRefreshMs, { enabled: !!target, immediate: false })
 
   const containerCount = Math.max(1, data.cpu.length)
   const podCount = Object.keys(data.pod_container_count).length

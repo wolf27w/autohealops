@@ -21,6 +21,7 @@ import {
 } from '../services/hostConsoleApi'
 import type { HostSessionItem, SftpEntry } from '../services/hostConsoleApi'
 import { isAdmin } from '../utils/auth'
+import { usePolling } from '../hooks/usePolling'
 import { useProject } from '../components/ProjectContext'
 import HostCommandAuditDrawer from '../components/HostCommandAuditDrawer'
 
@@ -30,10 +31,8 @@ const FONT_SIZES = [12, 13, 14, 16, 18]
 
 function TerminalWatermark({ hostName }: { hostName: string }) {
   const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 30000)
-    return () => clearInterval(t)
-  }, [])
+  // 水印时间刷新（30s tick）
+  usePolling(() => setNow(new Date()), 30000)
 
   const username = (() => {
     try {

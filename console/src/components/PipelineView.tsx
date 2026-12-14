@@ -1,7 +1,8 @@
 // Blue Ocean 式构建视图：阶段卡片 + 点阶段看该段日志 + 全部控制台日志
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Space, Tag, Spin, Button } from 'antd'
 import { getReleaseStages, getReleaseStageLog, getReleaseBuildStatus, getReleaseBuildLog } from '../services/api'
+import { usePolling } from '../hooks/usePolling'
 import type { ReleaseStage } from '../services/api'
 
 interface Props {
@@ -32,7 +33,6 @@ export default function PipelineView({ buildId, jobName, buildNumber, live }: Pr
   const [loadingLog, setLoadingLog] = useState(false)
   const [fullLog, setFullLog] = useState('')
   const [showFull, setShowFull] = useState(false)
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const loadStages = () => {
     getReleaseStages(buildId).then((d) => setStages(d || [])).catch(() => {}).finally(() => setLoading(false))
@@ -44,12 +44,11 @@ export default function PipelineView({ buildId, jobName, buildNumber, live }: Pr
   useEffect(() => {
     setStages([]); setLoading(true); setStatus(''); setSelStage(null); setStageLog(''); setFullLog(''); setShowFull(false)
     loadStatus(); loadStages()
-    if (live) {
-      timer.current = setInterval(() => { loadStatus(); loadStages() }, 3000)
-    }
-    return () => { if (timer.current) clearInterval(timer.current) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildId, live])
+
+  // live 构建：3s 轮询状态与阶段（首次由上面的重置 effect 拉取）
+  usePolling(() => { loadStatus(); loadStages() }, 3000, { enabled: !!live, immediate: false })
 
   const openStage = (st: ReleaseStage) => {
     setSelStage(st); setShowFull(false); setLoadingLog(true); setStageLog('')

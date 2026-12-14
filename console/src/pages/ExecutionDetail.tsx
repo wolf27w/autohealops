@@ -1,9 +1,10 @@
 // 执行详情页：步骤进度轮询（无 WebSocket）+ 一键回滚
-import { useEffect, useState, useRef } from 'react'
+import { useCallback, useState, useRef } from 'react'
 import { Steps, Card, Alert, Button, message, Space, Popconfirm } from 'antd'
 import { useParams } from 'react-router-dom'
 import { getExecutionStatus, rollbackExecution } from '../services/api'
 import StatusTag from '../components/StatusTag'
+import { usePolling } from '../hooks/usePolling'
 
 interface ExecStep {
   status?: string
@@ -26,9 +27,8 @@ export default function ExecutionDetail() {
   const [rollbackable, setRollbackable] = useState(false)
   const [rolling, setRolling] = useState(false)
   const sinceStepRef = useRef(0)
-  const timerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
 
-  const poll = async () => {
+  const poll = useCallback(async () => {
     try {
       const data = (await getExecutionStatus(Number(planId), sinceStepRef.current)) as ExecStatus
       if (data?.steps) {
@@ -39,27 +39,15 @@ export default function ExecutionDetail() {
       if (logs) setLogs((prev) => [...prev, ...logs])
       if (data?.finished) {
         setFinished(true)
-        clearInterval(timerRef.current)
       }
       setRollbackable(!!data?.rollbackable)
     } catch (e) {
       // 忽略轮询错误
     }
-  }
-
-  useEffect(() => {
-    poll()
-    timerRef.current = setInterval(poll, 3000) // 3 秒轮询
-    const onVisibility = () => {
-      if (document.hidden) clearInterval(timerRef.current)
-      else { clearInterval(timerRef.current); timerRef.current = setInterval(poll, 3000) }
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      clearInterval(timerRef.current)
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
   }, [planId])
+
+  // 3 秒轮询执行进度；执行结束后停止
+  usePolling(() => { void poll() }, 3000, { enabled: !finished })
 
   const handleRollback = async () => {
     setRolling(true)

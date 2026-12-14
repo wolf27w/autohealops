@@ -1,5 +1,5 @@
 // 数据库诊断 Tab（单实例）：手动触发诊断 + 进度轮询 + 诊断报告列表 + 指标趋势
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Button, Card, Collapse, Drawer, Empty, Progress, Space, Table, Tag, Tooltip, message } from 'antd'
 import { PlayCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Line } from '@ant-design/charts'
@@ -7,6 +7,7 @@ import Markdown from '../Markdown'
 import {
   getDbDiagnosisProgress, getDbDiagnosisReports, getDbTrends, runDbDiagnosis,
 } from '../../services/api'
+import { usePolling } from '../../hooks/usePolling'
 
 // 诊断报告（后端返回可能带 db_id / db_connection_id，用于按实例过滤）
 interface DBReport {
@@ -59,18 +60,6 @@ export default function DbDiagnosisPanel({ connId }: Props) {
   const [activeSections, setActiveSections] = useState<string[]>(['conclusion'])
   const [trends, setTrends] = useState<TrendPoint[]>([])
   const [loadingReports, setLoadingReports] = useState(false)
-  const timerRef = useRef<number | null>(null)
-
-  // 清轮询定时器（卸载/完成时都要清）
-  const clearTimer = useCallback(() => {
-    if (timerRef.current != null) {
-      clearInterval(timerRef.current)
-      timerRef.current = null
-    }
-  }, [])
-
-  // 卸载时清掉定时器
-  useEffect(() => () => clearTimer(), [clearTimer])
 
   // 拉取报告：直接带 conn_id 让后端只返回本实例的报告（不再前端猜字段过滤）
   const load = useCallback((p = 1) => {
@@ -94,28 +83,28 @@ export default function DbDiagnosisPanel({ connId }: Props) {
     }).catch(() => setTrends([]))
   }, [connId])
 
-  // 开始诊断：触发 runDbDiagnosis + 并行轮询进度，完成后停止轮询并刷新报告
+  // 诊断进度轮询：诊断进行中（diag 非空）时 800ms 拉一次进度
+  usePolling(() => {
+    getDbDiagnosisProgress(connId)
+      .then((p) => {
+        if (p && typeof p.pct === 'number') {
+          setDiag({ pct: p.pct, step: p.step || '诊断中…' })
+        }
+      })
+      .catch(() => {})
+  }, 800, { enabled: !!diag, immediate: false })
+
+  // 开始诊断：触发 runDbDiagnosis，完成后停止轮询并刷新报告
   const startDiagnosis = async () => {
     if (diag) return
     setDiag({ pct: 5, step: '准备中…' })
-    timerRef.current = window.setInterval(() => {
-      getDbDiagnosisProgress(connId)
-        .then((p) => {
-          if (p && typeof p.pct === 'number') {
-            setDiag({ pct: p.pct, step: p.step || '诊断中…' })
-          }
-        })
-        .catch(() => {})
-    }, 800)
     try {
       await runDbDiagnosis(connId)
       setDiag({ pct: 100, step: '完成' })
-      clearTimer()
       setTimeout(() => setDiag(null), 600)
       message.success('诊断完成')
       load(1)
     } catch (e) {
-      clearTimer()
       setDiag(null)
       message.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || '诊断失败')
     }

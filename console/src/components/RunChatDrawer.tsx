@@ -4,6 +4,7 @@ import { Alert, Button, Drawer, Empty, Grid, Input, Space, Spin, Tag, message } 
 import { SendOutlined } from '@ant-design/icons'
 import type { Run, RunMessage } from '../services/runApi'
 import { listSessionMessages, openRunSession, sendSessionMessage } from '../services/runApi'
+import { usePolling } from '../hooks/usePolling'
 
 interface Props {
   open: boolean
@@ -65,19 +66,18 @@ export default function RunChatDrawer({ open, run, onClose }: Props) {
   useEffect(() => { messagesRef.current = messages }, [messages])
 
   // 发送后轮询：直到出现新的 assistant 回复（90s 兜底）
+  const pollStartedRef = useRef(0)
   useEffect(() => {
+    if (sending && sessionId) pollStartedRef.current = Date.now()
+  }, [sending, sessionId])
+  usePolling(() => {
     if (!sending || !sessionId) return
-    const started = Date.now()
-    const timer = window.setInterval(() => {
-      if (document.hidden) return
-      loadMessages(sessionId, true)
-      const last = messagesRef.current[messagesRef.current.length - 1]
-      if (last?.role === 'assistant' || Date.now() - started > 90000) {
-        setSending(false)
-      }
-    }, 2000)
-    return () => window.clearInterval(timer)
-  }, [sending, sessionId, loadMessages])
+    loadMessages(sessionId, true)
+    const last = messagesRef.current[messagesRef.current.length - 1]
+    if (last?.role === 'assistant' || Date.now() - pollStartedRef.current > 90000) {
+      setSending(false)
+    }
+  }, 2000, { enabled: sending && !!sessionId, immediate: false })
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })

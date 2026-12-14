@@ -17,6 +17,7 @@ import {
 import SlowSqlDiagnoseModal from './SlowSqlDiagnoseModal'
 import SlowSqlEventTable, { SqlCell } from './SlowSqlEventTable'
 import SlowSqlDetailDrawer from './SlowSqlDetailDrawer'
+import { usePolling } from '../../hooks/usePolling'
 import { listSlowSqlTags, setSlowSqlTag, clearSlowSqlTag, type SlowSqlTagItem } from '../../services/api'
 
 // 慢 SQL 单条记录（聚合视图，后端字段可选容错）
@@ -260,15 +261,8 @@ export default function DbSlowSqlPanel({ connId }: { connId: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connId])
 
-  // 自动刷新（默认关；开启后 15s，页面隐藏时跳过）
-  useEffect(() => {
-    if (!autoRefresh) return
-    const t = setInterval(() => {
-      if (document.hidden) return
-      setReloadTick((x) => x + 1)
-    }, 15000)
-    return () => clearInterval(t)
-  }, [autoRefresh])
+  // 自动刷新（默认关；开启后 15s，页面隐藏时由 usePolling 跳过）
+  usePolling(() => setReloadTick((x) => x + 1), 15000, { enabled: autoRefresh, immediate: false })
 
   // 提交文本筛选（回车 / 查询按钮）
   const commitText = () => {

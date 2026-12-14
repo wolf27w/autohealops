@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Card, Descriptions, Drawer, Empty, Select, Space, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { ReloadOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { listAgentEndpoints } from '../services/api'
+import { usePolling } from '../hooks/usePolling'
 import type { AgentEndpoint, AgentEndpointStatus, AgentRuntimeType } from '../types'
 
 const runtimeNames: Record<AgentRuntimeType, string> = {
@@ -33,31 +34,29 @@ export default function AgentEndpoints() {
   const sequence = useRef(0)
   const selected = rows.find(row => row.id === selectedId)
 
-  useEffect(() => {
-    let alive = true
-    const load = async (silent: boolean) => {
-      const request = ++sequence.current
-      if (!silent) setLoading(true)
-      try {
-        const result = await listAgentEndpoints({ runtime_type: runtime, status, page, page_size: pageSize })
-        if (!alive || request !== sequence.current) return
-        setRows(result.items || [])
-        setTotal(result.total || 0)
-        setError('')
-      } catch (reason) {
-        if (alive && request === sequence.current) {
-          setError(reason instanceof Error ? reason.message : '接入列表加载失败，请重试')
-        }
-      } finally {
-        if (alive && request === sequence.current) setLoading(false)
+  const load = useCallback(async (silent: boolean) => {
+    const request = ++sequence.current
+    if (!silent) setLoading(true)
+    try {
+      const result = await listAgentEndpoints({ runtime_type: runtime, status, page, page_size: pageSize })
+      if (request !== sequence.current) return
+      setRows(result.items || [])
+      setTotal(result.total || 0)
+      setError('')
+    } catch (reason) {
+      if (request === sequence.current) {
+        setError(reason instanceof Error ? reason.message : '接入列表加载失败，请重试')
       }
+    } finally {
+      if (request === sequence.current) setLoading(false)
     }
-    void load(false)
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void load(true)
-    }, 30000)
-    return () => { alive = false; window.clearInterval(timer) }
-  }, [runtime, status, page, pageSize, refresh])
+  }, [runtime, status, page, pageSize])
+
+  // 筛选/分页/手动刷新：带 loading 重载一次
+  useEffect(() => { void load(false) }, [load, refresh])
+
+  // 30s 静默轮询
+  usePolling(() => { void load(true) }, 30000, { immediate: false })
 
   const columns: ColumnsType<AgentEndpoint> = [
     { title: '接入名称', dataIndex: 'name', render: (name: string, row) => <Button type="link" onClick={() => setSelectedId(row.id)}>{name}</Button> },

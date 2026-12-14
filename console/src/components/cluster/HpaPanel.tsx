@@ -8,6 +8,7 @@ import {
   listWorkloadHpa, getHpa, deleteHpa, type HpaInfo, type HpaMetric,
 } from '../../services/api'
 import HpaFormModal from './HpaFormModal'
+import { usePolling } from '../../hooks/usePolling'
 import { useProject } from '../ProjectContext'
 import { isAdmin } from '../../utils/auth'
 
@@ -72,14 +73,8 @@ export default function HpaPanel(props: { clusterId: number; kind: string; names
     }
   }, [clusterId, namespace, kind, name])
 
-  // 进入即加载 + 8s 轮询（页面隐藏时跳过）；组件卸载清理
-  useEffect(() => {
-    load()
-    const t = setInterval(() => {
-      if (!document.hidden) load()
-    }, 8000)
-    return () => clearInterval(t)
-  }, [load])
+  // 进入即加载 + 8s 轮询（页面隐藏时由 usePolling 跳过）
+  usePolling(load, 8000)
 
   const refresh = async () => {
     setLoading(true)

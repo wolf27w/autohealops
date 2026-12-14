@@ -20,6 +20,7 @@ import { getUnreadCount, getInAppMessages, markInAppRead, markAllInAppRead, getH
 import { getCurrentUser, isAdmin } from '../utils/auth'
 import { useThemeMode } from '../utils/theme'
 import { useGlobalRefresh } from './GlobalRefreshContext'
+import { usePolling } from '../hooks/usePolling'
 import { useProject, projectIdFromPath } from './ProjectContext'
 import { scopeNavKey } from './ProjectScope'
 import {
@@ -179,11 +180,10 @@ export default function MainLayout() {
     getInAppMessages({ unread_only: unreadOnly }).then((d) => setMessages((d || []) as InAppMessage[])).catch(() => {})
   }
   useEffect(() => {
-    loadUnread()
     loadMessages(true)
-    const timer = setInterval(loadUnread, 30000)  // 30s 轮询未读数
-    return () => clearInterval(timer)
   }, [])
+  // 30s 轮询未读数
+  usePolling(loadUnread, 30000)
 
   const handleOpenMsg = (open: boolean) => {
     if (open) loadMessages(msgTab === 'unread')

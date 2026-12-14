@@ -8,6 +8,7 @@ import {
 import { ArrowLeftOutlined, MessageOutlined, ReloadOutlined, SyncOutlined, ToolOutlined } from '@ant-design/icons'
 import type { AgentStep, Run, RunOutcome, RunResourceType, RunSource, RunStatus, StepStatus } from '../services/runApi'
 import { getRun, getRunReport, getRunTrace, rebuildRun, rerunRun } from '../services/runApi'
+import { usePolling } from '../hooks/usePolling'
 import type { RunReport, RunTrace, TraceNode } from '../services/runApi'
 import Markdown from '../components/Markdown'
 import RunChatDrawer from '../components/RunChatDrawer'
@@ -133,14 +134,8 @@ export default function RunDetail() {
 
   const active = !!run &&
     (run.outcome ? run.outcome === 'in_progress' : (run.status === 'pending' || run.status === 'running'))
-  useEffect(() => {
-    if (!active) return
-    const timer = window.setInterval(() => {
-      if (document.hidden) return
-      load(true)
-    }, 5000)
-    return () => window.clearInterval(timer)
-  }, [active, load])
+  // 进行中的 run：5s 静默轮询
+  usePolling(() => load(true), 5000, { enabled: active, immediate: false })
 
   // P5/D4：进入详情时并行拉取调用树与报告（失败不打断页面）
   useEffect(() => {
