@@ -6,33 +6,15 @@ import queue
 import threading
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from jose import JWTError
-from sqlalchemy import select
 
-from app.core.database import async_session
 from app.core.logging import get_logger
-from app.core.security import decode_jwt
 from app.clients.executor_client import _get_stub
 from app.proto import executor_pb2
-from app.services import user_permission_service
+from app.services import user_permission_service, ws_ticket_service
 
 router = APIRouter(prefix="/api/v1")
 
 logger = get_logger("api-server.terminal")
-
-
-async def _resolve_user(token: str):
-    """从 token 解析用户（WebSocket 无 Authorization 头，token 走 query param）"""
-    from app.models import User
-    try:
-        payload = decode_jwt(token)
-    except JWTError:
-        return None
-    user_id = int(payload.get("sub", 0))
-    async with async_session() as session:
-        result = await session.execute(select(User).where(User.id == user_id))
-        user = result.scalar_one_or_none()
-    return user if user and user.is_active else None
 
 
 @router.websocket("/ws/clusters/{cluster_id}/namespaces/{namespace}/pods/{pod_name}/exec")
@@ -41,12 +23,14 @@ async def ws_exec_pod(websocket: WebSocket, cluster_id: int, namespace: str, pod
 
     浏览器 → WebSocket → executor gRPC 双向流 → k8s exec（TTY）
     """
-    token = websocket.query_params.get("token", "")
+    if websocket.query_params.get("token"):
+        await websocket.close(code=4001, reason="token 参数已弃用，请用 ws-ticket")
+        return
     container = websocket.query_params.get("container", "")
 
-    user = await _resolve_user(token)
+    user = await ws_ticket_service.resolve_user(websocket.query_params.get("ticket", ""))
     if user is None:
-        await websocket.close(code=4001, reason="未认证")
+        await websocket.close(code=4001, reason="未认证或 ticket 已失效")
         return
     perm = await user_permission_service.check_cluster_permission(user, cluster_id, namespace, "operate")
     if not perm:

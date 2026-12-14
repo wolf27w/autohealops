@@ -14,6 +14,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { getHosts, getProjectHosts, getTerminalSecurity } from '../services/api'
+import { fetchWsTicket } from '../services/auth'
 import type { HostItem, TerminalSecurity } from '../services/api'
 import {
   buildHostTerminalWsUrl, getHostSessions, kickHostSession, sftpDelete, sftpDownload, sftpList, sftpMkdir, sftpRead, sftpUpload, sftpWrite,
@@ -109,62 +110,76 @@ function TerminalPane({ host, fontSize, onStatus, onSessionId }: {
     const rows = term.rows || 32
     const seq = ++seqRef.current
     everConnectedRef.current = false
-    const ws = new WebSocket(buildHostTerminalWsUrl(host.id, { cols, rows }))
-    ws.binaryType = 'arraybuffer'
-    ;(ws as WebSocket & { __hostId?: number }).__hostId = host.id
-    wsRef.current = ws
-
-    ws.onmessage = (ev) => {
-      if (seq !== seqRef.current) return
-      if (typeof ev.data === 'string') {
-        try {
-          const msg = JSON.parse(ev.data)
-          if (msg.type === 'ready') {
-            everConnectedRef.current = true
-            setError('')
-            setConnected(true)
-            onStatus(true)
-            onSessionId(msg.session_id)
-            term.writeln(`\x1b[32m已连接（会话 #${msg.session_id}，空闲 ${Math.round((msg.idle_timeout || 600) / 60)} 分钟超时）\x1b[0m`)
-          } else if (msg.type === 'error') {
-            setError(msg.message || '连接异常')
-            setConnected(false)
-            onStatus(false)
-          } else if (msg.type === 'command_blocked') {
-            // 危险命令被后端拦截：不当终端输出打印，弹窗 + toast 提示
-            message.warning(`命令已被拦截：${msg.command || ''}`)
-            Modal.warning({
-              title: '命令已被拦截',
-              content: (
-                <div style={{ lineHeight: 1.8 }}>
-                  <div style={{ background: 'var(--bg-soft)', padding: '6px 10px', borderRadius: 4, fontFamily: 'Menlo, Monaco, "Courier New", monospace', fontSize: 13, wordBreak: 'break-all' }}>
-                    {msg.command || '-'}
+    const attachHandlers = (ws: WebSocket) => {
+      ws.onmessage = (ev) => {
+        if (seq !== seqRef.current) return
+        if (typeof ev.data === 'string') {
+          try {
+            const msg = JSON.parse(ev.data)
+            if (msg.type === 'ready') {
+              everConnectedRef.current = true
+              setError('')
+              setConnected(true)
+              onStatus(true)
+              onSessionId(msg.session_id)
+              term.writeln(`\x1b[32m已连接（会话 #${msg.session_id}，空闲 ${Math.round((msg.idle_timeout || 600) / 60)} 分钟超时）\x1b[0m`)
+            } else if (msg.type === 'error') {
+              setError(msg.message || '连接异常')
+              setConnected(false)
+              onStatus(false)
+            } else if (msg.type === 'command_blocked') {
+              // 危险命令被后端拦截：不当终端输出打印，弹窗 + toast 提示
+              message.warning(`命令已被拦截：${msg.command || ''}`)
+              Modal.warning({
+                title: '命令已被拦截',
+                content: (
+                  <div style={{ lineHeight: 1.8 }}>
+                    <div style={{ background: 'var(--bg-soft)', padding: '6px 10px', borderRadius: 4, fontFamily: 'Menlo, Monaco, "Courier New", monospace', fontSize: 13, wordBreak: 'break-all' }}>
+                      {msg.command || '-'}
+                    </div>
+                    {msg.reason && <div style={{ marginTop: 8 }}><span style={{ color: 'var(--muted)' }}>原因：</span>{msg.reason}</div>}
+                    <div style={{ marginTop: 8, color: 'var(--muted)' }}>如确需执行，请联系管理员或改用受控流程。</div>
                   </div>
-                  {msg.reason && <div style={{ marginTop: 8 }}><span style={{ color: 'var(--muted)' }}>原因：</span>{msg.reason}</div>}
-                  <div style={{ marginTop: 8, color: 'var(--muted)' }}>如确需执行，请联系管理员或改用受控流程。</div>
-                </div>
-              ),
-            })
-          }
-        } catch { /* 非 JSON 文本当输出 */ }
-        return
+                ),
+              })
+            }
+          } catch { /* 非 JSON 文本当输出 */ }
+          return
+        }
+        const buf = new Uint8Array(ev.data as ArrayBuffer)
+        term.write(buf)
       }
-      const buf = new Uint8Array(ev.data as ArrayBuffer)
-      term.write(buf)
+      ws.onclose = (e) => {
+        if (seq !== seqRef.current) return
+        setConnected(false)
+        onStatus(false)
+        onSessionId(null)
+        if (e.code !== 1000) term.writeln(`\r\n\x1b[33m连接已关闭（code=${e.code}${e.reason ? ' ' + e.reason : ''}）\x1b[0m`)
+      }
+      // 只有「从未连上」的异常才提示失败；已连上后断开由 onclose 的行内提示表达，
+      // 避免出现「明明已连接却提示 WebSocket 连接失败」的误导。
+      ws.onerror = () => {
+        if (seq !== seqRef.current) return
+        if (!everConnectedRef.current) setError('WebSocket 连接失败')
+      }
     }
-    ws.onclose = (e) => {
-      if (seq !== seqRef.current) return
-      setConnected(false)
-      onStatus(false)
-      onSessionId(null)
-      if (e.code !== 1000) term.writeln(`\r\n\x1b[33m连接已关闭（code=${e.code}${e.reason ? ' ' + e.reason : ''}）\x1b[0m`)
-    }
-    // 只有「从未连上」的异常才提示失败；已连上后断开由 onclose 的行内提示表达，
-    // 避免出现「明明已连接却提示 WebSocket 连接失败」的误导。
-    ws.onerror = () => {
-      if (seq !== seqRef.current) return
-      if (!everConnectedRef.current) setError('WebSocket 连接失败')
-    }
+
+    // JWT 不进 URL：先换一次性 ticket，再建 WS（seq 防重，换票期间已重连/卸载则丢弃）
+    fetchWsTicket()
+      .then((ticket) => {
+        if (seq !== seqRef.current) return
+        const ws = new WebSocket(buildHostTerminalWsUrl(host.id, ticket, { cols, rows }))
+        ws.binaryType = 'arraybuffer'
+        ;(ws as WebSocket & { __hostId?: number }).__hostId = host.id
+        wsRef.current = ws
+        attachHandlers(ws)
+      })
+      .catch((e) => {
+        if (seq !== seqRef.current) return
+        setError(e instanceof Error ? e.message : '换取终端 ticket 失败')
+        setConnected(false)
+        onStatus(false)
+      })
   }, [host, onSessionId, onStatus])
 
   useEffect(() => {

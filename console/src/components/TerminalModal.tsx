@@ -5,6 +5,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { getPodContainers } from '../services/api'
+import { fetchWsTicket } from '../services/auth'
 
 // 将底层报错翻译成可读原因
 function explainError(msg: string): string {
@@ -24,11 +25,10 @@ function explainError(msg: string): string {
   return m
 }
 
-function buildWsUrl(clusterId: number, ns: string, pod: string, container = ''): string {
+function buildWsUrl(clusterId: number, ns: string, pod: string, ticket: string, container = ''): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const token = localStorage.getItem('token') || ''
   const c = container ? `&container=${encodeURIComponent(container)}` : ''
-  return `${proto}//${window.location.host}/api/v1/ws/clusters/${clusterId}/namespaces/${ns}/pods/${pod}/exec?token=${token}${c}`
+  return `${proto}//${window.location.host}/api/v1/ws/clusters/${clusterId}/namespaces/${ns}/pods/${pod}/exec?ticket=${ticket}${c}`
 }
 
 interface TerminalPod {
@@ -79,43 +79,60 @@ export default function TerminalModal({ pod, onClose }: { pod: TerminalPod | nul
     termRef.current = term
     fitRef.current = fit
 
-    const ws = new WebSocket(buildWsUrl(pod.clusterId, pod.namespace, pod.name, container))
-    wsRef.current = ws
-    ws.binaryType = 'arraybuffer'
+    // JWT 不进 URL：先换一次性 ticket 再建 WS；disposed 防止换票期间组件卸载后仍建连
+    let ws: WebSocket | null = null
+    let disposed = false
 
-    ws.onopen = () => {
-      setConnected(true)
-      term.focus()
-      term.writeln('\x1b[32m已连接交互式终端（/bin/sh）\x1b[0m')
-    }
-    ws.onmessage = (ev) => {
-      if (typeof ev.data === 'string') {
-        try {
-          const j = JSON.parse(ev.data)
-          if (j.type === 'exit') {
-            const hint = j.code === 130 ? '（静默超时自动断开）' : ''
-            term.writeln(`\r\n\x1b[33m[会话结束，退出码 ${j.code}${hint}]\x1b[0m`)
-            setConnected(false)
-          } else if (j.type === 'error') {
-            const friendly = explainError(j.message)
-            setErrMsg(friendly)
-            term.writeln(`\r\n\x1b[31m[无法进入容器] ${friendly}\x1b[0m`)
-          }
-        } catch { /* 非 JSON 文本忽略 */ }
-      } else {
-        term.write(new Uint8Array(ev.data))
+    const bindWs = (socket: WebSocket) => {
+      socket.onopen = () => {
+        setConnected(true)
+        term.focus()
+        term.writeln('\x1b[32m已连接交互式终端（/bin/sh）\x1b[0m')
       }
+      socket.onmessage = (ev) => {
+        if (typeof ev.data === 'string') {
+          try {
+            const j = JSON.parse(ev.data)
+            if (j.type === 'exit') {
+              const hint = j.code === 130 ? '（静默超时自动断开）' : ''
+              term.writeln(`\r\n\x1b[33m[会话结束，退出码 ${j.code}${hint}]\x1b[0m`)
+              setConnected(false)
+            } else if (j.type === 'error') {
+              const friendly = explainError(j.message)
+              setErrMsg(friendly)
+              term.writeln(`\r\n\x1b[31m[无法进入容器] ${friendly}\x1b[0m`)
+            }
+          } catch { /* 非 JSON 文本忽略 */ }
+        } else {
+          term.write(new Uint8Array(ev.data))
+        }
+      }
+      socket.onerror = () => { term.writeln('\r\n\x1b[31m[连接错误]\x1b[0m'); setErrMsg('WebSocket 连接错误（后端/executor 不可达？）') }
+      socket.onclose = () => { setConnected(false); term.writeln('\r\n\x1b[33m[连接已关闭]\x1b[0m') }
     }
-    ws.onerror = () => { term.writeln('\r\n\x1b[31m[连接错误]\x1b[0m'); setErrMsg('WebSocket 连接错误（后端/executor 不可达？）') }
-    ws.onclose = () => { setConnected(false); term.writeln('\r\n\x1b[33m[连接已关闭]\x1b[0m') }
+
+    fetchWsTicket()
+      .then((ticket) => {
+        if (disposed) return
+        ws = new WebSocket(buildWsUrl(pod.clusterId, pod.namespace, pod.name, ticket, container))
+        wsRef.current = ws
+        ws.binaryType = 'arraybuffer'
+        bindWs(ws)
+      })
+      .catch((e) => {
+        if (disposed) return
+        const friendly = explainError(e instanceof Error ? e.message : String(e))
+        setErrMsg(friendly)
+        term.writeln(`\r\n\x1b[31m[无法建立连接] ${friendly}\x1b[0m`)
+      })
 
     // 键盘输入 → stdin
     const dataDisposable = term.onData((data) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(data)
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(data)
     })
     // resize → WebSocket JSON
     const resizeDisposable = term.onResize(({ cols, rows }) => {
-      if (ws.readyState === WebSocket.OPEN) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'resize', cols, rows }))
       }
     })
@@ -124,10 +141,11 @@ export default function TerminalModal({ pod, onClose }: { pod: TerminalPod | nul
     window.addEventListener('resize', onWindowResize)
 
     return () => {
+      disposed = true
       window.removeEventListener('resize', onWindowResize)
       dataDisposable.dispose()
       resizeDisposable.dispose()
-      ws.close()
+      if (ws) ws.close()
       term.dispose()
       termRef.current = null
       wsRef.current = null

@@ -45,13 +45,12 @@ export interface SftpEntry {
   perm: string
 }
 
-export function buildHostTerminalWsUrl(hostId: number, opts?: { cols?: number; rows?: number; record?: boolean }) {
+export function buildHostTerminalWsUrl(hostId: number, ticket: string, opts?: { cols?: number; rows?: number; record?: boolean }) {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const token = localStorage.getItem('token') || ''
   const cols = opts?.cols || 120
   const rows = opts?.rows || 32
   const rec = opts?.record === false ? '0' : '1'
-  return `${proto}//${window.location.host}/api/v1/ws/hosts/${hostId}/terminal?token=${encodeURIComponent(token)}&cols=${cols}&rows=${rows}&record=${rec}`
+  return `${proto}//${window.location.host}/api/v1/ws/hosts/${hostId}/terminal?ticket=${encodeURIComponent(ticket)}&cols=${cols}&rows=${rows}&record=${rec}`
 }
 
 export const getHostSessions = (hostId: number, limit = 50) =>

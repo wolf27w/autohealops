@@ -26,7 +26,7 @@ from app.services import host_session_service as hss
 from app.services import host_ssh
 from app.services import host_session_record_service as rec_svc
 from app.services.system_setting_service import get_setting, invalidate_setting_cache
-from app.api.terminal import _resolve_user
+from app.services import ws_ticket_service
 from app.middleware.auth import get_current_active_user
 from app.middleware.permission import require_admin, require_any_user
 
@@ -138,10 +138,12 @@ async def _wait_auth_frame(websocket: WebSocket, timeout: float) -> dict | None:
 
 @router.websocket("/ws/hosts/{host_id}/terminal")
 async def ws_host_terminal(websocket: WebSocket, host_id: int):
-    token = websocket.query_params.get("token", "")
-    user = await _resolve_user(token)
+    if websocket.query_params.get("token"):
+        await websocket.close(code=4001, reason="token 参数已弃用，请用 ws-ticket")
+        return
+    user = await ws_ticket_service.resolve_user(websocket.query_params.get("ticket", ""))
     if user is None:
-        await websocket.close(code=4001, reason="未认证")
+        await websocket.close(code=4001, reason="未认证或 ticket 已失效")
         return
 
     host = await _load_host(host_id)

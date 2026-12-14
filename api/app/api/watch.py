@@ -9,9 +9,9 @@ import asyncio
 import httpx
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from app.api.terminal import _resolve_user
 from app.core.config import settings
 from app.services.user_permission_service import check_cluster_permission
+from app.services import ws_ticket_service
 
 router = APIRouter(prefix="/api/v1")
 
@@ -41,10 +41,12 @@ async def _pump(websocket: WebSocket, params: dict) -> None:
 @router.websocket("/ws/clusters/{cluster_id}/namespaces/{namespace}/pods/status")
 async def ws_pod_status(websocket: WebSocket, cluster_id: int, namespace: str):
     """命名空间内 Pod（+可选 Deployment）实时状态流。query: token, name(可选 Deployment 名)"""
-    token = websocket.query_params.get("token", "")
-    user = await _resolve_user(token)
+    if websocket.query_params.get("token"):
+        await websocket.close(code=4001, reason="token 参数已弃用，请用 ws-ticket")
+        return
+    user = await ws_ticket_service.resolve_user(websocket.query_params.get("ticket", ""))
     if user is None:
-        await websocket.close(code=4001, reason="未认证")
+        await websocket.close(code=4001, reason="未认证或 ticket 已失效")
         return
     if not await check_cluster_permission(user, cluster_id, namespace, "read"):
         await websocket.close(code=4003, reason="无权限")

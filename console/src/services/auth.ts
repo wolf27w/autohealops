@@ -16,3 +16,16 @@ export const getMe = () => http.get<User>('/auth/me')
 
 export const logout = () => http.post('/auth/logout')
 
+/** 换一次性 WS/SSE ticket（JWT 不进 URL；ticket TTL 60s 用后即删，重连需重换） */
+export async function fetchWsTicket(): Promise<string> {
+  const jwt = localStorage.getItem('token') || ''
+  const resp = await fetch('/api/v1/auth/ws-ticket', {
+    method: 'POST',
+    headers: jwt ? { Authorization: `Bearer ${jwt}` } : {},
+  })
+  const body = (await resp.json().catch(() => ({}))) as { data?: { ticket?: string }; message?: string }
+  const ticket = body?.data?.ticket
+  if (!resp.ok || !ticket) throw new Error(body?.message || '换取 WS ticket 失败')
+  return ticket
+}
+
