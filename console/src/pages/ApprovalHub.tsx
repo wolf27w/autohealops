@@ -159,16 +159,13 @@ export default function ApprovalHub() {
       ])
       setApprovals(appRes.items || [])
       setSummary(sumRes)
-      const rawTickets = tktRes.items || []
-      setTickets(
-        admin
-          ? rawTickets
-          : rawTickets.filter((t) => t.creator_name === username || t.assignee_name === username),
-      )
+      // 口径交给后端：ticket_service._scope_conditions 已按 visible_scope 收敛
+      //（有权限集群/库 ∪ 我创建 ∪ 我处理），前端不再重复过滤。
+      setTickets(tktRes.items || [])
     } finally {
       setLoading(false)
     }
-  }, [effectiveProjectId, year, admin, username])
+  }, [effectiveProjectId, year])
 
   useEffect(() => {
     listApprovalProjects().then((r) => setProjects(r || [])).catch(() => {})
