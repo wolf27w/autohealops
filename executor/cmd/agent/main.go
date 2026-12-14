@@ -133,6 +133,16 @@ func main() {
 	showVersion := flag.Bool("version", false, "打印版本后退出")
 	flag.Parse()
 
+	// 接入令牌支持环境变量注入（2026-12-14）：平台渲染 install.yaml 时把 token 放进
+	// Secret 经 env 注入，避免明文写在 Deployment args 里（get deploy -o yaml 可见）。
+	// 兼容：显式传 -token / -pull-token 仍优先（本地调试/旧部署方式）。
+	if *token == "" {
+		*token = os.Getenv("AGENT_ACCESS_TOKEN")
+	}
+	if *pullToken == "" {
+		*pullToken = os.Getenv("AGENT_PULL_TOKEN")
+	}
+
 	if *showVersion {
 		fmt.Println(version)
 		return

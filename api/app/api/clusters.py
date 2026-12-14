@@ -412,7 +412,6 @@ async def agent_install_yaml(cluster_id: int, token: str = "", image: str = "", 
         agent_args = (
             f'\n            - "-mode=pull"'
             f'\n            - "-listen=:9100"'
-            + (f'\n            - "-pull-token={pull_token}"' if pull_token else "")
             + f'\n            - "-cluster-id={cluster_id}"'
         )
         _np = f"\n    nodePort: {int(node_port)}" if node_port else ""
@@ -435,10 +434,36 @@ spec:
         agent_args = (
             f'\n            - "-platform={gateway_addr}"'
             f'\n            - "-cluster-id={cluster_id}"'
-            f'\n            - "-token={token}"'
             f'\n            - "-watch=true"'
         )
         pull_service = ""
+
+    # 接入令牌改 Secret 注入（2026-12-14）：token 不进 Deployment args，改 Secret + env valueFrom，
+    # 避免 get deploy -o yaml 泄露令牌；agent 侧 flag 为空时回退读 AGENT_ACCESS_TOKEN / AGENT_PULL_TOKEN。
+    token_secret_doc = ""
+    token_env = ""
+    _token_val = (pull_token if mode == "pull" else token) or ""
+    _token_env_name = "AGENT_PULL_TOKEN" if mode == "pull" else "AGENT_ACCESS_TOKEN"
+    if _token_val:
+        import base64 as _b64_tok
+        token_secret_doc = (
+            "---\n"
+            "apiVersion: v1\n"
+            "kind: Secret\n"
+            "metadata:\n"
+            "  name: autohealops-agent-token\n"
+            f"  namespace: {ns}\n"
+            "type: Opaque\n"
+            "data:\n"
+            f"  token: {_b64_tok.b64encode(_token_val.encode()).decode()}\n"
+        )
+        token_env = (
+            f"            - name: {_token_env_name}\n"
+            "              valueFrom:\n"
+            "                secretKeyRef:\n"
+            "                  name: autohealops-agent-token\n"
+            "                  key: token\n"
+        )
 
     docs = f"""apiVersion: v1
 kind: Namespace
@@ -525,7 +550,7 @@ subjects:
   - kind: ServiceAccount
     name: autohealops-agent
     namespace: {ns}
-{tls_doc}---
+{tls_doc}{token_secret_doc}---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -561,7 +586,7 @@ spec:
             # 统一时区（agent 容器默认 UTC，会让上报时间戳差 8 小时）
             - name: TZ
               value: Asia/Shanghai
-          resources:
+{token_env}          resources:
             requests: {{ cpu: 100m, memory: 128Mi }}
             limits: {{ cpu: 500m, memory: 256Mi }}
           securityContext:
