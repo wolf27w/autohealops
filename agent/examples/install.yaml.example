@@ -69,13 +69,17 @@ rules:
   - apiGroups: ["admissionregistration.k8s.io"]
     resources: ["mutatingwebhookconfigurations", "validatingwebhookconfigurations"]
     verbs: ["create", "update", "patch", "delete"]
-  # 平台 RBAC 接入：自建三档 ClusterRole + RoleBinding、自举 automation SA
+  # 平台 RBAC 接入：自建三档 ClusterRole + RoleBinding（不授 escalate/impersonate，阻断提权链）
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["roles", "rolebindings"]
-    verbs: ["create", "update", "patch", "delete", "bind", "escalate"]
+    verbs: ["create", "update", "patch", "delete"]
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles", "clusterrolebindings"]
-    verbs: ["create", "update", "patch", "delete", "bind", "escalate"]
+    verbs: ["create", "update", "patch", "delete"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    resourceNames: ["autohealops-read", "autohealops-operate", "autohealops-manager"]
+    verbs: ["bind"]
   # 能力探测（SelfSubjectAccessReview）与 drain 驱逐（pods/eviction）
   - apiGroups: ["authorization.k8s.io"]
     resources: ["selfsubjectaccessreviews"]
@@ -83,10 +87,6 @@ rules:
   - apiGroups: ["policy"]
     resources: ["pods/eviction"]
     verbs: ["create"]
-  # 云原生 RBAC 透传
-  - apiGroups: [""]
-    resources: ["users", "groups", "serviceaccounts"]
-    verbs: ["impersonate"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
