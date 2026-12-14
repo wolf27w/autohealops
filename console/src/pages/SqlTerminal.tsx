@@ -5,7 +5,7 @@ import { useProject } from '../components/ProjectContext'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import {
-  Button, Tag, Space, Empty, Popconfirm, Modal, message, Tabs, Radio, Input, Select, Alert, Collapse, DatePicker,
+  Button, Tag, Space, Empty, Popconfirm, Modal, message, Tabs, Input, Alert,
 } from 'antd'
 import {
   ReloadOutlined, ImportOutlined, ExportOutlined, CloudDownloadOutlined, PlayCircleOutlined, EyeOutlined, DeleteOutlined,
@@ -23,25 +23,16 @@ import {
   createDbApproval, type DbApprovalKind, getDatabaseInfo, alterDatabase, testDBConnection, getTableSchema,
   exportQueryResult,
 } from '../services/api'
-
-// ---------- 后端返回的连接行类型（getDBConnections 返回 unknown，这里按需断言） ----------
-interface ConnRow {
-  id: number
-  name: string
-  db_type?: string
-  database?: string
-  group_name?: string
-  host?: string
-  port?: number
-  source?: string
-  status?: string
-  cluster_id?: number | null
-}
-
-const toTreeConn = (r: ConnRow): DbTreeConn => ({
-  id: r.id, name: r.name, db_type: r.db_type, database: r.database,
-  group_name: r.group_name, status: r.status, source: r.source,
-})
+import {
+  toTreeConn, type ConnRow, SYS_DBS, splitStatements, isReadStmt, classifySql, errMsg, saveBlob, ts,
+  splitCsvRows, parseCsvRow,
+} from './sqlTerminal/utils'
+import ImportModal from './sqlTerminal/ImportModal'
+import ExportModal from './sqlTerminal/ExportModal'
+import BackupModal from './sqlTerminal/BackupModal'
+import ApprovalModal from './sqlTerminal/ApprovalModal'
+import EditDbModal from './sqlTerminal/EditDbModal'
+import DdlModal from './sqlTerminal/DdlModal'
 
 // ---------- 结果相关类型 ----------
 interface ResultItem {
@@ -70,104 +61,9 @@ type ApprovalSubmitPayload = {
 // 选中对象（表/视图/函数/事件）→ 右侧对象操作区
 interface SelectedObj { kind: 'table' | 'view' | 'routine' | 'event'; db: string; name: string }
 
-const SYS_DBS = new Set(['information_schema', 'performance_schema', 'mysql', 'sys'])
-const READ_HEADS = new Set(['select', 'show', 'desc', 'describe', 'explain', 'with'])
-
 // 把树节点 kind 映射到 object-ddl 接口的 kind
 const DDL_KIND: Record<SelectedObj['kind'], string> = {
   table: 'table', view: 'view', routine: 'function', event: 'event',
-}
-
-// 按分号拆分（忽略引号/反引号内的分号）；尾巴无分号视为缺结尾。
-// Oracle：`/` 单独成行也是语句结束符（SQL*Plus），结尾单独一个 `/` 不算「缺结尾」（不误报）。
-function splitStatements(text: string, dbType?: string): { list: string[]; tail: string } {
-  const list: string[] = []
-  let cur = ''
-  let quote: string | null = null
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]
-    if (quote) {
-      cur += ch
-      if (ch === quote && text[i - 1] !== '\\') quote = null
-      continue
-    }
-    if (ch === "'" || ch === '"' || ch === '`') { quote = ch; cur += ch; continue }
-    if (ch === ';') { if (cur.trim()) list.push(cur.trim()); cur = ''; continue }
-    cur += ch
-  }
-  // 口径（老板 2026-11-16）：只有以 ; 结尾的才算一条 SQL；末尾没写分号的单独返回，不混进 list
-  let tail = cur.trim()
-  // Oracle：尾部孤立的 `/`（如 `BEGIN ... END;\n/`）是结束符，不当作缺结尾
-  if ((dbType || '').toLowerCase() === 'oracle' && tail === '/') tail = ''
-  return { list, tail }
-}
-
-const isReadStmt = (st: string) => READ_HEADS.has((st.trim().split(/\s+/)[0] || '').toLowerCase())
-// 审批 kind 分类（与后端 sql_guard 口径对齐；WITH...DELETE 归 write/DDL，不误报 query）
-const DDL_HEADS = new Set(['create', 'alter', 'drop', 'rename', 'truncate', 'grant', 'revoke', 'set', 'use', 'lock', 'unlock', 'analyze', 'optimize', 'repair', 'flush', 'kill'])
-const WRITE_HEADS = new Set(['insert', 'update', 'delete', 'replace', 'merge', 'call', 'load', 'handler', 'import'])
-const classifySql = (st: string): 'query' | 'write' | 'ddl' => {
-  const s = st.trim().replace(/^\(+/, '')
-  const first = (s.split(/\s+/)[0] || '').toLowerCase()
-  if (DDL_HEADS.has(first)) return 'ddl'
-  if (WRITE_HEADS.has(first)) return 'write'
-  if (first === 'with' && /\b(delete|update|insert|replace|merge|truncate|create|alter|drop)\b/i.test(s)) return 'write'
-  return 'query'
-}
-const errMsg = (e: unknown) => {
-  const x = e as { response?: { data?: { message?: string } }; message?: string }
-  return x?.response?.data?.message || x?.message || '执行失败'
-}
-
-// ---------- CSV 分片导入（R50）：按行边界切，不把一行切成两半；表头只在第一片带 ----------
-// 按 CSV 行边界拆分（尊重双引号包裹的字段内嵌换行/逗号/转义引号 ""），返回逻辑行（原始文本）。
-function splitCsvRows(text: string): string[] {
-  let s = text
-  if (s.charCodeAt(0) === 0xfeff) s = s.slice(1)
-  const rows: string[] = []
-  let cur = ''
-  let inQuotes = false
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i]
-    if (inQuotes) {
-      cur += ch
-      if (ch === '"') {
-        if (s[i + 1] === '"') { cur += '"'; i++ } else inQuotes = false
-      }
-      continue
-    }
-    if (ch === '"') { inQuotes = true; cur += ch; continue }
-    if (ch === '\r') {
-      if (s[i + 1] === '\n') i++
-      rows.push(cur); cur = ''
-      continue
-    }
-    if (ch === '\n') { rows.push(cur); cur = ''; continue }
-    cur += ch
-  }
-  if (cur) rows.push(cur)
-  return rows
-}
-
-// 解析单个逻辑行（可能含引号内嵌换行）为字段数组。
-function parseCsvRow(line: string): string[] {
-  const fields: string[] = []
-  let field = ''
-  let inQuotes = false
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]
-    if (inQuotes) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') { field += '"'; i++ } else inQuotes = false
-      } else field += ch
-      continue
-    }
-    if (ch === '"') { inQuotes = true; continue }
-    if (ch === ',') { fields.push(field); field = ''; continue }
-    field += ch
-  }
-  fields.push(field)
-  return fields
 }
 
 // import-chunk 真实返回（data 内含 chunk_result / progress，与 api.ts 的 DbImportChunkResult 有出入）
@@ -175,19 +71,6 @@ interface ChunkResp {
   duplicate?: boolean
   chunk_result?: { executed?: number; failed?: number; skipped?: number; errors?: SqlImportResult['errors']; stopped?: boolean }
 }
-// 导出文件下载（blob + 触发 a 标签下载）
-function saveBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  URL.revokeObjectURL(url)
-}
-const ts = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')
-
 export default function SqlTerminal() {
   const [conns, setConns] = useState<DbTreeConn[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -581,7 +464,6 @@ export default function SqlTerminal() {
   }
 
   // ---------- 导入 SQL / CSV ----------
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const doImport = async () => {
     if (!cur) return
     const text = importText.trim()
@@ -668,13 +550,6 @@ export default function SqlTerminal() {
     } catch { /* 拦截器已提示 */ }
     finally { setImportLoading(false); setImportProgress(null) }
   }
-  const onImportFile = (f: File | undefined) => {
-    if (!f) return
-    const reader = new FileReader()
-    reader.onload = () => setImportText(String(reader.result || ''))
-    reader.readAsText(f)
-  }
-
   // ---------- R43 H5：查询结果集导出（CSV） ----------
   const downloadResult = async (r: ResultItem) => {
     if (!cur) return
@@ -734,12 +609,6 @@ export default function SqlTerminal() {
   }
 
   // ---------- 提交审核（命中 428 审核策略） ----------
-  const approvalKindMeta: Record<string, { label: string; color: string }> = {
-    query: { label: '查询', color: 'blue' },
-    write: { label: '写入', color: 'orange' },
-    ddl: { label: 'DDL', color: 'purple' },
-    export: { label: '导出', color: 'green' },
-  }
   const openApprovalModal = (kind: DbApprovalKind, previewText: string, payload: ApprovalSubmitPayload) => {
     setApprovalKind(kind)
     setApprovalPreview(previewText)
@@ -1025,202 +894,59 @@ export default function SqlTerminal() {
         </div>
       </div>
 
-      {/* 导入 SQL / CSV 弹窗 */}
-      <Modal
-        title="导入 SQL / CSV"
+      <ImportModal
         open={importOpen}
         onOk={doImport}
         onCancel={() => setImportOpen(false)}
-        okText="开始导入"
         confirmLoading={importLoading}
-        width={720}
-        destroyOnClose
-      >
-        <Space direction="vertical" style={{ width: '100%' }} size={12}>
-          <div>
-            <div style={{ marginBottom: 6, fontSize: 13 }}>格式</div>
-            <Radio.Group value={importFormat} onChange={(e) => setImportFormat(e.target.value)}>
-              <Radio.Button value="sql">SQL 脚本</Radio.Button>
-              <Radio.Button value="csv">CSV</Radio.Button>
-            </Radio.Group>
-          </div>
-          {importFormat === 'csv' && (
-            <div>
-              <div style={{ marginBottom: 6, fontSize: 13 }}>目标表名（CSV 导入必填）</div>
-              <Input value={importTable} placeholder="table_name（列名取 CSV 表头）"
-                onChange={(e) => setImportTable(e.target.value)} />
-            </div>
-          )}
-          {importFormat === 'sql' && (
-            <div>
-              <div style={{ marginBottom: 6, fontSize: 13 }}>执行模式</div>
-              <Radio.Group value={importMode} onChange={(e) => setImportMode(e.target.value)}>
-                <Radio.Button value="stop">遇错即停</Radio.Button>
-                <Radio.Button value="skip">跳过继续</Radio.Button>
-              </Radio.Group>
-            </div>
-          )}
-          <div>
-            <div style={{ marginBottom: 6, fontSize: 13 }}>{importFormat === 'csv' ? 'CSV 内容' : 'SQL 内容'}（选择文件或直接粘贴）</div>
-            <Space style={{ marginBottom: 6 }}>
-              <Button onClick={() => fileInputRef.current?.click()}>选择文件</Button>
-              {importText && <Button size="small" onClick={() => setImportText('')}>清空</Button>}
-              <span style={{ fontSize: 12, color: 'var(--faint)' }}>{importText ? `已载入 ${importText.length} 字符${importText.length > 5 * 1024 * 1024 ? '（超过 5MB，将自动分片上传）' : ''}` : '不限大小'}</span>
-            </Space>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept={importFormat === 'csv' ? '.csv,text/plain' : '.sql,text/plain'}
-              style={{ display: 'none' }}
-              onChange={(e) => { onImportFile(e.target.files?.[0]); e.currentTarget.value = '' }}
-            />
-            <Input.TextArea
-              rows={8}
-              value={importText}
-              onChange={(e) => setImportText(e.target.value)}
-              placeholder={importFormat === 'csv' ? '粘贴 CSV（首行表头 + 数据行）' : '粘贴 SQL 脚本（多条用分号分隔）'}
-              style={{ fontFamily: 'Menlo, Consolas, monospace', fontSize: 12 }}
-            />
-          </div>
-          {importProgress && (
-            <div style={{ fontSize: 12, color: '#1677ff' }}>
-              分片导入中：{importProgress.done} / {importProgress.total} 片
-            </div>
-          )}
-          {importResult && (
-            <div style={{ border: '1px solid var(--line)', borderRadius: 6, padding: 10 }}>
-              <Space wrap>
-                <Tag color="green">执行 {importResult.executed} 条</Tag>
-                {importResult.failed != null && <Tag color="red">失败 {importResult.failed} 条</Tag>}
-                {importResult.skipped != null && <Tag color="orange">跳过 {importResult.skipped} 条</Tag>}
-                {importResult.stopped && <Tag color="red">已中止（遇错即停）</Tag>}
-              </Space>
-              {importResult.errors?.length > 0 && (
-                <Collapse
-                  size="small"
-                  style={{ marginTop: 8 }}
-                  items={importResult.errors.map((e, i) => ({
-                    key: String(i),
-                    label: <span style={{ fontFamily: 'monospace' }}>#{e.index} {e.statement_head || '（无语句头）'}</span>,
-                    children: <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: 12 }}>{e.error}</pre>,
-                  }))}
-                />
-              )}
-            </div>
-          )}
-        </Space>
-      </Modal>
+        importFormat={importFormat}
+        onFormatChange={setImportFormat}
+        importMode={importMode}
+        onModeChange={setImportMode}
+        importTable={importTable}
+        onTableChange={setImportTable}
+        importText={importText}
+        onTextChange={setImportText}
+        importResult={importResult}
+        importProgress={importProgress}
+      />
 
-      {/* 导出弹窗 */}
-      <Modal
-        title="导出数据库"
+      <ExportModal
         open={exportOpen}
         onOk={doExport}
         onCancel={() => setExportOpen(false)}
-        okText="导出"
         confirmLoading={exportLoading}
-        destroyOnClose
-      >
-        <Space direction="vertical" style={{ width: '100%' }} size={12}>
-          <div>
-            <div style={{ marginBottom: 6, fontSize: 13 }}>导出内容</div>
-            <Radio.Group value={exportMode} onChange={(e) => setExportMode(e.target.value)}>
-              <Radio.Button value="structure">仅结构</Radio.Button>
-              <Radio.Button value="data">仅数据</Radio.Button>
-              <Radio.Button value="both">结构 + 数据</Radio.Button>
-            </Radio.Group>
-          </div>
-          <div>
-            <div style={{ marginBottom: 6, fontSize: 13 }}>选择库（多选）</div>
-            <Select
-              mode="multiple"
-              style={{ width: '100%' }}
-              placeholder="选择要导出的库"
-              value={exportDbs}
-              onChange={(v) => setExportDbs(v)}
-              options={dbList.map((d) => ({ label: d, value: d }))}
-            />
-          </div>
-        </Space>
-      </Modal>
+        exportMode={exportMode}
+        onModeChange={setExportMode}
+        exportDbs={exportDbs}
+        onDbsChange={setExportDbs}
+        dbList={dbList}
+      />
 
-      {/* 备份弹窗 */}
-      <Modal
-        title="备份数据库"
+      <BackupModal
         open={backupOpen}
         onOk={doBackup}
         onCancel={() => setBackupOpen(false)}
-        okText="备份下载"
         confirmLoading={backupLoading}
-        destroyOnClose
-      >
-        <Space direction="vertical" style={{ width: '100%' }} size={12}>
-          <div>
-            <div style={{ marginBottom: 6, fontSize: 13 }}>选择库（多选）</div>
-            <Select
-              mode="multiple"
-              style={{ width: '100%' }}
-              placeholder="选择要备份的库"
-              value={backupDbs}
-              onChange={(v) => setBackupDbs(v)}
-              options={dbList.map((d) => ({ label: d, value: d }))}
-            />
-          </div>
-          <Radio.Group value={backupSchemaOnly ? 'schema' : 'full'} onChange={(e) => setBackupSchemaOnly(e.target.value === 'schema')}>
-            <Radio value="full">完整备份（结构 + 数据）</Radio>
-            <Radio value="schema">仅结构</Radio>
-          </Radio.Group>
-        </Space>
-      </Modal>
+        backupDbs={backupDbs}
+        onDbsChange={setBackupDbs}
+        backupSchemaOnly={backupSchemaOnly}
+        onSchemaChange={setBackupSchemaOnly}
+        dbList={dbList}
+      />
 
-      {/* 提交审核弹窗（命中审核策略） */}
-      <Modal
-        title="提交审核"
+      <ApprovalModal
         open={approvalOpen}
         onOk={submitApproval}
         onCancel={() => { setApprovalOpen(false); approvalPayloadRef.current = null }}
-        okText="提交审核"
         confirmLoading={approvalLoading}
-        width={640}
-        destroyOnClose
-      >
-        <Space direction="vertical" style={{ width: '100%' }} size={12}>
-          <div>
-            <span style={{ marginRight: 8, fontSize: 13 }}>操作类别：</span>
-            {approvalKind && (
-              <Tag color={(approvalKindMeta[approvalKind] || {}).color}>
-                {(approvalKindMeta[approvalKind] || {}).label || approvalKind}
-              </Tag>
-            )}
-          </div>
-          <div>
-            <div style={{ marginBottom: 6, fontSize: 13 }}>{approvalKind === 'export' ? '导出范围' : 'SQL 预览'}</div>
-            <Input.TextArea
-              value={approvalPreview}
-              readOnly
-              autoSize={{ minRows: 4, maxRows: 10 }}
-              style={{ fontFamily: 'Menlo, Consolas, monospace', fontSize: 12 }}
-            />
-          </div>
-          <div>
-            <div style={{ marginBottom: 6, fontSize: 13 }}>执行方式</div>
-            <Radio.Group value={approvalMode} onChange={(e) => setApprovalMode(e.target.value)}>
-              <Radio.Button value="immediate">立即执行（审批通过后）</Radio.Button>
-              <Radio.Button value="scheduled">定时执行</Radio.Button>
-            </Radio.Group>
-            {approvalMode === 'scheduled' && (
-              <DatePicker
-                showTime
-                format="YYYY-MM-DD HH:mm"
-                style={{ width: 200, marginLeft: 8 }}
-                value={approvalTime}
-                onChange={setApprovalTime}
-                placeholder="选择执行时间"
-              />
-            )}
-          </div>
-        </Space>
-      </Modal>
+        approvalKind={approvalKind}
+        approvalPreview={approvalPreview}
+        approvalMode={approvalMode}
+        onModeChange={setApprovalMode}
+        approvalTime={approvalTime}
+        onTimeChange={setApprovalTime}
+      />
 
       {/* 表结构设计器 */}
       {cur && selObj && (
@@ -1235,46 +961,25 @@ export default function SqlTerminal() {
         />
       )}
 
-      {/* 编辑库（字符集/排序规则） */}
-      <Modal
-        title={`编辑库：${dbEditName || '-'}`}
+      <EditDbModal
         open={dbEditOpen}
         onOk={saveDbEdit}
         onCancel={() => setDbEditOpen(false)}
-        okText="保存"
         confirmLoading={dbEditSaving}
-        destroyOnClose
-      >
-        <Space direction="vertical" style={{ width: '100%' }} size={12}>
-          <div style={{ fontSize: 12, color: 'var(--faint)' }}>
-            只改库默认字符集/排序规则，不改已有表和字段（已建对象需单独处理）。
-          </div>
-          <div>
-            <div style={{ marginBottom: 6, fontSize: 13 }}>字符集</div>
-            <Input value={dbEditCharset} disabled={dbEditLoading}
-              onChange={(e) => setDbEditCharset(e.target.value)} placeholder="utf8mb4" style={{ width: 240 }} />
-          </div>
-          <div>
-            <div style={{ marginBottom: 6, fontSize: 13 }}>排序规则</div>
-            <Input value={dbEditCollation} disabled={dbEditLoading}
-              onChange={(e) => setDbEditCollation(e.target.value)} placeholder="utf8mb4_unicode_ci" style={{ width: 280 }} />
-          </div>
-        </Space>
-      </Modal>
+        dbEditName={dbEditName}
+        dbEditCharset={dbEditCharset}
+        onCharsetChange={setDbEditCharset}
+        dbEditCollation={dbEditCollation}
+        onCollationChange={setDbEditCollation}
+        dbEditLoading={dbEditLoading}
+      />
 
-      {/* DDL 查看弹窗 */}
-      <Modal
-        title={`结构 DDL：${ddlTitle}`}
+      <DdlModal
         open={ddlOpen}
-        onCancel={() => setDdlOpen(false)}
-        footer={<Button onClick={() => setDdlOpen(false)}>关闭</Button>}
-        width={760}
-      >
-        <pre style={{
-          margin: 0, maxHeight: '60vh', overflow: 'auto', background: 'var(--bg-soft)',
-          padding: 12, borderRadius: 6, fontFamily: 'Menlo, Consolas, monospace', fontSize: 12, whiteSpace: 'pre-wrap',
-        }}>{ddlText}</pre>
-      </Modal>
+        onClose={() => setDdlOpen(false)}
+        ddlTitle={ddlTitle}
+        ddlText={ddlText}
+      />
     </div>
   )
 }
