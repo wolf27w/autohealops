@@ -82,7 +82,6 @@ export default function ClusterLayout() {
   // 左栏结构按 R35 §2.1（2026-11-13 定稿）：概览 / K8s 节点 / 应用负载 / 配置 / 存储 / 资源治理 / 巡检与诊断
   const items = [
     { key: 'overview', label: '概览', onClick: () => navigate(base) },
-    { key: 'status', label: '集群状态', onClick: () => navigate(`${base}/status`) },
     ...(viewMode === 'project' ? [] : [{ key: 'nodes', label: 'K8s 节点', onClick: () => navigate(`${base}/nodes`) }]),
     {
       key: 'app',
