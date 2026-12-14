@@ -49,6 +49,23 @@ async def search_logs(cluster_name: str = "", namespace: str = "", pod: str = ""
                 return {"code": 403, "message": "无权限访问该日志源", "data": None}
             if not await check_cluster_permission(user, src.cluster_id, namespace, "read"):
                 return {"code": 403, "message": "无权限访问该日志源", "data": None}
+        else:
+            # 2026-12-14（A4）：非 admin 只传 cluster_id 时，必须收敛到**该集群绑定的日志源**。
+            # 否则 es_client 会把 log_source_id=None 回退到 is_default 源 / 全局 system_settings ES，
+            # 有 A 集群权限的人就能借全局 ES 读别集群日志。
+            from sqlalchemy import select
+
+            from app.models import LogSource
+            async with async_session() as session:
+                src = (await session.execute(
+                    select(LogSource).where(
+                        LogSource.enabled.is_(True),
+                        LogSource.cluster_id == cluster_id,
+                    ).order_by(LogSource.is_default.desc(), LogSource.id.asc()).limit(1)
+                )).scalars().first()
+            if src is None:
+                return {"code": 403, "message": "请指定日志源", "data": None}
+            log_source_id = int(src.id)
     try:
         res = await es_client.search_logs_result(namespace, pod, tail, log_source_id=log_source_id, index=index)
         logs, err = res.get("logs", ""), res.get("error", "")
