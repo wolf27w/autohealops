@@ -51,8 +51,6 @@ export const ROUTES: RouteMeta[] = [
 
   // 诊断与自愈
   { path: '/diagnose/insights', label: '诊断中心', icon: 'NodeIndexOutlined', group: 'g-diagnose' },
-  { path: '/runs', label: '诊断记录', icon: 'HistoryOutlined', group: 'g-diagnose' },
-  { path: '/diagnose/quality', label: '诊断质量', icon: 'LineChartOutlined', group: 'g-diagnose' },
   { path: '/ai-usage', label: 'AI 用量', icon: 'BarChartOutlined', group: 'g-diagnose' },
   { path: '/diagnose/automation', label: '自愈策略', icon: 'ControlOutlined', group: 'g-diagnose', minRole: 'admin' },
 
@@ -96,7 +94,6 @@ export const LEGACY_PROJECT_NAV: RouteLeaf[] = [
   { path: '/alerts/handling', label: '告警监控', icon: 'AlertOutlined' },
   { path: '/logs/query', label: '日志查询', icon: 'FileSearchOutlined' },
   { path: '/diagnose/insights', label: '诊断中心', icon: 'MedicineBoxOutlined' },
-  { path: '/diagnose/quality', label: '诊断质量', icon: 'LineChartOutlined' },
   { path: '/ai-usage', label: 'AI 用量', icon: 'BarChartOutlined' },
   { path: '/approvals', label: '工单与审批', icon: 'AuditOutlined' },
   { path: '/alerts/on-duty', label: '排班管理', icon: 'CalendarOutlined' },

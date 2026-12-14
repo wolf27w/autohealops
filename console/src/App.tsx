@@ -53,7 +53,6 @@ const DbDetail = lazy(() => import('./pages/DbDetail'))
 const SqlTerminal = lazy(() => import('./pages/SqlTerminal'))
 // 告警监控
 const AlertHandling = lazy(() => import('./pages/AlertHandling'))
-const Tickets = lazy(() => import('./pages/Tickets'))
 const AlertRulesHub = lazy(() => import('./pages/AlertRulesHub'))
 const AlertSilences = lazy(() => import('./pages/AlertSilences'))
 const NotificationCenter = lazy(() => import('./pages/NotificationCenter'))
@@ -221,7 +220,6 @@ const REGISTERED_NAV_PATHS = new Set([
   '/dashboard',
   '/logs/query',
   '/projects/members',
-  '/diagnose/quality',
   '/ai-usage',
   '/clusters',
   '/resources/hosts',
@@ -240,7 +238,6 @@ const REGISTERED_NAV_PATHS = new Set([
   '/diagnose/release',
   '/code-security',
   '/diagnose/insights',
-  '/runs',
   '/platform/projects',
   '/platform/users',
   '/platform/access-matrix',
@@ -306,17 +303,14 @@ export default function App() {
           <Route path="resources/db-sync" element={guardProject('/resources/db-sync', <DbSync />)} />
           <Route path="resources/vm-apps" element={guardProject('/resources/vm-apps', <VmApps />)} />
           <Route path="alerts/handling" element={<AlertHandling />} />
-          <Route path="alerts/tickets" element={<Tickets />} />
           <Route path="alerts/on-duty" element={<OnDuty />} />
           <Route path="logs/query" element={guardProject('/logs/query', <LogQuery />)} />
           <Route path="diagnose/insights" element={<DiagnoseInsights />} />
-          <Route path="diagnose/quality" element={<DiagnosisQuality />} />
           <Route path="diagnose/release" element={<ReleaseHistory />} />
           <Route path="ai-usage" element={<AIUsage />} />
           <Route path="approvals" element={<ApprovalHub />} />
           <Route path="code-security" element={guardProject('/code-security', <CodeSecurity />)} />
           <Route path="projects/members" element={guardProject('/projects/members', <ProjectMembers />)} />
-          <Route path="runs" element={<Runs />} />
           <Route path="runs/:id" element={<RunDetail />} />
         </Route>
         {/* 日志查询（2026-12-12）：平台/项目视图共用 */}
@@ -324,7 +318,6 @@ export default function App() {
         {/* 项目成员管理（项目管理员） */}
         <Route path="projects/members" element={guardProject('/projects/members', <ProjectMembers />)} />
         <Route path="workbench" element={<Navigate to="/approvals" replace />} />
-        <Route path="diagnose/quality" element={<DiagnosisQuality />} />
         <Route path="ai-usage" element={<AIUsage />} />
 
         {/* ===== 资源中心 ===== */}
@@ -340,17 +333,15 @@ export default function App() {
 
         {/* ===== 告警监控 ===== */}
         <Route path="alerts/handling" element={<AlertHandling />} />
-        <Route path="alerts/tickets" element={<Tickets />} />
         <Route path="alerts/policies" element={guard('/alerts/policies', <AlertRulesHub />)} />
         <Route path="alerts/silences" element={<Navigate to="/alerts/policies?tab=silences" replace />} />
         <Route path="alerts/on-duty" element={<OnDuty />} />
         <Route path="alerts/sources" element={guard('/alerts/sources', <LogSources />)} />
 
         {/* ===== 诊断与自愈 ===== */}
-        <Route path="runs" element={<Runs />} />
         <Route path="runs/:id" element={<RunDetail />} />
-        {/* R7：应用诊断助手已下线，旧入口重定向到故障处理 */}
-        <Route path="diagnose/agent" element={<Navigate to="/runs" replace />} />
+        {/* R7：应用诊断助手已下线，旧入口重定向到诊断中心 */}
+        <Route path="diagnose/agent" element={<Navigate to="/diagnose/insights?tab=runs" replace />} />
         <Route path="approvals" element={<ApprovalHub />} />
         <Route path="diagnose/strategy" element={<Navigate to="/approvals?tab=rules" replace />} />
         <Route path="diagnose/approvals" element={<Navigate to="/approvals?tab=center" replace />} />

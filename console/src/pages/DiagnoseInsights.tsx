@@ -6,6 +6,7 @@ import Runs from './Runs'
 import AgentTrace from './AgentTrace'
 import TimelinePage from './TimelinePage'
 import AgentEval from './AgentEval'
+import DiagnosisQuality from './DiagnosisQuality'
 import { isAdmin } from '../utils/auth'
 import { useProject } from '../components/ProjectContext'
 
@@ -42,7 +43,19 @@ export default function DiagnoseInsights() {
     { key: 'trace', label: 'Agent 诊断轨迹', children: <AgentTrace /> },
     { key: 'timeline', label: '对象时间线', children: <TimelinePage /> },
     ...(admin
-      ? [{ key: 'quality', label: '诊断质量与复盘', children: <AgentEval /> }]
+      ? [{
+          key: 'quality',
+          label: '诊断质量',
+          children: (
+            <Tabs
+              defaultActiveKey="eval"
+              items={[
+                { key: 'eval', label: '质量评估与复盘', children: <AgentEval /> },
+                { key: 'board', label: '质量看板', children: <DiagnosisQuality /> },
+              ]}
+            />
+          ),
+        }]
       : []),
   ]
 
