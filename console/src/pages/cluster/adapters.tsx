@@ -9,7 +9,6 @@ import ServicesList from './ServicesList'
 import IngressList from './IngressList'
 import StorageConfig from './StorageConfig'
 import ClusterInspection from './ClusterInspection'
-import ClusterMonitoring from './ClusterMonitoring'
 import GovernancePage from './GovernancePage'
 import ServiceAccountsPage from './ServiceAccountsPage'
 
@@ -73,10 +72,6 @@ export function ConfigsRoute() {
 
 export function InspectionRoute() {
   return <ClusterInspection clusterId={useClusterId()} />
-}
-
-export function MonitoringRoute() {
-  return <ClusterMonitoring clusterId={useClusterId()} />
 }
 
 export function GovernanceRoute() {
