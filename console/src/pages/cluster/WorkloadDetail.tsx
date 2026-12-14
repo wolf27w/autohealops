@@ -504,32 +504,30 @@ export default function WorkloadDetail() {
             <span style={{ fontSize: 12, color: '#999', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{clusterName ? `${clusterName} / ` : ''}{namespace}</span>
           </Space>
           <Space wrap style={{ width: isMobile ? '100%' : undefined }}>
-            <Button onClick={() => setAggLogsOpen(true)}>聚合日志</Button>
-            {canOperate && (
-              <Button onClick={() => setWlEdit({ clusterId, kind, namespace, name, create: false, initialValues: editValues, existingYaml: yaml })}>编辑设置</Button>
-            )}
-            {canOperate && (
-              <Dropdown trigger={['click']} menu={{
-                items: [
-                  { key: 'yaml', label: '编辑 YAML（高级）' },
-                  ...(scalable ? [{ key: 'scale', label: '变更副本' }] : []),
-                  ...(restartable ? [{ key: 'restart', label: '滚动重启' }] : []),
-                  ...(canManage ? [
-                    { type: 'divider' as const },
-                    { key: 'delete', label: '删除', danger: true },
-                  ] : []),
-                ],
-                onClick: ({ key: k }) => {
-                  if (k === 'yaml') setWlYaml({ clusterId, kind, namespace, name })
-                  else if (k === 'scale') { setScaleVal(desired); setScaleOpen(true) }
-                  else if (k === 'restart') {
-                    Modal.confirm({ title: '触发滚动重启？', onOk: handleRollout })
-                  } else if (k === 'delete') handleDelete()
-                },
-              }}>
-                <Button>更多 <DownOutlined /></Button>
-              </Dropdown>
-            )}
+            <Dropdown trigger={['click']} menu={{
+              items: [
+                { key: 'logs', label: '聚合日志' },
+                ...(canOperate ? [{ key: 'edit', label: '编辑设置' }] : []),
+                ...(canOperate ? [{ key: 'yaml', label: '编辑 YAML（高级）' }] : []),
+                ...(scalable ? [{ key: 'scale', label: '变更副本' }] : []),
+                ...(restartable ? [{ key: 'restart', label: '滚动重启' }] : []),
+                ...(canManage ? [
+                  { type: 'divider' as const },
+                  { key: 'delete', label: '删除', danger: true },
+                ] : []),
+              ],
+              onClick: ({ key: k }) => {
+                if (k === 'logs') setAggLogsOpen(true)
+                else if (k === 'edit') setWlEdit({ clusterId, kind, namespace, name, create: false, initialValues: editValues, existingYaml: yaml })
+                else if (k === 'yaml') setWlYaml({ clusterId, kind, namespace, name })
+                else if (k === 'scale') { setScaleVal(desired); setScaleOpen(true) }
+                else if (k === 'restart') {
+                  Modal.confirm({ title: '触发滚动重启？', onOk: handleRollout })
+                } else if (k === 'delete') handleDelete()
+              },
+            }}>
+              <Button>操作 <DownOutlined /></Button>
+            </Dropdown>
             <Button icon={<ReloadOutlined />} onClick={load}>刷新</Button>
           </Space>
         </div>
