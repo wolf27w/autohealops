@@ -18,6 +18,7 @@ import PodLogStreamModal from '../../components/PodLogStreamModal'
 import TerminalModal from '../../components/TerminalModal'
 import JvmDiagModal from '../../components/JvmDiagModal'
 import { podStatusColor, podReadyText } from '../../utils/podStatus'
+import { usePolling } from '../../hooks/usePolling'
 
 const fmt = (v?: string) => (v ? String(v).slice(0, 19).replace('T', ' ') : '-')
 const podStatus = (p: ClusterPod) => p.status || p.phase || (p.ready ? 'Running' : 'Pending')
@@ -51,12 +52,8 @@ export default function PodsList({ clusterId }: { clusterId: number }) {
   // 首次 + 切换命名空间立即加载
   useEffect(() => { load() }, [clusterId, ns]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 5s 轮询
-  useEffect(() => {
-    const t = setInterval(load, 5000)
-    return () => clearInterval(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clusterId, ns])
+  // 5s 轮询（首拉由上面的 effect 负责）
+  usePolling(load, 5000, { immediate: false })
 
   // 具体命名空间时加载「已隔离 Pod」集合（「全部」无法按 ns 查，清空兜底）
   useEffect(() => {

@@ -24,6 +24,7 @@ import { parseYaml, yamlToValues, stringifyYaml, asMap, asStr, type YamlNode } f
 import ReleaseHistoryModal from '../../components/ReleaseHistoryModal'
 import ReleaseModal from '../../components/ReleaseModal'
 import { getReleaseBranches, batchTriggerRelease } from '../../services/api'
+import { usePolling } from '../../hooks/usePolling'
 
 interface ResourceItem {
   name: string
@@ -262,15 +263,12 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clusterId, kind])
 
-  // 5s 轮询刷新（组件卸载清理）
-  useEffect(() => {
-    const t = setInterval(() => {
-      getClusterDetail(clusterId)
-        .then((d) => setDetails(d as NamespaceDetail[]))
-        .catch(() => { /* 轮询失败不影响页面 */ })
-    }, 5000)
-    return () => clearInterval(t)
-  }, [clusterId, kind])
+  // 5s 轮询刷新（首拉由上面的 effect 负责，这里不立即执行）
+  usePolling(() => {
+    getClusterDetail(clusterId)
+      .then((d) => setDetails(d as NamespaceDetail[]))
+      .catch(() => { /* 轮询失败不影响页面 */ })
+  }, 5000, { immediate: false })
 
   // 切换命名空间/状态/搜索时重置分页
   useEffect(() => { setPage(1) }, [ns, searchText])

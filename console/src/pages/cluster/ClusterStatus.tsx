@@ -1,10 +1,11 @@
 // R39 集群状态（单集群行式总览）：一行一个 Deployment，状态列用容器方块表示就绪情况
 // 设计口径见 docs/BACKLOG-2026-11-13.md R39：不写「运行中」等文字，纯方块；绿块呼吸、红块常亮
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button, Card, Empty, Skeleton, Spin, Tag, Tooltip, message } from 'antd'
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { getCluster, getClusterDetail, getClusterPods, getNodes } from '../../services/api'
+import { usePolling } from '../../hooks/usePolling'
 
 interface DeploymentRow {
   namespace: string
@@ -40,7 +41,6 @@ export default function ClusterStatus() {
   const [nodeCount, setNodeCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [updatedAt, setUpdatedAt] = useState('')
-  const timerRef = useRef<number | null>(null)
 
   const load = useCallback(async () => {
     if (!clusterId) return
@@ -112,15 +112,8 @@ export default function ClusterStatus() {
 
   useEffect(() => { load() }, [load])
 
-  // 5s 轮询（页面隐藏时跳过）
-  useEffect(() => {
-    if (timerRef.current) window.clearInterval(timerRef.current)
-    timerRef.current = window.setInterval(() => {
-      if (document.hidden) return
-      load()
-    }, 5000)
-    return () => { if (timerRef.current) window.clearInterval(timerRef.current) }
-  }, [load])
+  // 5s 轮询（首拉由上面的 effect 负责；页面隐藏时由 hook 跳过）
+  usePolling(load, 5000, { immediate: false })
 
   const stats = useMemo(() => {
     const nsSet = new Set(rows.map((r) => r.namespace))

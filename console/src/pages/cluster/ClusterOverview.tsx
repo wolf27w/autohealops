@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Card, Col, Row, Statistic, Tag, Typography, Progress, Spin } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import { getCluster, getNodes, getResourceOverview, getClusterDetail, getMiscResources, type K8sNode } from '../../services/api'
+import { usePolling } from '../../hooks/usePolling'
 
 interface NSRow {
   namespace: string
@@ -76,14 +77,15 @@ export default function ClusterOverview({ clusterId }: { clusterId: number }) {
       .then((m) => { if (alive) setMisc((m || {}) as never) })
       .catch(() => { /* 计数拿不到不影响主视图 */ })
 
-    // 节点/快照 10s 刷新
-    // 页面不可见时跳过轮询（避免后台标签页持续打远端集群）
-    const t = setInterval(() => {
-      if (document.hidden) return
-      getNodes(clusterId).then((v) => setNodes((v || []) as K8sNode[])).catch(() => {})
-    }, 10000)
-    return () => { alive = false; clearInterval(t) }
+    return () => { alive = false }
   }, [clusterId])
+
+  // 节点 10s 刷新（页面不可见时由 hook 跳过，避免后台标签页持续打远端集群）
+  usePolling(
+    () => { getNodes(clusterId).then((v) => setNodes((v || []) as K8sNode[])).catch(() => {}) },
+    10000,
+    { immediate: false },
+  )
 
   const readyNodes = useMemo(() => nodes.filter((n) => n.ready === 'Ready').length, [nodes])
   const cpuTotal = parseCores(overview?.cpu_limit)

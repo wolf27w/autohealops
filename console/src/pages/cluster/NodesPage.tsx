@@ -10,6 +10,7 @@ import {
   batchNodes, getNodeBalancePlan,
 } from '../../services/api'
 import type { K8sNode, NodeDiagnosis, NodeTaint, ClusterPod, BalancePlan } from '../../services/api'
+import { usePolling } from '../../hooks/usePolling'
 
 const pctColor = (v?: number | null) => (!v && v !== 0) ? '#999' : v >= 85 ? '#ff4d4f' : v >= 70 ? '#faad14' : '#52c41a'
 
@@ -105,15 +106,13 @@ export default function NodesPage({ clusterId }: { clusterId: number }) {
       .finally(() => setLoading(false))
   }
 
-  // 首拉 + 10s 轮询（轮询静默，页面不可见时跳过）
+  // 首拉（需要遮罩）
   useEffect(() => {
     load(true)
-    const t = setInterval(() => {
-      if (document.hidden) return
-      load(false)
-    }, 10000)
-    return () => clearInterval(t)
   }, [clusterId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 10s 轮询（静默刷新；页面不可见时由 hook 跳过）
+  usePolling(() => load(false), 10000, { immediate: false })
 
   const togglePods = async (nodeName: string) => {
     if (expandedKeys.includes(nodeName)) {
