@@ -76,7 +76,7 @@ export const ROUTES: RouteMeta[] = [
   { path: '/platform/projects', label: '项目管理', icon: 'ApartmentOutlined', group: 'g-platform', minRole: 'admin' },
   { path: '/platform/users', label: '用户与权限', icon: 'UserOutlined', group: 'g-platform', minRole: 'admin' },
   { path: '/platform/access-matrix', label: '权限矩阵', icon: 'TeamOutlined', group: 'g-platform', minRole: 'admin' },
-  { path: '/platform/ai', label: 'AI 配置与知识库', icon: 'RobotOutlined', group: 'g-platform', minRole: 'admin' },
+  { path: '/platform/ai', label: 'AI 配置与知识库', icon: 'RobotOutlined', group: 'g-diagnose', minRole: 'admin' },
   { path: '/platform/notifications', label: '通知配置', icon: 'NotificationOutlined', group: 'g-platform', minRole: 'admin' },
   { path: '/platform/audit', label: '审计日志', icon: 'AuditOutlined', group: 'g-platform', minRole: 'admin' },
   { path: '/platform/settings', label: '系统设置', icon: 'SettingOutlined', group: 'g-platform', minRole: 'admin' },
