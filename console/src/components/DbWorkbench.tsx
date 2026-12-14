@@ -2,27 +2,20 @@
 // 直接嵌在「诊断中心 → 数据库管理」tab 里，不再是弹窗。
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
-import { Button, Input, List, Tag, Space, Table, Empty, Popconfirm, Tooltip, Switch, Modal, Form, message, Tabs, Alert } from 'antd'
-import { PlusOutlined, PlayCircleOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, DownloadOutlined, ThunderboltOutlined, ClockCircleOutlined, TableOutlined, EyeOutlined, FunctionOutlined, FieldTimeOutlined, ExportOutlined, ImportOutlined } from '@ant-design/icons'
+import { Button, Input, Tag, Space, Empty, Popconfirm, Tooltip, Switch, Modal, Form, message, Tabs, Alert } from 'antd'
+import { PlayCircleOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, DownloadOutlined, ThunderboltOutlined, ClockCircleOutlined, ExportOutlined, ImportOutlined } from '@ant-design/icons'
 import { useSqlSuggest, keywordsFor, MIRROR_STYLE } from './useSqlSuggest'
 import { quoteIdent, supportsCapability } from '../utils/dbCapabilities'
 import ResultGrid from './db/ResultGrid'
 import { testDBConnection, listDbGroups, createDbGroup, renameDbGroup, deleteDbGroup, type DbGroupRow, execDBConnection, queryDBConnection, downloadDBQuery, getDBSchema, listSqlTasks, createSqlTask, updateSqlTask, deleteSqlTask, runSqlTask, getSqlTaskCounts, getObjectDDL, exportDBObjects, importDBObjects, type SqlTaskRow } from '../services/api'
+import { EMPTY_SCHEMA } from './db/workbenchTypes'
+import type { ConsoleConn, SchemaData } from './db/workbenchTypes'
+import { isReadStmt, splitStatements } from './db/sqlSplit'
+import InstanceList from './db/InstanceList'
+import ObjectTree from './db/ObjectTree'
+import SqlTasksModal from './db/SqlTasksModal'
 
-export interface ConsoleConn {
-  id: number
-  name: string
-  db_type?: string
-  database?: string
-  group_name?: string
-  host?: string
-  port?: number
-  source?: string
-  status?: string
-  cluster_id?: number | null
-  collect_enabled?: boolean
-  inspect_enabled?: boolean
-}
+export type { ConsoleConn } from './db/workbenchTypes'
 
 interface Props {
   conns: ConsoleConn[]
@@ -44,18 +37,6 @@ interface Props {
 
 type Result = { columns?: string[]; rows?: unknown[][]; truncated?: boolean; affected_rows?: number }
 
-interface SchemaData {
-  databases: string[]
-  tables: { db: string; name: string }[]
-  views: { db: string; name: string }[]
-  routines: { db: string; name: string; type: string }[]
-  events: { db: string; name: string; extra?: string }[]
-}
-const EMPTY_SCHEMA: SchemaData = { databases: [], tables: [], views: [], routines: [], events: [] }
-
-
-const READ_HEADS = new Set(['select', 'show', 'desc', 'describe', 'explain', 'with'])
-
 export default function DbWorkbench({
   conns, selectedId, onSelect, onAdd, onDiagnose, onTest, onCollect, onEdit, onDelete,
   onToggleCollect, onToggleInspect, onReload, hideSidebar, autoConnect,
@@ -69,8 +50,7 @@ export default function DbWorkbench({
   const isAgent = (cur?.source || 'direct') === 'agent'
   // 直连库也支持平台执行（平台存账密，直接连库）；支持 mysql / pg / oracle
   const canSql = !!cur && (isAgent || ['mysql', 'pg', 'oracle'].includes((cur.db_type || 'mysql').toLowerCase()))
-  const head = useMemo(() => (sql.trim().split(/\s+/)[0] || '').toLowerCase(), [sql])
-  const isRead = READ_HEADS.has(head)
+  const isRead = isReadStmt(sql)
   const filtered = useMemo(() => {
     const k = kw.trim().toLowerCase()
     return k ? conns.filter((c) => `${c.name} ${c.database || ''} ${c.db_type || ''}`.toLowerCase().includes(k)) : conns
@@ -85,7 +65,6 @@ export default function DbWorkbench({
   const [selLen, setSelLen] = useState(0)
   // 连接状态（会话内）：默认断开，点「连接」后建立；切换实例不影响已连接的库
   const [connState, setConnState] = useState<Record<number, 'off' | 'connecting' | 'on' | 'failed'>>({})
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ table: true, view: true })
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({})
   const [dbGroups, setDbGroups] = useState<DbGroupRow[]>([])
   const [groupModal, setGroupModal] = useState<{ open: boolean; mode: 'create' | 'rename'; id?: number; name: string }>({ open: false, mode: 'create', name: '' })
@@ -153,14 +132,6 @@ export default function DbWorkbench({
     return out
   }, [dbGroups, groupedConns])
 
-  const groups = useMemo(() => ([
-    { key: 'table', label: '表', kind: 'table', items: schema.tables.map((t) => ({ name: t.name })) },
-    { key: 'view', label: '视图', kind: 'view', items: schema.views.map((t) => ({ name: t.name })) },
-    { key: 'function', label: '函数', kind: 'function', items: schema.routines.filter((r) => (r.type || '').toUpperCase() === 'FUNCTION').map((r) => ({ name: r.name })) },
-    { key: 'procedure', label: '存储过程', kind: 'procedure', items: schema.routines.filter((r) => (r.type || '').toUpperCase() === 'PROCEDURE').map((r) => ({ name: r.name })) },
-    { key: 'event', label: '事件', kind: 'event', items: schema.events.map((e) => ({ name: e.name })) },
-  ]), [schema])
-
   // 补全应用后的回填：更新 SQL + 光标 + 清选中提示
   const appliedSugg = (next: string, caret: number) => {
     setSql(next)
@@ -183,30 +154,6 @@ export default function DbWorkbench({
     }
     return { text: sql, selected: false }
   }
-
-  // 按分号拆分（忽略引号/反引号内的分号）；没有以分号结尾的尾巴视为缺少结尾。
-  // Oracle：`/` 单独成行也是语句结束符（SQL*Plus），结尾单独一个 `/` 不算「缺结尾」。
-  const splitStatements = (text: string, dbType?: string): { list: string[]; missingEnd: boolean } => {
-    const list: string[] = []
-    let cur = ''
-    let quote: string | null = null
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i]
-      if (quote) {
-        cur += ch
-        if (ch === quote && text[i - 1] !== '\\') quote = null
-        continue
-      }
-      if (ch === "'" || ch === '"' || ch === '`') { quote = ch; cur += ch; continue }
-      if (ch === ';') { if (cur.trim()) list.push(cur.trim()); cur = ''; continue }
-      cur += ch
-    }
-    let rest = cur.trim()
-    if ((dbType || '').toLowerCase() === 'oracle' && rest === '/') rest = ''
-    return { list, missingEnd: !!rest }
-  }
-
-  const isReadStmt = (st: string) => READ_HEADS.has((st.trim().split(/\s+/)[0] || '').toLowerCase())
 
   // 执行全部（没选中时）；有选中只执行选中那段
   const run = async () => {
@@ -447,158 +394,55 @@ export default function DbWorkbench({
     try { await deleteSqlTask(cur.id, t.id); await refreshTasks(); await refreshCounts() } catch { /* ignore */ }
   }
 
+  // 子组件回调收口
+  const onSelectConn = (id: number) => { onSelect(id); reset() }
+  const onAddGroup = () => setGroupModal({ open: true, mode: 'create', name: '' })
+  const onRenameGroup = (g: DbGroupRow) => setGroupModal({ open: true, mode: 'rename', id: g.id, name: g.name })
+  const onToggleClosed = (name: string) => setClosedGroups((m) => ({ ...m, [name]: !m[name] }))
+  const onOpenTasksConn = (cid: number) => { onSelect(cid); openTasks(cid) }
+  const onToggleConnect = (c: ConsoleConn) => {
+    onSelect(c.id)
+    if (connState[c.id] === 'on') disconnect(c)
+    else connect(c)
+  }
+  const onCancelEdit = () => {
+    setEditTaskId(null)
+    taskForm.resetFields()
+    taskForm.setFieldsValue({ cron_expression: '0 9 1 * *', is_enabled: true, recipients: '' })
+  }
+
   return (
     <div style={{ display: 'flex', gap: 12, height: 'calc(100vh - 250px)', minHeight: 460 }}>
-      {!hideSidebar && (<>
-      {/* 左：实例列表 */}
-      <div style={{ width: 280, flex: '0 0 280px', display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--line)', paddingRight: 10 }}>
-        <Button type="primary" icon={<PlusOutlined />} block style={{ marginBottom: 8 }} onClick={onAdd}>添加数据库连接</Button>
-        <Space.Compact style={{ width: '100%', marginBottom: 8 }}>
-          <Input.Search size="small" allowClear placeholder="搜索实例 / 库" value={kw}
-            onChange={(e) => setKw(e.target.value)} style={{ flex: 1 }} />
-          <Button size="small" onClick={() => setGroupModal({ open: true, mode: 'create', name: '' })}>＋分组</Button>
-        </Space.Compact>
-        <div style={{ flex: 1, overflow: 'auto' }}>
-          {filtered.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据库" /> : (
-            <>
-            {renderGroups.map(([gname, items]) => {
-              const collapsed = !!closedGroups[gname]
-              return (
-                <div key={gname} style={{ marginBottom: 6 }}>
-                  <div
-                    onClick={() => setClosedGroups((m) => ({ ...m, [gname]: !collapsed }))}
-                    style={{ cursor: 'pointer', fontSize: 11, color: 'var(--faint)', padding: '2px 4px', userSelect: 'none' }}
-                  >
-                    {collapsed ? '▸' : '▾'} {gname}（{items.length}）
-                    {gname !== '未分组' && (() => {
-                      const g = dbGroups.find((x) => x.name === gname)
-                      return g ? (
-                        <span style={{ marginLeft: 6 }}>
-                          <EditOutlined style={{ fontSize: 11, marginRight: 6 }}
-                            onClick={(e) => { e.stopPropagation(); setGroupModal({ open: true, mode: 'rename', id: g.id, name: g.name }) }} />
-                          <Popconfirm title={`删除分组「${g.name}」？组内实例移到未分组`} onConfirm={(e) => { e?.stopPropagation(); removeGroup(g) }}>
-                            <DeleteOutlined style={{ fontSize: 11 }} onClick={(e) => e.stopPropagation()} />
-                          </Popconfirm>
-                        </span>
-                      ) : null
-                    })()}
-                  </div>
-                  {!collapsed && items.map((c) => {
-                    const active = c.id === selectedId
-                    const agent = (c.source || 'direct') === 'agent'
-                    return (
-                      <div
-                        key={c.id}
-                        onClick={() => { onSelect(c.id); reset() }}
-                        style={{
-                          padding: '5px 6px', borderRadius: 6, cursor: 'pointer', marginBottom: 2,
-                          background: active ? 'rgba(22,119,255,0.1)' : 'transparent',
-                          border: active ? '1px solid #91caff' : '1px solid transparent',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                          <span style={{
-                            width: 7, height: 7, borderRadius: 4, flex: '0 0 7px',
-                            background: connState[c.id] === 'on' ? '#52c41a'
-                              : connState[c.id] === 'failed' ? '#ff4d4f'
-                              : connState[c.id] === 'connecting' ? '#faad14' : 'var(--line-2)',
-                          }} />
-                          <span style={{ fontWeight: active ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={c.name}>
-                            {c.name}
-                          </span>
-                          <span style={{ flex: 1 }} />
-                          <Tooltip title="定时任务">
-                            <ClockCircleOutlined
-                              style={{ fontSize: 12, color: (counts[c.id] || 0) > 0 ? '#1677ff' : 'var(--faint)' }}
-                              onClick={(e) => { e.stopPropagation(); onSelect(c.id); openTasks(c.id) }}
-                            />
-                          </Tooltip>
-                          <Button
-                            size="small"
-                            type={connState[c.id] === 'on' ? 'default' : 'primary'}
-                            loading={connState[c.id] === 'connecting'}
-                            style={{ height: 20, padding: '0 6px', fontSize: 11 }}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onSelect(c.id)
-                              if (connState[c.id] === 'on') disconnect(c)
-                              else connect(c)
-                            }}
-                          >
-                            {connState[c.id] === 'on' ? '断开' : '连接'}
-                          </Button>
-                        </div>
-                        <div style={{ fontSize: 11, color: 'var(--faint)', marginLeft: 12, display: 'flex', gap: 4, alignItems: 'center' }}>
-                          <Tag bordered={false} color={agent ? 'purple' : 'default'} style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>
-                            {agent ? `agent·${c.cluster_id ?? '-'}` : '直连'}
-                          </Tag>
-                          <span>{c.db_type}</span>
-                          {(counts[c.id] || 0) > 0 && (
-                            <Tag color="blue" style={{ fontSize: 10, lineHeight: '16px' }}>任务 {counts[c.id]}</Tag>
-                          )}
-                          {c.status === 'removed' && <Tag color="red" style={{ fontSize: 10, lineHeight: '16px' }}>已下线</Tag>}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              )
-            })}
-            </>
-          )}
-        </div>
-      </div>
-      </>)}
+      {!hideSidebar && (
+        <InstanceList
+          kw={kw}
+          onKwChange={setKw}
+          onAdd={onAdd}
+          onAddGroup={onAddGroup}
+          filtered={filtered}
+          renderGroups={renderGroups}
+          closedGroups={closedGroups}
+          onToggleGroup={onToggleClosed}
+          dbGroups={dbGroups}
+          onRenameGroup={onRenameGroup}
+          onRemoveGroup={removeGroup}
+          selectedId={selectedId}
+          onSelectConn={onSelectConn}
+          connState={connState}
+          counts={counts}
+          onOpenTasks={onOpenTasksConn}
+          onToggleConnect={onToggleConnect}
+        />
+      )}
 
       {/* 中：对象树（表/视图/函数/存储过程/事件） */}
-      <div style={{ width: 210, flex: '0 0 210px', borderRight: '1px solid var(--line)', paddingRight: 8, overflow: 'auto' }}>
-        {!cur ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="选择实例" />
-          : connState[cur.id] !== 'on' ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未连接" />
-          : (
-          <>
-            <div style={{ fontSize: 11, color: 'var(--faint)', marginBottom: 4 }}>
-              {cur.database || '-'} · {schema.tables.length} 表 / {schema.views.length} 视图
-            </div>
-            {groups.map((g) => (
-              <div key={g.key} style={{ marginBottom: 4 }}>
-                <div
-                  onClick={() => setOpenGroups((m) => ({ ...m, [g.key]: !m[g.key] }))}
-                  style={{ cursor: 'pointer', fontSize: 12, fontWeight: 600, padding: '3px 2px', color: 'var(--muted)' }}
-                >
-                  {openGroups[g.key] ? '▾' : '▸'} {g.label}（{g.items.length}）
-                </div>
-                {openGroups[g.key] && g.items.map((it) => (
-                  <div
-                    key={`${g.key}-${it.name}`}
-                    onClick={() => openObject(g.kind, it.name, (it as { db?: string }).db)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer',
-                      fontSize: 12, padding: '2px 4px 2px 12px', borderRadius: 4, color: 'var(--ink)',
-                    }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'var(--bg-soft)' }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'transparent' }}
-                  >
-                    {g.kind === 'table' ? <TableOutlined style={{ fontSize: 11, color: 'var(--faint)' }} />
-                      : g.kind === 'view' ? <EyeOutlined style={{ fontSize: 11, color: 'var(--faint)' }} />
-                      : g.kind === 'event' ? <FieldTimeOutlined style={{ fontSize: 11, color: 'var(--faint)' }} />
-                      : <FunctionOutlined style={{ fontSize: 11, color: 'var(--faint)' }} />}
-                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={it.name}>{it.name}</span>
-                    {g.kind === 'table' && (
-                      <Tooltip title="导出该表">
-                        <ExportOutlined style={{ fontSize: 11, color: 'var(--faint)' }}
-                          onClick={(e) => { e.stopPropagation(); doExportTable(it.name) }} />
-                      </Tooltip>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ))}
-            {schema.tables.length + schema.views.length === 0 && (
-              <div style={{ fontSize: 11, color: 'var(--faint)' }}>无对象（或直连库不支持）</div>
-            )}
-          </>
-        )}
-      </div>
+      <ObjectTree
+        cur={cur}
+        connState={connState}
+        schema={schema}
+        onOpenObject={openObject}
+        onExportTable={doExportTable}
+      />
 
       {/* 右：操作条 + SQL + 结果 */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -753,68 +597,19 @@ export default function DbWorkbench({
         />
       </Modal>
 
-      <Modal
-        title={`SQL 定时任务：${cur?.name || ''}`}
+      <SqlTasksModal
+        cur={cur}
         open={tasksOpen}
-        onCancel={() => setTasksOpen(false)}
-        footer={null}
-        width={860}
-      >
-        <Form form={taskForm} layout="inline" style={{ marginBottom: 10, rowGap: 8 }}>
-          <Form.Item name="name" label="名称" rules={[{ required: true, message: '必填' }]}>
-            <Input placeholder="如 月度订单报表" style={{ width: 170 }} />
-          </Form.Item>
-          <Form.Item name="cron_expression" label="Cron" rules={[{ required: true, message: '必填' }]}
-            tooltip="5 段：分 时 日 月 周。每月 1 号 9:00 = 0 9 1 * *">
-            <Input placeholder="0 9 1 * *" style={{ width: 120 }} />
-          </Form.Item>
-          <Form.Item name="recipients" label="收件邮箱" rules={[{ required: true, message: '必填' }]}
-            tooltip="多个用逗号分隔；也可填平台用户名（取其邮箱）">
-            <Input placeholder="a@x.com,b@y.com" style={{ width: 240 }} />
-          </Form.Item>
-          <Form.Item name="is_enabled" label="启用" valuePropName="checked"><Switch /></Form.Item>
-          <Form.Item>
-            <Space>
-              <Button type="primary" onClick={saveTask}>{editTaskId ? '保存修改' : '新建（用当前 SQL）'}</Button>
-              {editTaskId && <Button onClick={() => { setEditTaskId(null); taskForm.resetFields(); taskForm.setFieldsValue({ cron_expression: '0 9 1 * *', is_enabled: true, recipients: '' }) }}>取消编辑</Button>}
-            </Space>
-          </Form.Item>
-        </Form>
-
-        <Table
-          size="small"
-          rowKey="id"
-          dataSource={tasks}
-          pagination={false}
-          columns={[
-            { title: '名称', dataIndex: 'name' },
-            { title: 'Cron', dataIndex: 'cron_expression', width: 110 },
-            { title: '收件人', dataIndex: 'recipients', ellipsis: true },
-            { title: '上次执行', dataIndex: 'last_run_at', width: 150 },
-            {
-              title: '状态', dataIndex: 'last_status', width: 90,
-              render: (v: string) => <Tag color={v === 'success' ? 'green' : v === 'failed' ? 'red' : 'default'}>{v || '-'}</Tag>,
-            },
-            {
-              title: '操作', width: 230, render: (_: unknown, t: SqlTaskRow) => (
-                <Space size={4}>
-                  <Button size="small" onClick={() => startEditTask(t)}>编辑</Button>
-                  <Button size="small" type="primary" onClick={() => runTaskNow(t, false)}>立即执行</Button>
-                  <Button size="small" onClick={() => runTaskNow(t, true)}>测试</Button>
-                  <Popconfirm title="删除该任务？" onConfirm={() => removeTask(t)}>
-                    <Button size="small" danger>删除</Button>
-                  </Popconfirm>
-                </Space>
-              ),
-            },
-          ]}
-        />
-        <div style={{ marginTop: 8, fontSize: 12, color: 'var(--faint)' }}>
-          任务执行的是<b>当前编辑器里的全部 SQL</b>（保存时取当前内容，按分号拆分逐条执行）；
-          只允许只读语句；每条结果各一份 CSV 附件 + 邮件正文摘要。
-          平台需先配置 SMTP（系统设置 → 通知/邮件）。
-        </div>
-      </Modal>
+        onClose={() => setTasksOpen(false)}
+        taskForm={taskForm}
+        editTaskId={editTaskId}
+        tasks={tasks}
+        onSaveTask={saveTask}
+        onStartEditTask={startEditTask}
+        onCancelEdit={onCancelEdit}
+        onRunTaskNow={runTaskNow}
+        onRemoveTask={removeTask}
+      />
       </div>
     </div>
   )
