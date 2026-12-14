@@ -61,7 +61,7 @@ export const ROUTES: RouteMeta[] = [
   { path: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined', group: 'g-platform' },
   { path: '/platform/reports', label: '报表', icon: 'BarChartOutlined', group: 'g-ops' },
   { path: '/projects/members', label: '成员管理', icon: 'TeamOutlined', group: 'g-ops', minProjectRole: 'manager' },
-  { path: '/code-security', label: '代码与安全', icon: 'CodeOutlined', group: 'g-security', minProjectRole: 'manager' },
+  { path: '/code-security', label: '代码与安全', icon: 'CodeOutlined', group: 'g-security', minRole: 'admin' },
   { path: '/diagnose/tasks', label: '定时与批量任务', icon: 'ClockCircleOutlined', group: 'g-ops', minRole: 'admin' },
 
   // 资源池

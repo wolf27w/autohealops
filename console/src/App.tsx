@@ -309,7 +309,7 @@ export default function App() {
           <Route path="diagnose/release" element={<ReleaseHistory />} />
           <Route path="ai-usage" element={<AIUsage />} />
           <Route path="approvals" element={<ApprovalHub />} />
-          <Route path="code-security" element={guardProject('/code-security', <CodeSecurity />)} />
+          <Route path="code-security" element={guard('/code-security', <CodeSecurity />)} />
           <Route path="projects/members" element={guardProject('/projects/members', <ProjectMembers />)} />
           <Route path="runs/:id" element={<RunDetail />} />
         </Route>
@@ -348,7 +348,7 @@ export default function App() {
         <Route path="diagnose/automation" element={guard('/diagnose/automation', <AutomationPolicy />)} />
         <Route path="diagnose/tasks" element={guard('/diagnose/tasks', <CustomTasks />)} />
         <Route path="diagnose/release" element={<ReleaseHistory />} />
-        <Route path="code-security" element={guardProject('/code-security', <CodeSecurity />)} />
+        <Route path="code-security" element={guard('/code-security', <CodeSecurity />)} />
         <Route path="diagnose/insights" element={<DiagnoseInsights />} />
         <Route path="diagnose/traces" element={<Navigate to="/diagnose/insights?tab=traces" replace />} />
         <Route path="diagnose/timeline" element={<Navigate to="/diagnose/insights?tab=timeline" replace />} />
