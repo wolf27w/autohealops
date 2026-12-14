@@ -21,7 +21,6 @@ import {
 import WorkloadYamlModal, { type WorkloadTarget } from '../../components/WorkloadYamlModal'
 import WorkloadCreateModal, { type WorkloadCreateTarget } from '../../components/WorkloadCreateModal'
 import { parseYaml, yamlToValues, stringifyYaml, asMap, asStr, type YamlNode } from '../../components/workloadYaml'
-import ReleaseHistoryModal from '../../components/ReleaseHistoryModal'
 import ReleaseModal from '../../components/ReleaseModal'
 import { getReleaseBranches, batchTriggerRelease } from '../../services/api'
 import { usePolling } from '../../hooks/usePolling'
@@ -232,7 +231,6 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
   // 弹窗状态
   const [wlYaml, setWlYaml] = useState<WorkloadTarget | null>(null)
   const [releaseTarget, setReleaseTarget] = useState<WorkloadTarget | null>(null)
-  const [releaseHistoryTarget, setReleaseHistoryTarget] = useState<WorkloadTarget | null>(null)
   const [wlCreate, setWlCreate] = useState<WorkloadCreateTarget | null>(null)
   const [wlEdit, setWlEdit] = useState<WorkloadCreateTarget | null>(null)
   const [scaleTarget, setScaleTarget] = useState<WorkloadTarget | null>(null)
@@ -516,7 +514,6 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
                 // 编辑设置、编辑 YAML、伸缩副本、滚动重启 统一收敛到详情页（原与详情页 5 项全重复）
                 ...(canOperate ? [{ key: 'info', label: '编辑信息' }] : []),
                 ...(canManage ? [{ key: 'recreate', label: '重新创建' }] : []),
-                ...(kind === 'deployment' ? [{ key: 'history', label: '发布历史' }] : []),
                 ...(canManage ? [
                   { type: 'divider' as const },
                   { key: 'delete', label: '删除', danger: true },
@@ -529,7 +526,6 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
                 else if (k === 'edit') openEdit(r)
                 else if (k === 'scale') openScale(r)
                 else if (k === 'rollout') handleRollout(r)
-                else if (k === 'history') setReleaseHistoryTarget(tgt(r))
                 else if (k === 'delete') confirmDelete(r)
               },
             }}
@@ -655,10 +651,6 @@ export default function WorkloadsList({ clusterId, kind }: { clusterId: number; 
       {releaseTarget && (
         <ReleaseModal open clusterId={releaseTarget.clusterId} namespace={releaseTarget.namespace}
           serviceName={releaseTarget.name} onClose={() => setReleaseTarget(null)} />
-      )}
-      {releaseHistoryTarget && (
-        <ReleaseHistoryModal open clusterId={releaseHistoryTarget.clusterId} namespace={releaseHistoryTarget.namespace}
-          serviceName={releaseHistoryTarget.name} onClose={() => setReleaseHistoryTarget(null)} />
       )}
 
       {/* 单个伸缩副本 */}
