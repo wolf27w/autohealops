@@ -56,7 +56,6 @@ export const ROUTES: RouteMeta[] = [
   { path: '/diagnose/automation', label: '自愈策略', icon: 'ControlOutlined', group: 'g-diagnose', minRole: 'admin' },
 
   // 运维协同
-  { path: '/my', label: '我的工作台', icon: 'UserOutlined', group: 'g-ops' },
   { path: '/approvals', label: '工单与审批', icon: 'AuditOutlined', group: 'g-ops' },
   { path: '/alerts/on-duty', label: '排班管理', icon: 'CalendarOutlined', group: 'g-ops' },
   { path: '/diagnose/release', label: '发布历史', icon: 'RocketOutlined', group: 'g-ops' },

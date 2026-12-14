@@ -29,7 +29,6 @@ export const PROJECT_SCOPED_PATHS = new Set<string>([
   '/approvals',
   '/code-security',
   '/projects/members',
-  '/my',
   '/runs',
 ])
 

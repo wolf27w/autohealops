@@ -19,7 +19,6 @@ const Welcome = lazy(() => import('./pages/Welcome'))
 const LogQuery = lazy(() => import('./pages/LogQuery'))
 const DiagnosisQuality = lazy(() => import('./pages/DiagnosisQuality'))
 const AIUsage = lazy(() => import('./pages/AIUsage'))
-const MyCenter = lazy(() => import('./pages/MyCenter'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const ProjectWorkspace = lazy(() => import('./pages/ProjectWorkspace'))
 const ClusterList = lazy(() => import('./pages/ClusterList'))
@@ -224,7 +223,6 @@ const REGISTERED_NAV_PATHS = new Set([
   '/projects/members',
   '/diagnose/quality',
   '/ai-usage',
-  '/my',
   '/clusters',
   '/resources/hosts',
   '/resources/agents',
@@ -317,7 +315,6 @@ export default function App() {
           <Route path="approvals" element={<ApprovalHub />} />
           <Route path="code-security" element={guardProject('/code-security', <CodeSecurity />)} />
           <Route path="projects/members" element={guardProject('/projects/members', <ProjectMembers />)} />
-          <Route path="my" element={<MyCenter />} />
           <Route path="runs" element={<Runs />} />
           <Route path="runs/:id" element={<RunDetail />} />
         </Route>
@@ -328,7 +325,6 @@ export default function App() {
         <Route path="workbench" element={<Navigate to="/approvals" replace />} />
         <Route path="diagnose/quality" element={<DiagnosisQuality />} />
         <Route path="ai-usage" element={<AIUsage />} />
-        <Route path="my" element={<MyCenter />} />
 
         {/* ===== 资源中心 ===== */}
         <Route path="clusters" element={<ClusterList />} />
