@@ -1,6 +1,7 @@
 // Agent 运行轨迹页私有数据访问层（自包含，不依赖 services/api.ts）
 // 注：父会话若要统一封装，可把这三个函数合并进 services/api.ts（http.get 通用封装），
 // 本页只 import 这三个签名，路由/菜单由父会话接线。
+import { http } from '../../services/http'
 
 export interface TraceStep {
   key: string
@@ -71,35 +72,10 @@ export interface TraceListResult {
   items: TraceItem[]
 }
 
-const BASE = '/api/v1'
-
-async function request<T>(path: string, params?: Record<string, unknown>): Promise<T> {
-  const token = localStorage.getItem('token')
-  const url = new URL(BASE + path, window.location.origin)
-  if (params) {
-    Object.entries(params).forEach(([k, v]) => {
-      if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))
-    })
-  }
-  const res = await fetch(url.toString(), {
-    headers: { Authorization: token ? `Bearer ${token}` : '' },
-  })
-  let body: { code?: number; message?: string; data?: T }
-  try {
-    body = await res.json()
-  } catch {
-    throw new Error(`HTTP ${res.status}`)
-  }
-  if (!res.ok || body.code !== 200) {
-    throw new Error(body?.message || `HTTP ${res.status}`)
-  }
-  return body.data as T
-}
-
-export const getAgentTraceStats = () => request<TraceStats>('/agent-traces/stats')
+export const getAgentTraceStats = () => http.get<TraceStats>('/agent-traces/stats')
 
 export const getAgentTraces = (params: Record<string, unknown>) =>
-  request<TraceListResult>('/agent-traces', params)
+  http.get<TraceListResult>('/agent-traces', { params })
 
 export const getAgentTraceDetail = (traceId: string) =>
-  request<TraceDetail>(`/agent-traces/${traceId}`)
+  http.get<TraceDetail>(`/agent-traces/${traceId}`)

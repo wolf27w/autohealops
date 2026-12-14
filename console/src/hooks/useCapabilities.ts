@@ -1,6 +1,7 @@
 // 权限能力：GET /api/v1/auth/capabilities -> { actions: string[] }
 // 模块级缓存：整个前端只发一次请求（同一 token 内），失败也不阻塞渲染
 import { useCallback, useEffect, useState } from 'react'
+import { http } from '../services/http'
 
 interface CapabilitiesBody {
   actions?: string[]
@@ -30,13 +31,9 @@ function normalizeActions(body: unknown): string[] {
   return raw.filter((item): item is string => typeof item === 'string')
 }
 
-async function requestActions(token: string): Promise<string[]> {
+async function requestActions(): Promise<string[]> {
   try {
-    const res = await fetch('/api/v1/auth/capabilities', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    if (!res.ok) return EMPTY_ACTIONS
-    const body: unknown = await res.json()
+    const body = await http.get<unknown>('/auth/capabilities')
     return normalizeActions(body)
   } catch {
     return EMPTY_ACTIONS
@@ -48,7 +45,7 @@ function loadActions(token: string): Promise<string[]> {
   if (inflight && inflightToken === token) return inflight
 
   inflightToken = token
-  inflight = requestActions(token).then(
+  inflight = requestActions().then(
     (actions) => {
       cachedToken = token
       cachedActions = actions
