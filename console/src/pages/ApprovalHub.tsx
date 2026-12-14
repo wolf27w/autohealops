@@ -1,7 +1,7 @@
 // 统一工单与审批工作台（单表合并）：统计概览 + 审批单 & 系统工单统一列表 + 草稿箱 + 统一发起入口
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Button, Card, Col, Descriptions, Divider, Drawer, Input, List, Modal, Popconfirm, Row, Segmented, Select, Space, Statistic, Tag, message,
+  Button, Card, Input, Modal, Popconfirm, Segmented, Select, Space, Tag, message,
 } from 'antd'
 import { DataTable, FilterBar, PageHeader } from '../components/ui'
 import type { ApprovalSummary } from '../services/api'
@@ -18,56 +18,9 @@ import { useProject } from '../components/ProjectContext'
 import UnifiedApplyModal, {
   loadApprovalDrafts, saveApprovalDrafts, type ApprovalDraft,
 } from '../components/UnifiedApplyModal'
-
-type KindFilter = '' | 'approval' | 'ticket' | 'db_approval'
-type ViewMode = 'all' | 'pending' | 'done' | 'rejected' | 'draft' | 'claim'
-
-interface UnifiedRow {
-  rowKey: string
-  kind: 'approval' | 'ticket'
-  id: number
-  code: string
-  subType: string
-  projectId?: number | null
-  title: string
-  actor: string
-  status: string
-  createdAt: string
-  /** 后端提示：当前用户是否可审批（缺省时前端回退旧逻辑） */
-  canDecide?: boolean
-  rawApproval?: ApprovalListItem
-  rawTicket?: Ticket
-}
-
-const BIZ_LABEL: Record<string, string> = {
-  alert_repair: '告警修复', db_change: '数据库', k8s_change: 'K8s',
-  vm_change: '虚拟机', ticket: '工单', app_release: '发布', general: '其他',
-}
-
-const STATUS_META: Record<string, { label: string; color: string }> = {
-  pending: { label: '待审批', color: 'gold' },
-  approved: { label: '已通过', color: 'blue' },
-  executing: { label: '执行中', color: 'processing' },
-  executed: { label: '已执行', color: 'green' },
-  rejected: { label: '已拒绝', color: 'red' },
-  cancelled: { label: '已取消', color: 'default' },
-  failed: { label: '执行失败', color: 'volcano' },
-  open: { label: '待受理', color: 'gold' },
-  processing: { label: '处理中', color: 'processing' },
-  resolved: { label: '已解决', color: 'green' },
-  closed: { label: '已关闭', color: 'default' },
-}
-
-const PENDING_SET = new Set(['pending', 'approved', 'executing', 'failed', 'open', 'processing'])
-const DONE_SET = new Set(['executed', 'resolved', 'closed'])
-
-function prettyJson(v: unknown): string {
-  if (v === null || v === undefined || v === '') return '-'
-  if (typeof v === 'string') {
-    try { return JSON.stringify(JSON.parse(v), null, 2) } catch { return v }
-  }
-  try { return JSON.stringify(v, null, 2) } catch { return String(v) }
-}
+import { BIZ_LABEL, DONE_SET, PENDING_SET, STATUS_META, type KindFilter, type UnifiedRow, type ViewMode } from './approvalHub/constants'
+import StatCards from './approvalHub/StatCards'
+import DetailDrawer from './approvalHub/DetailDrawer'
 
 export default function ApprovalHub() {
   const admin = isAdmin()
@@ -103,8 +56,6 @@ export default function ApprovalHub() {
   const [decideModal, setDecideModal] = useState<{ id: number; action: 'approve' | 'reject' } | null>(null)
   const [decideComment, setDecideComment] = useState('')
   const [deciding, setDeciding] = useState(false)
-  const [commentText, setCommentText] = useState('')
-  const [commenting, setCommenting] = useState(false)
   const [assignModal, setAssignModal] = useState<{ kind: 'ticket' | 'approval'; id: number; code: string; projectId?: number | null } | null>(null)
   const [assignUsers, setAssignUsers] = useState<Array<{ id: number; username: string }>>([])
   const [assignUserId, setAssignUserId] = useState<number | undefined>()
@@ -344,8 +295,20 @@ export default function ApprovalHub() {
     }
   }
 
+  const handleAddComment = async (content: string) => {
+    if (!ticketDetail?.ticket) return
+    const tid = ticketDetail.ticket.id
+    await addTicketComment(tid, content)
+    setTicketDetail(await getTicket(tid))
+  }
+
   // 审批按钮显隐：优先用后端 can_decide；字段缺失（旧接口/缓存）时回退旧逻辑（非本人申请）
   const canDecideRow = (r: UnifiedRow) => (r.canDecide ?? (r.actor !== username))
+
+  const handleNavigate = (mode: ViewMode, kind?: KindFilter) => {
+    setViewMode(mode)
+    if (kind !== undefined) setKindFilter(kind)
+  }
 
   const columns: ColumnsType<UnifiedRow> = [
     { title: '单号', dataIndex: 'code', width: 130, responsive: ['md'] },
@@ -444,38 +407,7 @@ export default function ApprovalHub() {
       />
 
       {/* 统计概览卡片 */}
-      <Row gutter={12} style={{ marginBottom: 12 }}>
-        <Col xs={12} sm={8} md={4}>
-          <Card size="small" hoverable onClick={() => { setViewMode('all'); setKindFilter('') }}>
-            <Statistic title="全部单据" value={stats.total} />
-          </Card>
-        </Col>
-        <Col xs={12} sm={8} md={4}>
-          <Card size="small" hoverable onClick={() => setViewMode('pending')}>
-            <Statistic title="未完成" value={stats.pending} valueStyle={{ color: '#faad14' }} />
-          </Card>
-        </Col>
-        <Col xs={12} sm={8} md={4}>
-          <Card size="small" hoverable onClick={() => setViewMode('done')}>
-            <Statistic title="已完成" value={stats.done} valueStyle={{ color: '#52c41a' }} />
-          </Card>
-        </Col>
-        <Col xs={12} sm={8} md={4}>
-          <Card size="small" hoverable onClick={() => setViewMode('rejected')}>
-            <Statistic title="已拒绝" value={stats.rejected} valueStyle={{ color: '#ff4d4f' }} />
-          </Card>
-        </Col>
-        <Col xs={12} sm={8} md={4}>
-          <Card size="small" hoverable onClick={() => { setViewMode('all'); setKindFilter('approval') }}>
-            <Statistic title="审批单" value={stats.approvalCount} valueStyle={{ color: '#1677ff' }} />
-          </Card>
-        </Col>
-        <Col xs={12} sm={8} md={4}>
-          <Card size="small" hoverable onClick={() => { setViewMode('all'); setKindFilter('ticket') }}>
-            <Statistic title="系统工单" value={stats.ticketCount} valueStyle={{ color: '#722ed1' }} />
-          </Card>
-        </Col>
-      </Row>
+      <StatCards stats={stats} onNavigate={handleNavigate} />
 
       {/* 视图切换与筛选栏 */}
       <FilterBar
@@ -616,98 +548,14 @@ export default function ApprovalHub() {
       </Card>
 
       {/* 详情抽屉 */}
-      <Drawer
-        title={detailKind === 'approval' ? `审批详情 #${approvalDetail?.approval?.id ?? ''}` : `工单详情 ${ticketDetail?.ticket?.ticket_no ?? ''}`}
-        open={detailKind !== null}
-        onClose={() => setDetailKind(null)}
-        width={620}
+      <DetailDrawer
+        detailKind={detailKind}
+        approvalDetail={approvalDetail}
+        ticketDetail={ticketDetail}
         loading={detailLoading}
-      >
-        {detailKind === 'approval' && approvalDetail?.approval && (
-          <Descriptions column={1} bordered size="small">
-            <Descriptions.Item label="类型">{BIZ_LABEL[approvalDetail.approval.biz_type || ''] || approvalDetail.approval.biz_type}</Descriptions.Item>
-            <Descriptions.Item label="动作">{approvalDetail.approval.action || '-'}</Descriptions.Item>
-            <Descriptions.Item label="状态">{STATUS_META[approvalDetail.approval.status]?.label || approvalDetail.approval.status}</Descriptions.Item>
-            <Descriptions.Item label="申请人">{approvalDetail.approval.requested_by || '-'}</Descriptions.Item>
-            <Descriptions.Item label="申请说明">{approvalDetail.approval.comments || '-'}</Descriptions.Item>
-            <Descriptions.Item label="目标参数">
-              <pre style={{ margin: 0, maxHeight: 220, overflow: 'auto', fontSize: 12 }}>{prettyJson(approvalDetail.approval.target)}</pre>
-            </Descriptions.Item>
-            <Descriptions.Item label="执行结果">
-              <pre style={{ margin: 0, maxHeight: 220, overflow: 'auto', fontSize: 12 }}>{approvalDetail.approval.result || '-'}</pre>
-            </Descriptions.Item>
-          </Descriptions>
-        )}
-        {detailKind === 'ticket' && ticketDetail?.ticket && (
-          <>
-            <Descriptions column={1} bordered size="small">
-              <Descriptions.Item label="工单号">{ticketDetail.ticket.ticket_no}</Descriptions.Item>
-              <Descriptions.Item label="标题">{ticketDetail.ticket.title}</Descriptions.Item>
-              <Descriptions.Item label="状态">{STATUS_META[ticketDetail.ticket.status]?.label || ticketDetail.ticket.status}</Descriptions.Item>
-              <Descriptions.Item label="处理人">{ticketDetail.ticket.assignee_name || '-'}</Descriptions.Item>
-              <Descriptions.Item label="描述">
-                <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>{ticketDetail.ticket.description || '-'}</pre>
-              </Descriptions.Item>
-            </Descriptions>
-            <Divider orientation="left" style={{ marginTop: 16, marginBottom: 8, fontSize: 13 }}>引用与处理记录</Divider>
-            <List
-              size="small"
-              locale={{ emptyText: '暂无引用或处理记录' }}
-              dataSource={ticketDetail.comments || []}
-              renderItem={(c) => (
-                <List.Item style={{ padding: '6px 0' }}>
-                  <div style={{ width: '100%' }}>
-                    <div style={{ fontSize: 12, color: 'var(--faint)', marginBottom: 2 }}>
-                      <b>{c.username || '系统'}</b> · {c.created_at}
-                      {c.type === 'action' && <Tag style={{ marginLeft: 6 }}>系统留痕</Tag>}
-                    </div>
-                    <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>{c.content}</pre>
-                  </div>
-                </List.Item>
-              )}
-            />
-            {ticketDetail.ticket.status === 'open' && (
-              <div style={{ marginTop: 12, color: 'var(--faint)', fontSize: 12 }}>
-                请先点击「接单」受理该工单后，再添加引用或处理说明。
-              </div>
-            )}
-            {ticketDetail.ticket.status === 'processing' && (
-              <div style={{ marginTop: 12 }}>
-                <Input.TextArea
-                  rows={3}
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  placeholder="添加引用（如日志片段、诊断结论、关联单号）或处理说明..."
-                />
-                <div style={{ marginTop: 8, textAlign: 'right' }}>
-                  <Button
-                    type="primary"
-                    size="small"
-                    loading={commenting}
-                    disabled={!commentText.trim()}
-                    onClick={async () => {
-                      const tid = ticketDetail.ticket.id
-                      setCommenting(true)
-                      try {
-                        await addTicketComment(tid, commentText.trim())
-                        setCommentText('')
-                        setTicketDetail(await getTicket(tid))
-                        message.success('已添加引用/处理说明')
-                      } catch (e: unknown) {
-                        message.error(e instanceof Error ? e.message : '添加失败')
-                      } finally {
-                        setCommenting(false)
-                      }
-                    }}
-                  >
-                    添加引用 / 留言
-                  </Button>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </Drawer>
+        onClose={() => setDetailKind(null)}
+        onAddComment={handleAddComment}
+      />
 
       {/* 批准/拒绝弹窗 */}
       <Modal
