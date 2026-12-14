@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Alert, Button, Card, Drawer, Form, Input, InputNumber, List, Modal, Popconfirm,
+  Alert, Button, Card, Drawer, Dropdown, Form, Input, InputNumber, List, Modal, Popconfirm,
   Select, Space, Switch, Table, Tabs, Tag, Tooltip, Upload, message,
 } from 'antd'
-import { CodeOutlined, DownloadOutlined, ImportOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SyncOutlined, TeamOutlined, UploadOutlined } from '@ant-design/icons'
+import { CodeOutlined, DownOutlined, DownloadOutlined, ImportOutlined, MoreOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SyncOutlined, TeamOutlined, UploadOutlined } from '@ant-design/icons'
 import {
   getHosts, createHost, updateHost, deleteHost, checkHost, clearUngroupedHosts,
   getHostGroups, createHostGroup, updateHostGroup, deleteHostGroup,
@@ -257,14 +257,41 @@ export default function HostManagement() {
     } },
     { title: '监控进程', width: 220, render: (_: unknown, r: HostItem) => (r.process_paths || []).map((p) => p.name || p.path).join('、') || '-' },
     { title: '启用', dataIndex: 'enabled', width: 70, render: (v: boolean) => v ? <Tag color="green">是</Tag> : <Tag>否</Tag> },
-    { title: '操作', width: 170, render: (_: unknown, r: HostItem) => (
-      <Space size="small">
-        {r.can.operate && r.source === 'agent' && <Button size="small" type="link" onClick={() => setCheckResult({ online: r.last_metrics?.online ?? false, error: '', paths: r.last_metrics?.paths || [] })}>指标</Button>}
-        {r.can.operate && r.source !== 'agent' && <Button size="small" type="link" loading={checking === r.id} icon={<SyncOutlined />} onClick={() => doCheck(r.id)}>检测</Button>}
-        {r.can.operate && <Button size="small" type="link" onClick={() => openEdit(r)}>编辑</Button>}
-        {r.can.delete && <Popconfirm title="删除该主机？" onConfirm={() => del(r.id)}><a style={{ color: '#cf1322' }}>删除</a></Popconfirm>}
-      </Space>
-    ) },
+    { title: '操作', width: 80, render: (_: unknown, r: HostItem) => {
+      const items: { key: string; label: string; icon?: React.ReactNode; danger?: boolean; }[] = [
+        ...(r.can.operate && r.source === 'agent'
+          ? [{ key: 'metrics', label: '指标' }]
+          : []),
+        ...(r.can.operate && r.source !== 'agent'
+          ? [{ key: 'check', label: checking === r.id ? '检测中…' : '检测', icon: <SyncOutlined /> }]
+          : []),
+        ...(r.can.operate ? [{ key: 'edit', label: '编辑' }] : []),
+        ...(r.can.delete ? [{ key: 'delete', label: '删除', danger: true }] : []),
+      ]
+      if (!items.length) return <span style={{ color: '#bbb' }}>-</span>
+      return (
+        <Dropdown
+          trigger={['click']}
+          menu={{
+            items,
+            onClick: ({ key }) => {
+              if (key === 'metrics') setCheckResult({ online: r.last_metrics?.online ?? false, error: '', paths: r.last_metrics?.paths || [] })
+              else if (key === 'check') doCheck(r.id)
+              else if (key === 'edit') openEdit(r)
+              else if (key === 'delete') {
+                Modal.confirm({
+                  title: '删除该主机？', okText: '删除', cancelText: '取消',
+                  okButtonProps: { danger: true },
+                  onOk: () => del(r.id),
+                })
+              }
+            },
+          }}
+        >
+          <Button size="small" type="link" icon={<MoreOutlined />} />
+        </Dropdown>
+      )
+    } },
   ]
 
   const noPerm = !isAdmin && groups.length === 0
@@ -275,11 +302,30 @@ export default function HostManagement() {
         title="主机与虚拟机"
         subtitle="SSH 采集与进程监控；按分组隔离权限"
         extra={<>
-          {!noPerm && <Button icon={<CodeOutlined />} onClick={() => window.open('/terminal', '_blank', 'noopener')}>Web 终端</Button>}
           <Button icon={<ReloadOutlined />} onClick={() => { load(); loadGroups() }}>刷新</Button>
-          {canManageHosts && <Button onClick={() => { setCredOpen(true); credForm.resetFields() }}>凭据管理</Button>}
-          {canManageHosts && <Button icon={<TeamOutlined />} onClick={() => setGroupDrawer(true)}>分组管理</Button>}
-          {canManageHosts && <Button icon={<ImportOutlined />} onClick={openImport}>批量导入</Button>}
+          {(!noPerm || canManageHosts) && (
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  ...(!noPerm ? [{ key: 'terminal', label: 'Web 终端', icon: <CodeOutlined /> }] : []),
+                  ...(canManageHosts ? [
+                    { key: 'cred', label: '凭据管理' },
+                    { key: 'groups', label: '分组管理', icon: <TeamOutlined /> },
+                    { key: 'import', label: '批量导入', icon: <ImportOutlined /> },
+                  ] : []),
+                ],
+                onClick: ({ key }) => {
+                  if (key === 'terminal') window.open('/terminal', '_blank', 'noopener')
+                  else if (key === 'cred') { setCredOpen(true); credForm.resetFields() }
+                  else if (key === 'groups') setGroupDrawer(true)
+                  else if (key === 'import') openImport()
+                },
+              }}
+            >
+              <Button icon={<DownOutlined />}>更多操作</Button>
+            </Dropdown>
+          )}
           {canManageHosts && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>添加主机</Button>}
         </>}
       />

@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Select, Button, Space, Drawer, message, Modal, Form, Input, Tag, Tooltip, Badge, Collapse, Alert as AntAlert } from 'antd'
-import { ReloadOutlined } from '@ant-design/icons'
+import { Select, Button, Space, Drawer, Dropdown, message, Modal, Form, Input, Tag, Tooltip, Badge, Collapse, Alert as AntAlert } from 'antd'
+import { MoreOutlined, ReloadOutlined } from '@ant-design/icons'
 import { getAlertsPaged, getDiagnosis, getAlertDescribe, batchResolveAlerts, manualResolveAlert, searchLogs, assignAlert, ackAlert, getAlertComments, addAlertComment, getProjectResources, diagnoseAlert } from '../services/api'
 import { useProject } from '../components/ProjectContext'
 import { canWrite } from '../utils/auth'
@@ -309,29 +309,42 @@ export default function AlertList() {
           { title: '报错时间', dataIndex: 'occurred_at', responsive: ['lg'], render: (t) => t || '-' },
           { title: '检测时间', dataIndex: 'detected_at', responsive: ['xl'] },
           {
-            title: '操作', render: (_, record) => (
-              <Space>
-                {record.resource_type !== 'db' && writable && (
-                  <Button size="small"
-                    onClick={() => setExpandedKeys((prev) => prev.includes(record.id) ? prev.filter((k) => k !== record.id) : [...prev, record.id])}>AI 处置</Button>
-                )}
-                {record.resource_type !== 'db' && (
-                  <>
-                    {CONTAINER_FAULTS.includes(record.fault_type) ? (
-                      <Button size="small" onClick={() => handleViewDescribe(record)}>查看容器信息</Button>
-                    ) : (
-                      <Button size="small" onClick={() => handleViewLogs(record)}>查看日志</Button>
-                    )}
-                  </>
-                )}
-                {record.status === 'pending' && writable && (
-                  <Button size="small" onClick={() => { form.resetFields(); setResolveTarget(record) }}>解决</Button>
-                )}
-                {writable && <Button size="small" onClick={() => handleAssign(record)}>{record.assigned_to ? '取消认领' : '认领'}</Button>}
-                {writable && <Button size="small" onClick={() => handleAck(record)}>{record.acknowledged ? '取消确认' : '确认'}</Button>}
-                {writable && <Button size="small" onClick={() => openComments(record)}>备注</Button>}
-              </Space>
-            ),
+            title: '操作', width: 80, render: (_, record) => {
+              const canDiagnose = record.resource_type !== 'db' && writable
+              const canViewDetail = record.resource_type !== 'db'
+              const items: { key: string; label: string; danger?: boolean }[] = [
+                ...(canDiagnose ? [{ key: 'ai', label: 'AI 处置' }] : []),
+                ...(canViewDetail
+                  ? [CONTAINER_FAULTS.includes(record.fault_type)
+                      ? { key: 'describe', label: '查看容器信息' }
+                      : { key: 'logs', label: '查看日志' }]
+                  : []),
+                ...(record.status === 'pending' && writable ? [{ key: 'resolve', label: '解决' }] : []),
+                ...(writable ? [{ key: 'assign', label: record.assigned_to ? '取消认领' : '认领' }] : []),
+                ...(writable ? [{ key: 'ack', label: record.acknowledged ? '取消确认' : '确认' }] : []),
+                ...(writable ? [{ key: 'comment', label: '备注' }] : []),
+              ]
+              if (!items.length) return <span style={{ color: '#bbb' }}>-</span>
+              return (
+                <Dropdown
+                  trigger={['click']}
+                  menu={{
+                    items,
+                    onClick: ({ key }) => {
+                      if (key === 'ai') setExpandedKeys((prev) => prev.includes(record.id) ? prev.filter((k) => k !== record.id) : [...prev, record.id])
+                      else if (key === 'describe') handleViewDescribe(record)
+                      else if (key === 'logs') handleViewLogs(record)
+                      else if (key === 'resolve') { form.resetFields(); setResolveTarget(record) }
+                      else if (key === 'assign') handleAssign(record)
+                      else if (key === 'ack') handleAck(record)
+                      else if (key === 'comment') openComments(record)
+                    },
+                  }}
+                >
+                  <Button size="small" type="link" icon={<MoreOutlined />} />
+                </Dropdown>
+              )
+            },
           },
         ]}
       />

@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ColumnsType } from 'antd/es/table'
 import {
-  Button, Card, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tag, message,
+  Button, Card, Drawer, Dropdown, Form, Input, InputNumber, Modal, Select, Space, Tag, message,
 } from 'antd'
-import { PlusOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons'
+import { MoreOutlined, PlusOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons'
 import type { Application, ApplicationPayload, ApplicationRuntimeType, ApplicationStatus, ApplicationTarget } from '../types'
 import {
   listApplications, createApplication, updateApplication, deleteApplication,
@@ -325,23 +325,36 @@ export default function ApplicationCenter() {
       render: (v: string) => fmtTime(v),
     },
     {
-      title: '操作', key: 'actions', width: 280,
+      title: '操作', key: 'actions', width: 70,
       render: (_: unknown, r) => (
-        <Space size="small">
-          <Button type="link" size="small" onClick={() => openEdit(r)}>编辑</Button>
-          <Button type="link" size="small" icon={<SyncOutlined />} onClick={() => onRefreshHealth(r)}>刷新健康</Button>
-          <Button type="link" size="small" onClick={() => setTimelineApp(r)}>时间线</Button>
-          <Popconfirm
-            title="删除应用"
-            description={`确认删除「${r.name}」？`}
-            okText="删除"
-            okButtonProps={{ danger: true }}
-            cancelText="取消"
-            onConfirm={() => onDelete(r)}
-          >
-            <Button type="link" size="small" danger>删除</Button>
-          </Popconfirm>
-        </Space>
+        <Dropdown
+          trigger={['click']}
+          menu={{
+            items: [
+              { key: 'edit', label: '编辑' },
+              { key: 'refresh', label: '刷新健康', icon: <SyncOutlined /> },
+              { key: 'timeline', label: '时间线' },
+              { key: 'delete', label: '删除', danger: true },
+            ],
+            onClick: ({ key }) => {
+              if (key === 'edit') openEdit(r)
+              else if (key === 'refresh') onRefreshHealth(r)
+              else if (key === 'timeline') setTimelineApp(r)
+              else if (key === 'delete') {
+                Modal.confirm({
+                  title: '删除应用',
+                  content: `确认删除「${r.name}」？`,
+                  okText: '删除',
+                  cancelText: '取消',
+                  okButtonProps: { danger: true },
+                  onOk: () => onDelete(r),
+                })
+              }
+            },
+          }}
+        >
+          <Button size="small" type="link" icon={<MoreOutlined />} />
+        </Dropdown>
       ),
     },
   ]
