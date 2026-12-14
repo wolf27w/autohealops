@@ -265,6 +265,18 @@ async def namespace_list(cluster_id: int, user=Depends(require_any_user)):
     """
     if denied := await _deny_cluster(user, cluster_id):
         return denied
+    # 秒级实时优先（2026-12-14）：直接经 executor list K8s namespaces，
+    # 新创建的 namespace 立即可见，不再等快照采集 + 缓存。
+    allowed = await _visible_ns_set(user, cluster_id)
+    try:
+        r = await executor_client.acall(executor_client.list_namespaces, cluster_id)
+        if r.get("success") and r.get("namespaces"):
+            ns_list = sorted({n.get("name") for n in r["namespaces"] if n.get("name")})
+            if allowed is not None:
+                ns_list = [ns for ns in ns_list if ns in allowed]
+            return {"code": 200, "message": "success", "data": ns_list}
+    except Exception as e:  # noqa: BLE001
+        logger.warning("实时 list_namespaces 失败，回退快照 cluster=%s: %s", cluster_id, e)
     cache_key = f"cache:ns-list:v2:{cluster_id}"
     try:
         cached = await redis_pool.get(cache_key)
@@ -306,7 +318,6 @@ async def namespace_list(cluster_id: int, user=Depends(require_any_user)):
     except Exception:  # noqa: BLE001
         pass
     # 越权收敛（2026-12-12）：非集群级授权只返回被分配的 namespace
-    allowed = await _visible_ns_set(user, cluster_id)
     if allowed is not None:
         ns_list = [ns for ns in ns_list if ns in allowed]
     return {"code": 200, "message": "success", "data": ns_list}
