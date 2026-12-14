@@ -1,6 +1,7 @@
 // 诊断过程 Run（R4）：列表页
 // 所有诊断任务（告警自动/巡检/手动）+ 手动发起诊断；存在 pending/running 时 5 秒静默轮询（页面隐藏时跳过）
 import { useCallback, useEffect, useState } from 'react'
+import { usePolling } from '../hooks/usePolling'
 import { useNavigate } from 'react-router-dom'
 import type { ColumnsType } from 'antd/es/table'
 import {
@@ -199,18 +200,11 @@ export default function Runs() {
 
   useEffect(() => { load() }, [load])
 
-  // 有活跃 Run 时轮询；页面隐藏跳过，卸载/条件消失时清理
+  // 有活跃 Run 时轮询；统一 usePolling（含页面隐藏跳过 + 卸载清理 + 响应顶栏全局刷新）
   const hasActive = rows.some((r) =>
     (r.outcome ? r.outcome === 'in_progress' : (r.status === 'pending' || r.status === 'running')),
   )
-  useEffect(() => {
-    if (!hasActive) return
-    const timer = window.setInterval(() => {
-      if (document.hidden) return
-      load(true)
-    }, 5000)
-    return () => window.clearInterval(timer)
-  }, [hasActive, load])
+  usePolling(() => load(true), 5000, { enabled: hasActive })
 
   const openCreate = () => {
     form.resetFields()

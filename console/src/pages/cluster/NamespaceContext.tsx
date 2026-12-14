@@ -2,6 +2,7 @@
 // 口径：进入集群默认显示 default；在任一页面切换命名空间，服务 / 路由 / 容器组 / 工作负载 / 存储 / 配置 跟着一起切；
 // 选择结果按集群记住（localStorage），刷新/来回切页不丢。
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { usePolling } from '../../hooks/usePolling'
 import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getClusterNamespaces, getProjectResources } from '../../services/api'
@@ -100,13 +101,7 @@ export function ClusterNamespaceProvider({ clusterId, children }: { clusterId: n
 
   // 静默轮询（2026-12-14）：每 15s 后台刷新 namespace 列表，页面隐藏跳过。
   // 管理员授权/新建 namespace 后，普通用户开着页面也能自动看到，无需手动刷新。
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.hidden) return
-      reload(true)
-    }, 15000)
-    return () => window.clearInterval(timer)
-  }, [reload])
+  usePolling(() => reload(true), 15000)
 
   // 记忆值失效（namespace 被删 / 换集群）→ 回退 default，没有 default 就用第一个
   useEffect(() => {
