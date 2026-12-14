@@ -52,15 +52,15 @@ export function ClusterNamespaceProvider({ clusterId, children }: { clusterId: n
     }
   }, [urlNs, clusterId])
 
-  const reload = useCallback(() => {
+  const reload = useCallback((silent = false) => {
     if (viewMode === 'project') {
       if (!activeProjectId) {
         setProjectAllowed([])
         setNamespaces([])
-        setLoading(false)
+        if (!silent) setLoading(false)
         return
       }
-      setLoading(true)
+      if (!silent) setLoading(true)
       getProjectResources(activeProjectId)
         .then((res) => {
           const list = Array.from(new Set(
@@ -80,23 +80,33 @@ export function ClusterNamespaceProvider({ clusterId, children }: { clusterId: n
           setProjectAllowed([])
           setNamespaces([])
         })
-        .finally(() => setLoading(false))
+        .finally(() => { if (!silent) setLoading(false) })
       return
     }
     setProjectAllowed(null)
     if (urlAllowed.length > 0) {
       setNamespaces(urlAllowed)
-      setLoading(false)
+      if (!silent) setLoading(false)
       return
     }
-    setLoading(true)
+    if (!silent) setLoading(true)
     getClusterNamespaces(clusterId)
       .then((d) => setNamespaces(((d || []) as string[]).filter(Boolean)))
       .catch(() => setNamespaces([]))
-      .finally(() => setLoading(false))
+      .finally(() => { if (!silent) setLoading(false) })
   }, [clusterId, viewMode, activeProjectId, urlAllowed])
 
   useEffect(() => { reload() }, [reload])
+
+  // 静默轮询（2026-12-14）：每 15s 后台刷新 namespace 列表，页面隐藏跳过。
+  // 管理员授权/新建 namespace 后，普通用户开着页面也能自动看到，无需手动刷新。
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.hidden) return
+      reload(true)
+    }, 15000)
+    return () => window.clearInterval(timer)
+  }, [reload])
 
   // 记忆值失效（namespace 被删 / 换集群）→ 回退 default，没有 default 就用第一个
   useEffect(() => {
